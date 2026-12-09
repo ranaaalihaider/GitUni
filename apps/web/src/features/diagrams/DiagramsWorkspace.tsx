@@ -12,13 +12,21 @@ import { DiagramCanvas, type DiagramCanvasHandle } from "./DiagramCanvas";
 import { MermaidDiagramCanvas, type MermaidCanvasHandle } from "./MermaidDiagramCanvas";
 import { DiagramControlsBar, type DiagramRendererMode } from "./DiagramControlsBar";
 
+export interface CachedDiagramPayload {
+  readonly id: string;
+  readonly definition: DiagramDefinitionV1;
+}
+
 export interface DiagramsWorkspaceProps {
   readonly analysisSnapshotId: string;
   readonly compareSnapshotId?: string | null;
   readonly availabilities: readonly DiagramAvailability[];
   readonly graphNodes: readonly GraphNodeRecord[];
   readonly graphEdges: readonly GraphEdgeRecord[];
+  readonly initialDiagrams?: Readonly<Record<string, CachedDiagramPayload>>;
 }
+
+const DEFAULT_OPTS_KEY = JSON.stringify({ detailLevel: "folder", colorMode: "layer", showTests: false, showTypeOnly: false, showExternal: false, callDepth: 2 });
 
 function DiagramTypeSidebar({ availabilities, active, onSelect }: { readonly availabilities: readonly DiagramAvailability[]; readonly active: DiagramType; readonly onSelect: (t: DiagramType) => void }) {
   return (
@@ -93,16 +101,33 @@ function DiagramExtras({ def }: { readonly def: DiagramDefinitionV1 }) {
   );
 }
 
-function useDiagramFetch(snapshotId: string, compareSnapshotId: string | null | undefined, diagramType: DiagramType, options: DiagramOptions) {
-  const [loading, setLoading] = useState(true);
+function useDiagramFetch(params: {
+  readonly snapshotId: string;
+  readonly compareSnapshotId?: string | null;
+  readonly diagramType: DiagramType;
+  readonly options: DiagramOptions;
+  readonly initialDiagrams?: Readonly<Record<string, CachedDiagramPayload>>;
+}) {
+  const { snapshotId, compareSnapshotId, diagramType, options, initialDiagrams } = params;
+  const cacheRef = useRef<Map<string, CachedDiagramPayload>>(new Map());
+  const cacheKey = `${snapshotId}::${compareSnapshotId ?? ""}::${diagramType}::${JSON.stringify(options)}`;
+  const seeded = !compareSnapshotId && JSON.stringify(options) === DEFAULT_OPTS_KEY ? initialDiagrams?.[diagramType] : undefined;
+  const cachedEntry = cacheRef.current.get(cacheKey) ?? seeded ?? null;
+
+  const [loading, setLoading] = useState(!cachedEntry);
   const [error, setError] = useState<string | null>(null);
-  const [diagramId, setDiagramId] = useState<string | null>(null);
-  const [definition, setDefinition] = useState<DiagramDefinitionV1 | null>(null);
+  const [diagramId, setDiagramId] = useState<string | null>(cachedEntry?.id ?? null);
+  const [definition, setDefinition] = useState<DiagramDefinitionV1 | null>(cachedEntry?.definition ?? null);
 
   useEffect(() => {
+    const hit = cacheRef.current.get(cacheKey) ?? (!compareSnapshotId && JSON.stringify(options) === DEFAULT_OPTS_KEY ? initialDiagrams?.[diagramType] : undefined);
+    if (hit) {
+      cacheRef.current.set(cacheKey, hit);
+      setDiagramId(hit.id); setDefinition(hit.definition); setError(null); setLoading(false);
+      return;
+    }
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    setLoading(true); setError(null);
     fetch("/api/diagrams", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -112,12 +137,16 @@ function useDiagramFetch(snapshotId: string, compareSnapshotId: string | null | 
         const body = (await res.json().catch(() => ({}))) as { id?: string; definition?: DiagramDefinitionV1; message?: string };
         if (cancelled) return;
         if (!res.ok || !body.definition) setError(body.message ?? "Diagram generation failed.");
-        else { setDiagramId(body.id ?? null); setDefinition(body.definition); }
+        else {
+          const entry = { id: body.id ?? "", definition: body.definition };
+          cacheRef.current.set(cacheKey, entry);
+          setDiagramId(body.id ?? null); setDefinition(body.definition);
+        }
       })
       .catch(() => { if (!cancelled) setError("Network error while generating diagram."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [snapshotId, compareSnapshotId, diagramType, options]);
+  }, [cacheKey, snapshotId, compareSnapshotId, diagramType, options, initialDiagrams]);
 
   return { loading, error, diagramId, definition };
 }
@@ -176,7 +205,7 @@ function CallStartPicker(props: { readonly fileNodes: readonly GraphNodeRecord[]
   );
 }
 
-export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, availabilities, graphNodes, graphEdges }: DiagramsWorkspaceProps) {
+export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, availabilities, graphNodes, graphEdges, initialDiagrams }: DiagramsWorkspaceProps) {
   const [rendererMode, setRendererMode] = useState<DiagramRendererMode>("mermaid");
   const [diagramType, setDiagramType] = useState<DiagramType>("layered_architecture");
   const [options, setOptions] = useState<DiagramOptions>({ detailLevel: "folder", colorMode: "layer", showTests: false, showTypeOnly: false, showExternal: false, callDepth: 2 });
@@ -190,7 +219,7 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
   const canvasRef = useRef<DiagramCanvasHandle | null>(null);
   const mermaidRef = useRef<MermaidCanvasHandle | null>(null);
 
-  const { loading, error, diagramId, definition } = useDiagramFetch(analysisSnapshotId, compareSnapshotId, diagramType, options);
+  const { loading, error, diagramId, definition } = useDiagramFetch({ snapshotId: analysisSnapshotId, compareSnapshotId, diagramType, options, initialDiagrams });
   const patchOptions = useCallback((patch: Partial<DiagramOptions>) => setOptions((prev) => ({ ...prev, ...patch })), []);
   const handleToggleGroup = useCallback((groupId: string) => {
     setOptions((prev) => { const cur = new Set(prev.expandedGroups ?? []); if (cur.has(groupId)) cur.delete(groupId); else cur.add(groupId); return { ...prev, expandedGroups: [...cur] }; });

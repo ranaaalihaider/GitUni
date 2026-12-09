@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { DiagramOptions, DiagramType } from "@gituni/contracts";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
-import { getOrCreateCachedDiagram } from "@/features/diagrams/service";
+import { findCachedDiagramBySnapshotId, getOrCreateCachedDiagram } from "@/features/diagrams/service";
 import { ALL_DIAGRAM_TYPES } from "@/lib/diagrams/types";
 import { DiagramVerificationError } from "@/lib/diagrams/verify";
 
@@ -23,6 +23,14 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ code: "INVALID_REQUEST", message: "Invalid diagram parameters." }, { status: 400 });
 
   const { snapshotId, compareSnapshotId, diagramType, options } = parsed.data;
+  const cached = await findCachedDiagramBySnapshotId({
+    snapshotId,
+    compareSnapshotId: compareSnapshotId ?? null,
+    diagramType,
+    options: options as DiagramOptions | undefined,
+  });
+  if (cached) return NextResponse.json(cached);
+
   const [headData, baseData] = await Promise.all([
     loadDiagramSnapshotData(snapshotId),
     compareSnapshotId ? loadDiagramSnapshotData(compareSnapshotId) : Promise.resolve(null),
