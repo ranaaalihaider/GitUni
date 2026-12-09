@@ -1,6 +1,7 @@
 import { getVerifiedUser } from "@/lib/supabase/server";
 import { PublicNavbar } from "@/components/shell/PublicNavbar";
 import { HeroSection } from "@/features/landing/HeroSection";
+import { PipelineAndDiagramsSection } from "@/features/landing/PipelineAndDiagramsSection";
 import { MetricsGridSection } from "@/features/landing/MetricsGridSection";
 import {
   HealthTiersSection,
@@ -16,6 +17,7 @@ export default async function HomePage() {
       <PublicNavbar isAuthenticated={isAuthenticated} />
       <main className="flex-1">
         <HeroSection isAuthenticated={isAuthenticated} />
+        <PipelineAndDiagramsSection />
         <MetricsGridSection />
         <HealthTiersSection />
       </main>

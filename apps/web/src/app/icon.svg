@@ -1,7 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#1F2328"/>
-  <circle cx="10" cy="11" r="3" fill="#3FB950"/>
-  <circle cx="22" cy="11" r="3" fill="#58A6FF"/>
-  <circle cx="16" cy="22" r="3" fill="#58A6FF"/>
-  <path d="M12.5 12.5L14.8 19.3M19.5 12.5L17.2 19.3M13 11H19" stroke="#F6F8FA" stroke-width="1.8" stroke-linecap="round"/>
+  <style>
+    .bg { fill: #14213D; }
+    .ring { stroke: #1E325C; }
+    .accent { stroke: #FFB020; }
+    .dot { fill: #FFB020; }
+    .dot-core { fill: #14213D; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0D0D0E; }
+      .ring { stroke: #27272A; }
+      .accent { stroke: #C8F03C; }
+      .dot { fill: #C8F03C; }
+      .dot-core { fill: #0D0D0E; }
+    }
+  </style>
+  <rect class="bg ring" x="1" y="1" width="30" height="30" rx="8" stroke-width="1.5" />
+  <path class="accent" d="M11 22V10" stroke-width="2.4" stroke-linecap="round" />
+  <path class="accent" d="M11 21C11 16.5 14 15.5 17 15.5C19.5 15.5 21 14 21 11.5" stroke-width="2.4" stroke-linecap="round" />
+  <circle class="dot" cx="11" cy="9.5" r="3" />
+  <circle class="dot-core" cx="11" cy="9.5" r="1.1" />
+  <circle class="dot" cx="21" cy="10.5" r="3" />
+  <circle class="dot-core" cx="21" cy="10.5" r="1.1" />
+  <circle class="dot" cx="11" cy="22.5" r="3" />
 </svg>

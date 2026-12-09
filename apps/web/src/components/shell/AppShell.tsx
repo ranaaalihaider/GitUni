@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, FolderGit2, GitBranch, GitCompare, Menu, Network, Settings, Shapes, X } from "lucide-react";
+import { BookOpen, FolderGit2, GitCompare, Menu, Network, Settings, Shapes, X } from "lucide-react";
 import type { ProfileCategory } from "@gituni/contracts";
 import { signOutAction } from "@/features/auth/actions";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { BrandMark } from "@/components/ui/BrandLogo";
 
 export interface AppShellUser {
   readonly displayName: string;
@@ -69,8 +70,8 @@ function IconRail({ pathname, items }: { readonly pathname: string; readonly ite
   return (
     <aside aria-label="Primary rail" className="hidden md:flex w-14 shrink-0 bg-header border-r border-outline-variant py-4 flex-col items-center justify-between sticky top-0 h-screen">
       <div className="flex flex-col items-center gap-5">
-        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="w-9 h-9 rounded-md flex items-center justify-center text-header-active hover:bg-header-subtle transition-colors">
-          <GitBranch className="w-5 h-5" aria-hidden="true" />
+        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="rounded-lg transition-transform hover:scale-105">
+          <BrandMark size={34} />
         </Link>
         <nav aria-label="Workspace rail" className="flex flex-col items-center gap-2.5">
           {items.map(({ key, href, label, icon: Icon }) => {

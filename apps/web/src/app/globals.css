@@ -41,6 +41,88 @@
       radial-gradient(circle at 88% 12%, rgb(var(--color-secondary) / 0.09) 0%, transparent 42%),
       linear-gradient(180deg, rgb(var(--color-surface-container-lowest)) 0%, rgb(var(--color-surface)) 100%);
   }
+
+  html.dark .bg-hero-mesh {
+    background-color: rgb(var(--color-surface));
+    background-image:
+      radial-gradient(rgb(var(--color-outline-variant) / 0.7) 1px, transparent 1px),
+      radial-gradient(circle at 14% 16%, rgb(var(--color-primary) / 0.09) 0%, transparent 42%),
+      radial-gradient(circle at 86% 20%, rgb(var(--color-secondary) / 0.08) 0%, transparent 40%);
+    background-size: 22px 22px, 100% 100%, 100% 100%;
+  }
+
+  .animate-dash-flow {
+    stroke-dasharray: 6 6;
+    animation: gituni-dash-flow 1.4s linear infinite;
+  }
+
+  .animate-scan-sweep {
+    animation: gituni-scan 2.8s ease-in-out infinite;
+  }
+
+  .animate-pulse-node {
+    animation: gituni-pulse-node 2.2s ease-in-out infinite;
+  }
+
+  .animate-slide-enter {
+    animation: gituni-fade-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .animate-bar-grow {
+    transform-origin: left center;
+    animation: gituni-bar-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes gituni-dash-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes gituni-scan {
+  0%, 100% {
+    transform: translateY(0%);
+    opacity: 0.2;
+  }
+  50% {
+    transform: translateY(420%);
+    opacity: 0.9;
+  }
+}
+
+@keyframes gituni-pulse-node {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes gituni-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gituni-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
