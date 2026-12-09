@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { Alert, Badge } from "@/components/ui/Primitives";
+import { Alert } from "@/components/ui/Primitives";
 import { SnapshotSelector } from "@/components/shell/SnapshotSelector";
 import { AnalysisTabsNav } from "@/features/analysis/AnalysisTabsNav";
 import { getSnapshotHeaderContext, type SnapshotHeaderContext } from "@/features/analysis/queries";
+import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 
 function ActiveRepoRailCard({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
   const { snapshot, repository, siblingSnapshots } = ctx;
@@ -16,7 +17,7 @@ function ActiveRepoRailCard({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
     <div className="p-3.5 rounded-lg bg-surface-container-lowest text-on-surface shadow-md flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
         <span className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Active Repo</span>
-        <Badge tone="success">Ready</Badge>
+        <QualityGradeBadge badge={ctx.qualityBadge} />
       </div>
       {owner ? <p className="font-body text-body-sm text-on-surface-variant truncate">{owner} /</p> : null}
       <Link href={`/repositories/${repository.id}`} className="font-title text-title-md text-primary hover:underline truncate">

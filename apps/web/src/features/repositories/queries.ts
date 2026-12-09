@@ -2,13 +2,16 @@ import "server-only";
 import type {
   AnalysisJobRecord,
   CommitComparisonRecord,
+  QualityBadgeSummary,
   RepositoryRecord,
 } from "@gituni/contracts";
 import { getVerifiedUser } from "@/lib/supabase/server";
+import { getQualityBadgesByJobIds } from "@/features/quality/service";
 
 export interface RepositoryWithLatestJob {
   readonly repository: RepositoryRecord;
   readonly latestJob: AnalysisJobRecord | null;
+  readonly qualityBadge: QualityBadgeSummary | null;
 }
 
 export async function listUserRepositories(
@@ -44,16 +47,26 @@ export async function listUserRepositories(
       latestByRepo.set(job.repository_id, job);
     }
   }
-  return list.map((repository) => ({
-    repository,
-    latestJob: latestByRepo.get(repository.id) ?? null,
-  }));
+  const completedJobIds = [...latestByRepo.values()]
+    .filter((j) => j.status === "completed")
+    .map((j) => j.id);
+  const badgesByJob = await getQualityBadgesByJobIds(completedJobIds);
+
+  return list.map((repository) => {
+    const latestJob = latestByRepo.get(repository.id) ?? null;
+    return {
+      repository,
+      latestJob,
+      qualityBadge: latestJob ? (badgesByJob[latestJob.id] ?? null) : null,
+    };
+  });
 }
 
 export async function getRepositoryDetail(repositoryId: string): Promise<{
   readonly repository: RepositoryRecord;
   readonly jobs: readonly AnalysisJobRecord[];
   readonly comparisons: readonly CommitComparisonRecord[];
+  readonly qualityByJobId: Readonly<Record<string, QualityBadgeSummary>>;
 } | null> {
   const { supabase, user } = await getVerifiedUser();
   if (!user) return null;
@@ -81,10 +94,15 @@ export async function getRepositoryDetail(repositoryId: string): Promise<{
       .limit(20),
   ]);
 
+  const jobList = (jobs ?? []) as AnalysisJobRecord[];
+  const completedIds = jobList.filter((j) => j.status === "completed").map((j) => j.id);
+  const qualityByJobId = await getQualityBadgesByJobIds(completedIds);
+
   return {
     repository: repo as RepositoryRecord,
-    jobs: (jobs ?? []) as AnalysisJobRecord[],
+    jobs: jobList,
     comparisons: (comparisons ?? []) as CommitComparisonRecord[],
+    qualityByJobId,
   };
 }
 

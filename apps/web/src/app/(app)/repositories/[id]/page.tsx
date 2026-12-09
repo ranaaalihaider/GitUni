@@ -16,6 +16,7 @@ export default async function RepositoryDetailPage({ params }: RepositoryDetailP
       repository={detail.repository}
       initialJobs={detail.jobs}
       comparisons={detail.comparisons}
+      qualityByJobId={detail.qualityByJobId}
     />
   );
 }

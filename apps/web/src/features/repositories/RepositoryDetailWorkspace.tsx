@@ -9,10 +9,12 @@ import type {
   BranchSummary,
   CommitComparisonRecord,
   CommitSummary,
+  QualityBadgeSummary,
   RepositoryRecord,
 } from "@gituni/contracts";
 import { Button } from "@/components/ui/Button";
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
+import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 import { JobStatusBadge } from "./JobStatusBadge";
 import { useRealtimeRepositoryJobs } from "./useJobRealtime";
 
@@ -20,6 +22,7 @@ export interface RepositoryDetailWorkspaceProps {
   readonly repository: RepositoryRecord;
   readonly initialJobs: readonly AnalysisJobRecord[];
   readonly comparisons: readonly CommitComparisonRecord[];
+  readonly qualityByJobId?: Readonly<Record<string, QualityBadgeSummary>>;
 }
 
 function BranchCommitCard(props: {
@@ -59,7 +62,19 @@ function BranchCommitCard(props: {
   );
 }
 
-function JobHistoryCard({ jobs, onRetry }: { readonly jobs: readonly AnalysisJobRecord[]; readonly onRetry: (id: string) => void }) {
+function JobQuickLinks({ jobId }: { readonly jobId: string }) {
+  return (
+    <>
+      <Link href={`/analyses/${jobId}/metrics`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-primary text-on-primary shadow-btn-primary hover:bg-primary-container transition-colors"><BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />Metrics</Link>
+      <Link href={`/analyses/${jobId}/findings`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-warning-container/80 text-on-warning-container border border-warning/25 hover:bg-warning-container transition-colors"><AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />Findings</Link>
+      <Link href={`/analyses/${jobId}/graph`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-secondary-container/85 text-on-secondary-container border border-secondary/25 hover:bg-secondary-container transition-colors"><Network className="w-3.5 h-3.5" aria-hidden="true" />Graph</Link>
+      <Link href={`/analyses/${jobId}/diagrams`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-inverse-surface text-inverse-on-surface hover:bg-[#2c323a] transition-colors"><Shapes className="w-3.5 h-3.5 text-[#58A6FF]" aria-hidden="true" />Diagrams</Link>
+      <Link href={`/analyses/${jobId}/wiki`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors"><BookOpen className="w-3.5 h-3.5 text-secondary" aria-hidden="true" />Wiki</Link>
+    </>
+  );
+}
+
+function JobHistoryCard({ jobs, qualityByJobId, onRetry }: { readonly jobs: readonly AnalysisJobRecord[]; readonly qualityByJobId?: Readonly<Record<string, QualityBadgeSummary>>; readonly onRetry: (id: string) => void }) {
   return (
     <Card className="p-6 space-y-4">
       <h2 className="font-title text-title-lg text-on-surface">Analysis history ({jobs.length})</h2>
@@ -72,31 +87,14 @@ function JobHistoryCard({ jobs, onRetry }: { readonly jobs: readonly AnalysisJob
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <JobStatusBadge status={j.status} stage={j.stage} progress={j.progress} />
+                  {qualityByJobId?.[j.id] ? <QualityGradeBadge badge={qualityByJobId[j.id]!} /> : null}
                   <span className="font-mono text-mono-sm text-on-surface">{j.branch} @ {j.commit_sha.slice(0, 7)}</span>
                   <Badge tone="neutral">{j.trigger}</Badge>
                 </div>
                 {j.failure_message ? <p className="text-body-sm text-error">{j.failure_message}</p> : null}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {j.status === "completed" ? (
-                  <>
-                    <Link href={`/analyses/${j.id}/metrics`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-primary text-on-primary shadow-btn-primary hover:bg-[#15692d] transition-colors">
-                      <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />Metrics
-                    </Link>
-                    <Link href={`/analyses/${j.id}/findings`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-warning-container/80 text-on-warning-container border border-warning/25 hover:bg-warning-container transition-colors">
-                      <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />Findings
-                    </Link>
-                    <Link href={`/analyses/${j.id}/graph`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-secondary-container/85 text-on-secondary-container border border-secondary/25 hover:bg-secondary-container transition-colors">
-                      <Network className="w-3.5 h-3.5" aria-hidden="true" />Graph
-                    </Link>
-                    <Link href={`/analyses/${j.id}/diagrams`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-inverse-surface text-inverse-on-surface hover:bg-[#2c323a] transition-colors">
-                      <Shapes className="w-3.5 h-3.5 text-[#58A6FF]" aria-hidden="true" />Diagrams
-                    </Link>
-                    <Link href={`/analyses/${j.id}/wiki`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors">
-                      <BookOpen className="w-3.5 h-3.5 text-secondary" aria-hidden="true" />Wiki
-                    </Link>
-                  </>
-                ) : null}
+                {j.status === "completed" ? <JobQuickLinks jobId={j.id} /> : null}
                 {j.status === "failed" && j.is_retriable ? <Button size="sm" variant="outline" onClick={() => onRetry(j.id)}>Retry</Button> : null}
               </div>
             </li>
@@ -202,15 +200,20 @@ function useRepositoryActions(repository: RepositoryRecord) {
   return { branches, branch, setBranch, commits, selectedSha, setSelectedSha, baseSha, setBaseSha, headSha, setHeadSha, busy, feedback, loadBranchesAndCommits, runAnalysis, handleCompare, handleRetry, handleDelete };
 }
 
-export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons }: RepositoryDetailWorkspaceProps) {
+export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons, qualityByJobId }: RepositoryDetailWorkspaceProps) {
   const { jobs } = useRealtimeRepositoryJobs(repository.id, initialJobs);
   const actions = useRepositoryActions(repository);
+  const latestCompleted = jobs.find((j) => j.status === "completed");
+  const latestBadge = latestCompleted ? qualityByJobId?.[latestCompleted.id] : undefined;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-mono text-headline-md text-on-surface">{repository.full_name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-mono text-headline-md text-on-surface">{repository.full_name}</h1>
+            {latestBadge ? <QualityGradeBadge badge={latestBadge} size="md" /> : null}
+          </div>
           <p className="text-body-sm text-on-surface-variant">{repository.description ?? "Imported GitHub repository"}</p>
         </div>
         <Button variant="danger" size="sm" onClick={actions.handleDelete}>
@@ -218,18 +221,8 @@ export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons
         </Button>
       </div>
       {actions.feedback ? <Alert tone={actions.feedback.tone}>{actions.feedback.text}</Alert> : null}
-      <BranchCommitCard
-        branches={actions.branches}
-        branch={actions.branch}
-        commits={actions.commits}
-        selectedSha={actions.selectedSha}
-        busy={actions.busy}
-        onLoad={actions.loadBranchesAndCommits}
-        onBranchChange={actions.setBranch}
-        onShaChange={actions.setSelectedSha}
-        onAnalyze={actions.runAnalysis}
-      />
-      <JobHistoryCard jobs={jobs} onRetry={actions.handleRetry} />
+      <BranchCommitCard branches={actions.branches} branch={actions.branch} commits={actions.commits} selectedSha={actions.selectedSha} busy={actions.busy} onLoad={actions.loadBranchesAndCommits} onBranchChange={actions.setBranch} onShaChange={actions.setSelectedSha} onAnalyze={actions.runAnalysis} />
+      <JobHistoryCard jobs={jobs} qualityByJobId={qualityByJobId} onRetry={actions.handleRetry} />
       <TwoCommitCompareCard commits={actions.commits} baseSha={actions.baseSha} headSha={actions.headSha} onBaseChange={actions.setBaseSha} onHeadChange={actions.setHeadSha} onCompare={actions.handleCompare} loading={actions.busy} />
       {comparisons.length > 0 ? (
         <Card className="p-6 space-y-2">

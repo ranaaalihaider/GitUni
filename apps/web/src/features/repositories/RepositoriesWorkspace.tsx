@@ -10,6 +10,7 @@ import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
 import type { RepositoryWithLatestJob } from "./queries";
 import { ImportRepositoryPanel } from "./ImportRepositoryPanel";
 import { JobStatusBadge } from "./JobStatusBadge";
+import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 
 export interface RepositoriesWorkspaceProps {
   readonly connection: GitHubConnectionPublic | null;
@@ -95,6 +96,7 @@ function RepositoryRow({
             {r.validation_status === "accepted" ? "Next.js + TS Verified" : r.validation_code ?? "Rejected"}
           </Badge>
           {latestJob ? <JobStatusBadge status={latestJob.status} stage={latestJob.stage} progress={latestJob.progress} /> : null}
+          {item.qualityBadge ? <QualityGradeBadge badge={item.qualityBadge} /> : null}
         </div>
         {r.validation_status === "rejected" && r.validation_message ? (
           <p className="text-body-sm text-error">{r.validation_message}</p>

@@ -2,6 +2,7 @@ import type pg from "pg";
 import type { StaticAnalysisOutput } from "../analysis/run-static-analysis.ts";
 import { batchInsert } from "./batch-insert.ts";
 import { insertGraphSnapshotInTx } from "./save-graph.ts";
+import { evaluateQualityScorecard } from "../quality/evaluate.ts";
 
 export interface SaveSnapshotJobContext {
   readonly jobId: string;
@@ -130,6 +131,19 @@ export async function saveSnapshotAtomic(pool: pg.Pool, ctx: SaveSnapshotJobCont
     await insertSymbolsAndFindings(client, snapshotId, analysis);
     await insertSchemas(client, snapshotId, analysis);
     await insertGraphSnapshotInTx({ client, analysisSnapshotId: snapshotId, userId: ctx.userId, graph: analysis.dependencyGraph });
+    const scorecard = evaluateQualityScorecard({
+      repoMetrics: analysis.repoMetrics,
+      repoVector: analysis.dependencyGraph.repoVector,
+      analyzedFileCount: analyzedCount,
+      tooSmall: analysis.discovery.tooSmall,
+    });
+    await client.query(
+      `INSERT INTO public.snapshot_quality_scores (snapshot_id, overall_score, grade, evaluator_version, scorecard)
+       VALUES ($1, $2, $3::public.quality_grade, $4, $5::jsonb)
+       ON CONFLICT (snapshot_id) DO UPDATE
+       SET overall_score = EXCLUDED.overall_score, grade = EXCLUDED.grade, evaluator_version = EXCLUDED.evaluator_version, scorecard = EXCLUDED.scorecard`,
+      [snapshotId, scorecard.overallScore, scorecard.grade, scorecard.evaluatorVersion, JSON.stringify(scorecard)]
+    );
 
     const timings = { retrieving_ms: ctx.retrievingMs, ...analysis.stageTimingsMs, persisting_ms: Date.now() - persistStart, total_ms: Date.now() - ctx.totalStartMs };
     await client.query(`UPDATE public.analysis_jobs SET status = 'completed', stage = 'completed', progress = 100, stage_timings = $2::jsonb, finished_at = now() WHERE id = $1`, [ctx.jobId, JSON.stringify(timings)]);

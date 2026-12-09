@@ -161,6 +161,7 @@ export interface CommitComparisonRecord {
 export * from "./analysis";
 export * from "./graph";
 export * from "./diagrams";
+export * from "./quality";
 
 export interface SafeErrorResponse {
   readonly code: string;

@@ -10,6 +10,7 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /github_pat_[A-Za-z0-9_]{20,}/,
   /sb_secret_[A-Za-z0-9_-]{10,}/,
   /sb_publishable_[A-Za-z0-9_-]{10,}/,
+  /gsk_[A-Za-z0-9_-]{15,}/,
   /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/,
   /Authorization:\s*Bearer\s+\S+/i,
   /postgresql:\/\/[^\s]+:[^\s]+@/i,

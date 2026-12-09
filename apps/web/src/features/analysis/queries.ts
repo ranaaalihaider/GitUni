@@ -4,9 +4,11 @@ import type {
   CodeSymbolRecord,
   FileMetricRecord,
   FindingRecord,
+  QualityBadgeSummary,
 } from "@gituni/contracts";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { fetchAllPaged } from "@/lib/supabase/paginate";
+import { getOrCreateQualityBadgeForSnapshot } from "@/features/quality/service";
 
 export interface SnapshotHeaderContext {
   readonly snapshot: AnalysisSnapshotRecord;
@@ -23,6 +25,7 @@ export interface SnapshotHeaderContext {
     readonly createdAt: string;
   }>;
   readonly findingCount: number;
+  readonly qualityBadge: QualityBadgeSummary;
 }
 
 export async function getSnapshotHeaderContext(idOrJobId: string): Promise<SnapshotHeaderContext | null> {
@@ -44,7 +47,7 @@ export async function getSnapshotHeaderContext(idOrJobId: string): Promise<Snaps
   }
   if (!snap) return null;
 
-  const [repoRes, siblingsRes, findingsCountRes] = await Promise.all([
+  const [repoRes, siblingsRes, findingsCountRes, qualityBadge] = await Promise.all([
     supabase
       .from("repositories")
       .select("id, full_name, html_url, is_private")
@@ -61,6 +64,7 @@ export async function getSnapshotHeaderContext(idOrJobId: string): Promise<Snaps
       .select("id", { count: "exact", head: true })
       .eq("snapshot_id", snap.id)
       .neq("severity", "info"),
+    getOrCreateQualityBadgeForSnapshot(snap),
   ]);
 
   if (!repoRes.data) return null;
@@ -74,6 +78,7 @@ export async function getSnapshotHeaderContext(idOrJobId: string): Promise<Snaps
       createdAt: String(s.completed_at),
     })),
     findingCount: findingsCountRes.count ?? 0,
+    qualityBadge,
   };
 }
 
