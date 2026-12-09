@@ -6,75 +6,75 @@
  * entire GitUni application. Tailwind opacity modifiers (e.g. `bg-primary/20`)
  * automatically read these variables.
  *
- * Light Mode: Crisp Studio Light (#F8FAFC canvas, #FFFFFF cards, #4F46E5 indigo)
- * Dark Mode:  Obsidian & Lime   (#09090B canvas, #111114 cards, #C8F03C lime)
+ * Light Mode: Stitch "Linen & Navy" (#F1ECE3 linen, #14213D navy, #FFB020 amber)
+ * Dark Mode:  Obsidian & Lime       (#09090B canvas, #111114 cards, #C8F03C lime)
  */
 
 :root {
   color-scheme: light;
 
-  /* Core Brand & Actions — Crisp Electric Indigo */
-  --color-primary: 79 70 229;                /* #4F46E5 Indigo 600 */
-  --color-on-primary: 255 255 255;           /* #FFFFFF */
-  --color-primary-container: 238 242 255;    /* #EEF2FF Indigo 50 */
-  --color-on-primary-container: 55 48 163;   /* #3730A3 Indigo 800 */
+  /* Core Brand & Actions — Linen & Navy */
+  --color-primary: 20 33 61;                 /* #14213D Navy */
+  --color-on-primary: 250 247 242;           /* #FAF7F2 Linen Card */
+  --color-primary-container: 30 49 88;       /* #1E3158 Navy Light */
+  --color-on-primary-container: 250 247 242; /* #FAF7F2 */
 
-  /* Accent / Secondary — Clean Sky Blue */
-  --color-secondary: 2 132 199;              /* #0284C7 Sky 600 */
-  --color-on-secondary: 255 255 255;         /* #FFFFFF */
-  --color-secondary-container: 224 242 254;  /* #E0F2FE Sky 100 */
-  --color-on-secondary-container: 3 105 161; /* #0369A1 Sky 700 */
+  /* Accent / Secondary — Warm Amber */
+  --color-secondary: 255 176 32;             /* #FFB020 Amber */
+  --color-on-secondary: 20 33 61;            /* #14213D Navy */
+  --color-secondary-container: 255 242 214;  /* #FFF2D6 Amber Tint */
+  --color-on-secondary-container: 122 72 0;  /* #7A4800 Amber Ink */
 
-  /* Tertiary — Slate */
-  --color-tertiary: 71 85 105;               /* #475569 Slate 600 */
+  /* Tertiary */
+  --color-tertiary: 122 72 0;                /* #7A4800 */
   --color-on-tertiary: 255 255 255;          /* #FFFFFF */
-  --color-tertiary-container: 241 245 249;   /* #F1F5F9 Slate 100 */
-  --color-on-tertiary-container: 30 41 59;   /* #1E293B Slate 800 */
+  --color-tertiary-container: 255 242 214;   /* #FFF2D6 */
+  --color-on-tertiary-container: 122 72 0;   /* #7A4800 */
 
-  /* Surfaces & Typography — Crisp Snow & Pure White */
-  --color-surface: 248 250 252;              /* #F8FAFC Slate 50 Canvas */
-  --color-on-surface: 15 23 42;              /* #0F172A Slate 900 Ink */
-  --color-surface-container-lowest: 255 255 255; /* #FFFFFF Pure White Card */
-  --color-surface-container-low: 248 250 252;    /* #F8FAFC */
-  --color-surface-container: 241 245 249;        /* #F1F5F9 Slate 100 */
-  --color-surface-container-high: 226 232 240;   /* #E2E8F0 Slate 200 */
-  --color-on-surface-variant: 100 116 139;   /* #64748B Slate 500 Muted */
+  /* Surfaces & Typography — Warm Linen */
+  --color-surface: 241 236 227;              /* #F1ECE3 Linen Canvas */
+  --color-on-surface: 20 33 61;              /* #14213D Navy Ink */
+  --color-surface-container-lowest: 250 247 242; /* #FAF7F2 Linen Card */
+  --color-surface-container-low: 237 231 221;    /* #EDE7DD */
+  --color-surface-container: 231 224 211;        /* #E7E0D3 Linen Hover */
+  --color-surface-container-high: 222 214 199;   /* #DED6C7 */
+  --color-on-surface-variant: 74 85 104;     /* #4A5568 Navy Muted */
 
   /* Borders & Inverse */
-  --color-outline: 203 213 225;              /* #CBD5E1 Slate 300 */
-  --color-outline-variant: 226 232 240;      /* #E2E8F0 Slate 200 Hairline */
-  --color-inverse-surface: 15 23 42;         /* #0F172A Slate 900 */
-  --color-inverse-on-surface: 248 250 252;   /* #F8FAFC */
+  --color-outline: 184 175 159;              /* #B8AF9F */
+  --color-outline-variant: 216 208 194;      /* #D8D0C2 Line */
+  --color-inverse-surface: 20 33 61;         /* #14213D Navy */
+  --color-inverse-on-surface: 250 247 242;   /* #FAF7F2 */
 
   /* Shell Chrome (Left Icon Rail) */
-  --color-header: 15 23 42;                  /* #0F172A Slate 900 */
-  --color-on-header: 248 250 252;            /* #F8FAFC */
-  --color-header-subtle: 30 41 59;           /* #1E293B Slate 800 */
-  --color-header-active: 99 102 241;         /* #6366F1 Indigo 500 */
-  --color-on-header-active: 255 255 255;     /* #FFFFFF */
+  --color-header: 20 33 61;                  /* #14213D Navy */
+  --color-on-header: 250 247 242;            /* #FAF7F2 */
+  --color-header-subtle: 30 49 88;           /* #1E3158 Navy Light */
+  --color-header-active: 255 176 32;         /* #FFB020 Amber */
+  --color-on-header-active: 20 33 61;        /* #14213D Navy */
 
   /* Semantic Status Colors */
-  --color-success: 16 185 129;               /* #10B981 Emerald 500 */
+  --color-success: 20 108 67;                /* #146C43 Emerald */
   --color-on-success: 255 255 255;           /* #FFFFFF */
-  --color-success-container: 209 250 229;    /* #D1FAE5 Emerald 100 */
-  --color-on-success-container: 6 95 70;     /* #065F46 Emerald 800 */
+  --color-success-container: 216 243 229;    /* #D8F3E5 */
+  --color-on-success-container: 11 70 43;    /* #0B462B */
 
-  --color-warning: 217 119 6;                /* #D97706 Amber 600 */
-  --color-on-warning: 255 255 255;           /* #FFFFFF */
-  --color-warning-container: 254 243 199;    /* #FEF3C7 Amber 100 */
-  --color-on-warning-container: 146 64 14;   /* #92400E Amber 800 */
+  --color-warning: 224 146 0;                /* #E09200 Amber Deep */
+  --color-on-warning: 20 33 61;              /* #14213D */
+  --color-warning-container: 255 242 214;    /* #FFF2D6 */
+  --color-on-warning-container: 122 72 0;    /* #7A4800 */
 
-  --color-error: 225 29 72;                  /* #E11D48 Rose 600 */
+  --color-error: 190 18 60;                  /* #BE123C Crimson */
   --color-on-error: 255 255 255;             /* #FFFFFF */
-  --color-error-container: 255 228 230;      /* #FFE4E6 Rose 100 */
-  --color-on-error-container: 159 18 57;     /* #9F1239 Rose 800 */
+  --color-error-container: 255 228 230;      /* #FFE4E6 Crimson Tint */
+  --color-on-error-container: 136 19 55;     /* #881337 */
 
-  /* Clean Subtle Elevation */
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
-  --shadow-card-hover: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
-  --shadow-elevated: 0 10px 25px -5px rgba(15, 23, 42, 0.12);
-  --shadow-header: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-btn-primary: 0 1px 2px rgba(79, 70, 229, 0.25);
+  /* Elevation */
+  --shadow-card: 0 1px 3px rgba(20, 33, 61, 0.06), 0 4px 14px -4px rgba(20, 33, 61, 0.08);
+  --shadow-card-hover: 0 6px 18px -4px rgba(20, 33, 61, 0.14), 0 10px 24px -6px rgba(20, 33, 61, 0.10);
+  --shadow-elevated: 0 8px 24px -6px rgba(20, 33, 61, 0.16);
+  --shadow-header: 0 2px 12px -2px rgba(20, 33, 61, 0.22);
+  --shadow-btn-primary: 0 2px 6px rgba(20, 33, 61, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 html.dark {
