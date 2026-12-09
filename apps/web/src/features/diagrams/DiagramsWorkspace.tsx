@@ -28,42 +28,43 @@ export interface DiagramsWorkspaceProps {
 
 const DEFAULT_OPTS_KEY = JSON.stringify({ detailLevel: "folder", colorMode: "layer", showTests: false, showTypeOnly: false, showExternal: false, callDepth: 2 });
 
-function DiagramTypeSidebar({ availabilities, active, onSelect }: { readonly availabilities: readonly DiagramAvailability[]; readonly active: DiagramType; readonly onSelect: (t: DiagramType) => void }) {
+function DiagramTypeRibbon({ availabilities, active, onSelect }: { readonly availabilities: readonly DiagramAvailability[]; readonly active: DiagramType; readonly onSelect: (t: DiagramType) => void }) {
+  const activeMeta = DIAGRAM_LABELS[active];
   return (
-    <aside className="rounded-md border border-outline-variant bg-surface-container-lowest overflow-hidden shadow-card self-start">
-      <div className="px-3.5 py-2.5 bg-surface-container border-b border-outline-variant flex items-center justify-between">
-        <span className="font-mono text-[10px] uppercase tracking-wider text-on-surface-variant">Diagram Views</span>
-        <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary font-mono text-[11px] font-bold tabular-nums">{availabilities.length}</span>
+    <section aria-label="Diagram view selector" className="rounded-md border border-outline-variant bg-surface-container-lowest shadow-card overflow-hidden">
+      <div className="px-4 py-2 bg-surface-container border-b border-outline-variant flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary font-bold text-[11px]">{activeMeta.code}</span>
+          <span className="font-semibold text-on-surface">{activeMeta.title}</span>
+          <span className="text-on-surface-variant hidden md:inline truncate">— {activeMeta.subtitle}</span>
+        </div>
+        <span className="text-[11px] text-on-surface-variant shrink-0">{availabilities.filter((a) => a.status === "available").length}/{availabilities.length} ready</span>
       </div>
-      <div className="divide-y divide-outline-variant/60 max-h-[72vh] overflow-y-auto">
+      <div className="px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
         {availabilities.map((a) => {
           const meta = DIAGRAM_LABELS[a.diagramType];
           const isSelected = a.diagramType === active;
+          const dot = a.status === "available" ? "bg-success" : a.status === "needs_input" ? "bg-warning" : "bg-on-surface-variant/40";
           return (
             <button
               key={a.diagramType}
               type="button"
               onClick={() => onSelect(a.diagramType)}
-              className={`w-full text-left px-3.5 py-2.5 transition-colors duration-state-change border-l-2 ${
+              title={`${meta.code} ${meta.title} — ${meta.subtitle}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded font-mono text-xs whitespace-nowrap transition-all duration-state-change shrink-0 ${
                 isSelected
-                  ? "bg-primary-container/80 text-on-primary-container border-primary"
-                  : "border-transparent text-on-surface hover:bg-surface-container"
+                  ? "bg-primary text-on-primary shadow-btn-primary font-semibold"
+                  : "border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/50"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className={`font-mono text-[11px] ${isSelected ? "text-on-primary-container font-semibold" : "text-on-surface-variant"}`}>
-                  {meta.code}
-                </span>
-                <Badge tone={a.status === "available" ? "success" : a.status === "needs_input" ? "secondary" : "neutral"}>
-                  {a.status === "available" ? "Ready" : a.status === "needs_input" ? "Pick" : "N/A"}
-                </Badge>
-              </div>
-              <div className={`font-mono text-xs mt-0.5 truncate ${isSelected ? "text-on-primary-container font-semibold" : "text-on-surface"}`}>{meta.title}</div>
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSelected ? "bg-on-primary" : dot}`} aria-hidden="true" />
+              <span>{meta.code}</span>
+              <span className="font-sans font-medium">{meta.title}</span>
             </button>
           );
         })}
       </div>
-    </aside>
+    </section>
   );
 }
 
@@ -237,9 +238,9 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
   }, [diagramId, diagramType, rendererMode]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5">
-      <DiagramTypeSidebar availabilities={availabilities} active={diagramType} onSelect={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} />
-      <div className="space-y-4 min-w-0">
+    <div className="space-y-4">
+      <DiagramTypeRibbon availabilities={availabilities} active={diagramType} onSelect={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} />
+      <div className="space-y-3 min-w-0">
         <DiagramControlsBar rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={diagramId} canExport={definition?.status === "available" && definition.result === "has_content"} onExportPng={() => { void handleExportPng(); }} />
         {diagramType === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}
         <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(_id, uids) => { if (uids[0]) setInspectedEdgeId(uids[0]); }} onToggleGroup={handleToggleGroup} />

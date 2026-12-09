@@ -20,7 +20,7 @@ const TABS = [
 export function AnalysisTabsNav({ snapshotId, findingCount }: AnalysisTabsNavProps) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Analysis views" className="flex flex-row lg:flex-col gap-1 overflow-x-auto font-mono text-xs">
+    <nav aria-label="Analysis views" className="flex items-center gap-1 overflow-x-auto font-mono text-xs">
       {TABS.map((tab) => {
         const href = `/analyses/${snapshotId}/${tab.key}`;
         const active = pathname === href || pathname.startsWith(`${href}/`);
@@ -30,22 +30,20 @@ export function AnalysisTabsNav({ snapshotId, findingCount }: AnalysisTabsNavPro
             key={tab.key}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`inline-flex items-center justify-between gap-2 px-3 py-2 rounded transition-colors duration-state-change whitespace-nowrap ${
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded transition-colors duration-state-change whitespace-nowrap ${
               active
-                ? "bg-primary-container text-on-primary-container border border-primary/35 font-semibold"
-                : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container border border-transparent"
+                ? "bg-primary text-on-primary shadow-btn-primary font-semibold"
+                : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
             }`}
           >
-            <span className="inline-flex items-center gap-2">
-              <Icon className={`w-4 h-4 shrink-0 ${tab.key === "findings" && !active ? "text-error" : ""}`} aria-hidden="true" />
-              <span>{tab.label}</span>
-            </span>
+            <Icon className={`w-3.5 h-3.5 shrink-0 ${tab.key === "findings" && !active ? "text-error" : ""}`} aria-hidden="true" />
+            <span>{tab.label}</span>
             {tab.key === "findings" ? (
-              <span className="px-1.5 py-0.5 rounded bg-error-container text-on-error-container text-[11px] font-bold tabular-nums">
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${active ? "bg-on-primary/15 text-on-primary" : "bg-error-container text-on-error-container"}`}>
                 {findingCount}
               </span>
             ) : tab.key === "diagrams" ? (
-              <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary text-[11px] font-bold tabular-nums">
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${active ? "bg-on-primary/15 text-on-primary" : "bg-primary-container text-on-primary-container"}`}>
                 17
               </span>
             ) : null}

@@ -19,22 +19,9 @@ export interface GraphExplorerWorkspaceProps {
   readonly cycles: readonly GraphCycleRecord[];
 }
 
-function GraphKpiBar({ snapshot, cyclesCount }: { readonly snapshot: GraphSnapshotRecord; readonly cyclesCount: number }) {
-  const rv = snapshot.repo_vector;
-  const violTotal = rv.violation_total ?? 0;
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 items-stretch">
-      <Card interactive className="p-3.5"><div className="text-label-sm uppercase tracking-wider text-on-surface-variant">Nodes</div><div className="font-headline text-headline-md text-primary tabular-nums mt-0.5">{snapshot.node_count}</div></Card>
-      <Card interactive className="p-3.5"><div className="text-label-sm uppercase tracking-wider text-on-surface-variant">Edges</div><div className="font-headline text-headline-md text-secondary tabular-nums mt-0.5">{snapshot.edge_count}</div></Card>
-      <div className="p-3.5 rounded-lg bg-error text-on-error shadow-card"><div className="text-label-sm uppercase tracking-wider text-on-error">Violations</div><div className="font-headline text-headline-md tabular-nums mt-0.5">{violTotal}</div></div>
-      <div className="p-3.5 rounded-lg bg-warning text-on-warning shadow-card"><div className="text-label-sm uppercase tracking-wider text-on-warning">Runtime Cycles</div><div className="font-headline text-headline-md tabular-nums mt-0.5">{cyclesCount}</div></div>
-      <Card interactive className="p-3.5"><div className="text-label-sm uppercase tracking-wider text-on-surface-variant">Unresolved</div><div className="font-headline text-headline-md text-tertiary tabular-nums mt-0.5">{snapshot.unresolved_count}</div></Card>
-      <Card interactive className="p-3.5"><div className="text-label-sm uppercase tracking-wider text-on-surface-variant">Graph Hash</div><div className="font-mono text-mono-sm text-on-surface truncate mt-1.5" title={snapshot.graph_hash}>{snapshot.graph_hash.slice(0, 12)}</div></Card>
-    </div>
-  );
-}
-
-function GraphFilterBar(props: {
+interface GraphCommandStripProps {
+  readonly snapshot: GraphSnapshotRecord;
+  readonly cyclesCount: number;
   readonly query: string;
   readonly onQuery: (v: string) => void;
   readonly layer: string;
@@ -45,27 +32,44 @@ function GraphFilterBar(props: {
   readonly onShowExternal: (v: boolean) => void;
   readonly shownNodes: number;
   readonly shownEdges: number;
-}) {
+}
+
+function GraphCommandStrip(props: GraphCommandStripProps) {
+  const violTotal = props.snapshot.repo_vector.violation_total ?? 0;
   return (
-    <Card className="p-3.5 flex flex-wrap items-center gap-3 bg-surface/50">
-      <div className="relative flex-1 min-w-[200px]">
-        <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-        <input type="search" value={props.query} onChange={(e) => props.onQuery(e.target.value)} placeholder="Search nodes by path or label…" aria-label="Search graph nodes" className="w-full h-9 pl-9 pr-3 rounded bg-surface-container-lowest border border-outline-variant text-body-sm" />
+    <section className="rounded-md border border-outline-variant bg-surface-container-lowest shadow-card overflow-hidden">
+      <div className="px-4 py-2 bg-surface-container border-b border-outline-variant flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <span><span className="text-on-surface-variant">NODES </span><strong className="text-on-surface tabular-nums">{props.snapshot.node_count}</strong></span>
+          <span><span className="text-on-surface-variant">EDGES </span><strong className="text-on-surface tabular-nums">{props.snapshot.edge_count}</strong></span>
+          <span className="px-2 py-0.5 rounded bg-error-container text-on-error-container font-semibold tabular-nums">Violations {violTotal}</span>
+          <span className="px-2 py-0.5 rounded bg-warning-container text-on-warning-container font-semibold tabular-nums">Cycles {props.cyclesCount}</span>
+          <span className="text-on-surface-variant">Unresolved <strong className="text-on-surface tabular-nums">{props.snapshot.unresolved_count}</strong></span>
+        </div>
+        <span className="text-[11px] text-on-surface-variant" title={props.snapshot.graph_hash}>hash:{props.snapshot.graph_hash.slice(0, 10)}</span>
       </div>
-      <select aria-label="Filter by layer" value={props.layer} onChange={(e) => props.onLayer(e.target.value)} className="h-9 px-2.5 rounded bg-surface-container-lowest border border-outline-variant text-body-sm">
-        <option value="all">All layers</option>
-        {Object.keys(LAYER_COLORS).map((l) => <option key={l} value={l}>{l}</option>)}
-      </select>
-      <label className="inline-flex items-center gap-1.5 text-body-sm text-on-surface-variant cursor-pointer">
-        <input type="checkbox" checked={props.violationsOnly} onChange={(e) => props.onViolationsOnly(e.target.checked)} />
-        Violations only
-      </label>
-      <label className="inline-flex items-center gap-1.5 text-body-sm text-on-surface-variant cursor-pointer">
-        <input type="checkbox" checked={props.showExternal} onChange={(e) => props.onShowExternal(e.target.checked)} />
-        External &amp; DB nodes
-      </label>
-      <span className="text-label-sm font-mono text-on-surface-variant ml-auto">{props.shownNodes} nodes · {props.shownEdges} edges</span>
-    </Card>
+      <div className="px-4 py-2.5 flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-3.5 h-3.5 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <input type="search" value={props.query} onChange={(e) => props.onQuery(e.target.value)} placeholder="Filter nodes by path or label…" aria-label="Search graph nodes" className="w-full h-8 pl-8 pr-3 rounded bg-surface border border-outline-variant font-mono text-xs text-on-surface" />
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <button type="button" onClick={() => props.onLayer("all")} className={`px-2 py-1 rounded font-mono text-[11px] transition-colors ${props.layer === "all" ? "bg-primary text-on-primary font-semibold" : "border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface"}`}>all</button>
+          {Object.entries(LAYER_COLORS).map(([l, hex]) => (
+            <button key={l} type="button" onClick={() => props.onLayer(props.layer === l ? "all" : l)} className={`inline-flex items-center gap-1 px-2 py-1 rounded font-mono text-[11px] transition-colors ${props.layer === l ? "bg-primary text-on-primary font-semibold" : "border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface"}`}>
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: hex }} />{l}
+            </button>
+          ))}
+        </div>
+        <label className="inline-flex items-center gap-1.5 font-mono text-xs text-on-surface-variant cursor-pointer">
+          <input type="checkbox" checked={props.violationsOnly} onChange={(e) => props.onViolationsOnly(e.target.checked)} />Violations
+        </label>
+        <label className="inline-flex items-center gap-1.5 font-mono text-xs text-on-surface-variant cursor-pointer">
+          <input type="checkbox" checked={props.showExternal} onChange={(e) => props.onShowExternal(e.target.checked)} />External/DB
+        </label>
+        <span className="font-mono text-[11px] text-on-surface-variant ml-auto tabular-nums">{props.shownNodes}n · {props.shownEdges}e</span>
+      </div>
+    </section>
   );
 }
 
@@ -129,13 +133,7 @@ export function GraphExplorerWorkspace(props: GraphExplorerWorkspaceProps) {
 
   return (
     <div className="space-y-4">
-      <GraphKpiBar snapshot={props.graphSnapshot} cyclesCount={props.cycles.length} />
-      <GraphFilterBar query={query} onQuery={setQuery} layer={layer} onLayer={setLayer} violationsOnly={violationsOnly} onViolationsOnly={setViolationsOnly} showExternal={showExternal} onShowExternal={setShowExternal} shownNodes={visibleNodes.length} shownEdges={visibleEdges.length} />
-      <div className="flex flex-wrap items-center gap-3 text-label-sm text-on-surface-variant">
-        {Object.entries(LAYER_COLORS).map(([l, hex]) => (
-          <span key={l} className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: hex }} />{l}</span>
-        ))}
-      </div>
+      <GraphCommandStrip snapshot={props.graphSnapshot} cyclesCount={props.cycles.length} query={query} onQuery={setQuery} layer={layer} onLayer={setLayer} violationsOnly={violationsOnly} onViolationsOnly={setViolationsOnly} showExternal={showExternal} onShowExternal={setShowExternal} shownNodes={visibleNodes.length} shownEdges={visibleEdges.length} />
       <GraphCanvas nodes={visibleNodes} edges={visibleEdges} onSelectNode={handleSelectNode} onSelectEdge={handleSelectEdge} />
       <UnresolvedTable items={props.unresolved} />
       <NodeInspectorDrawer node={selectedNode} edges={props.edges} onClose={() => setSelectedNodeId(null)} onSelectEdge={(e) => handleSelectEdge(e.id)} onOpenEvidence={setEvidence} />
