@@ -30,37 +30,39 @@ const DEFAULT_OPTS_KEY = JSON.stringify({ detailLevel: "folder", colorMode: "lay
 
 function DiagramTypeSidebar({ availabilities, active, onSelect }: { readonly availabilities: readonly DiagramAvailability[]; readonly active: DiagramType; readonly onSelect: (t: DiagramType) => void }) {
   return (
-    <aside className="space-y-2">
-      <div className="px-1 pb-1 flex items-center justify-between">
-        <span className="text-label-sm uppercase tracking-wide text-on-surface-variant">Diagram Views</span>
-        <Badge tone="secondary" mono>{availabilities.length}</Badge>
+    <aside className="rounded-md border border-outline-variant bg-surface-container-lowest overflow-hidden shadow-card self-start">
+      <div className="px-3.5 py-2.5 bg-surface-container border-b border-outline-variant flex items-center justify-between">
+        <span className="font-mono text-[10px] uppercase tracking-wider text-on-surface-variant">Diagram Views</span>
+        <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary font-mono text-[11px] font-bold tabular-nums">{availabilities.length}</span>
       </div>
-      {availabilities.map((a) => {
-        const meta = DIAGRAM_LABELS[a.diagramType];
-        const isSelected = a.diagramType === active;
-        return (
-          <button
-            key={a.diagramType}
-            type="button"
-            onClick={() => onSelect(a.diagramType)}
-            className={`w-full text-left px-3.5 py-3 rounded-lg transition-all duration-state-change ${
-              isSelected
-                ? "bg-primary text-on-primary shadow-card-hover"
-                : "bg-surface-container-lowest text-on-surface shadow-card hover:shadow-card-hover hover:-translate-y-[1px]"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className={`font-mono text-mono-sm ${isSelected ? "text-on-primary/90" : "text-on-surface-variant"}`}>
-                {meta.code}{isSelected ? " · Active" : ""}
-              </span>
-              <Badge tone={a.status === "available" ? "success" : a.status === "needs_input" ? "secondary" : "neutral"}>
-                {a.status === "available" ? "Ready" : a.status === "needs_input" ? "Pick start" : "N/A"}
-              </Badge>
-            </div>
-            <div className={`text-title-md font-title mt-0.5 ${isSelected ? "text-on-primary" : "text-on-surface"}`}>{meta.title}</div>
-          </button>
-        );
-      })}
+      <div className="divide-y divide-outline-variant/60 max-h-[72vh] overflow-y-auto">
+        {availabilities.map((a) => {
+          const meta = DIAGRAM_LABELS[a.diagramType];
+          const isSelected = a.diagramType === active;
+          return (
+            <button
+              key={a.diagramType}
+              type="button"
+              onClick={() => onSelect(a.diagramType)}
+              className={`w-full text-left px-3.5 py-2.5 transition-colors duration-state-change border-l-2 ${
+                isSelected
+                  ? "bg-primary-container/80 text-on-primary-container border-primary"
+                  : "border-transparent text-on-surface hover:bg-surface-container"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className={`font-mono text-[11px] ${isSelected ? "text-on-primary-container font-semibold" : "text-on-surface-variant"}`}>
+                  {meta.code}
+                </span>
+                <Badge tone={a.status === "available" ? "success" : a.status === "needs_input" ? "secondary" : "neutral"}>
+                  {a.status === "available" ? "Ready" : a.status === "needs_input" ? "Pick" : "N/A"}
+                </Badge>
+              </div>
+              <div className={`font-mono text-xs mt-0.5 truncate ${isSelected ? "text-on-primary-container font-semibold" : "text-on-surface"}`}>{meta.title}</div>
+            </button>
+          );
+        })}
+      </div>
     </aside>
   );
 }

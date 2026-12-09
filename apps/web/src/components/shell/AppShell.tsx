@@ -54,63 +54,79 @@ function isNavItemActive(key: string, pathname: string): boolean {
   return false;
 }
 
-function UserControls({ user }: { readonly user: AppShellUser }) {
-  const initial = (user.displayName[0] ?? "U").toUpperCase();
+function resolveSectionLabel(pathname: string): string {
+  if (pathname.includes("/diagrams")) return "diagrams";
+  if (pathname.includes("/graph")) return "graph";
+  if (pathname.includes("/findings")) return "findings";
+  if (pathname.includes("/metrics")) return "metrics";
+  if (pathname.includes("/wiki")) return "wiki";
+  if (pathname.startsWith("/compare")) return "compare";
+  if (pathname.startsWith("/settings")) return "settings";
+  return "repositories";
+}
+
+function IconRail({ pathname, items }: { readonly pathname: string; readonly items: readonly NavItem[] }) {
   return (
-    <div className="flex items-center gap-2">
-      <ThemeToggle />
-      {user.category ? (
-        <span className="hidden lg:inline-flex items-center px-3 py-1 rounded-full bg-header-subtle text-on-header font-label text-label-md capitalize border border-outline-variant/40">
-          {user.category}
-        </span>
-      ) : null}
-      <Link
-        href={user.username ? `/u/${user.username}` : "/settings/profile"}
-        aria-label="View profile"
-        className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-header-subtle text-on-header border border-outline-variant/40 hover:border-header-active transition-colors"
-      >
-        {user.avatarUrl ? (
-          <img src={user.avatarUrl} alt={user.displayName} className="w-6 h-6 rounded-full object-cover" />
-        ) : (
-          <span className="w-6 h-6 rounded-full bg-header-active text-on-header-active flex items-center justify-center font-label text-label-md">{initial}</span>
-        )}
-        {user.username ? <span className="hidden sm:inline font-body text-body-md">@{user.username}</span> : null}
-      </Link>
-      <form action={signOutAction.bind(null, "local")}>
-        <button type="submit" className="px-3.5 py-1.5 rounded bg-header-subtle text-on-header border border-outline-variant/60 font-label text-label-md hover:border-header-active hover:text-header-active transition-colors duration-state-change">
-          Sign out
-        </button>
-      </form>
-    </div>
+    <aside aria-label="Primary rail" className="hidden md:flex w-14 shrink-0 bg-header border-r border-outline-variant py-4 flex-col items-center justify-between sticky top-0 h-screen">
+      <div className="flex flex-col items-center gap-5">
+        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="w-9 h-9 rounded-md flex items-center justify-center text-header-active hover:bg-header-subtle transition-colors">
+          <GitBranch className="w-5 h-5" aria-hidden="true" />
+        </Link>
+        <nav aria-label="Workspace rail" className="flex flex-col items-center gap-2.5">
+          {items.map(({ key, href, label, icon: Icon }) => {
+            const active = isNavItemActive(key, pathname);
+            return (
+              <Link
+                key={key}
+                href={href}
+                title={label}
+                aria-label={label}
+                className={`w-9 h-9 rounded-md flex items-center justify-center transition-all duration-state-change ${
+                  active
+                    ? "bg-header-active text-on-header-active shadow-btn-primary"
+                    : "text-on-header/65 hover:text-on-header hover:bg-header-subtle"
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+      <span className="font-mono text-[10px] text-on-header/50 select-none">v2</span>
+    </aside>
   );
 }
 
-function DesktopNav({ pathname, items }: { readonly pathname: string; readonly items: readonly NavItem[] }) {
+function TopCommandBar({ user, pathname, mobileOpen, onToggleMobile }: { readonly user: AppShellUser; readonly pathname: string; readonly mobileOpen: boolean; readonly onToggleMobile: () => void }) {
+  const section = resolveSectionLabel(pathname);
   return (
-    <nav aria-label="Workspace navigation" className="hidden md:flex items-center gap-1">
-      {items.map(({ key, href, label, icon: Icon, badge }) => {
-        const active = isNavItemActive(key, pathname);
-        return (
-          <Link
-            key={key}
-            href={href}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change ${
-              active
-                ? "bg-header-active text-on-header-active shadow-btn-primary"
-                : "text-on-header/85 hover:text-on-header hover:bg-header-subtle"
-            }`}
-          >
-            <Icon className="w-4 h-4" aria-hidden="true" />
-            <span>{label}</span>
-            {badge ? (
-              <span className={`px-2 py-0.5 rounded-full font-label text-label-sm tabular-nums ${active ? "bg-on-header-active/15 text-on-header-active" : "bg-header-active text-on-header-active"}`}>
-                {badge}
-              </span>
-            ) : null}
-          </Link>
-        );
-      })}
-    </nav>
+    <header className="sticky top-0 z-40 h-12 border-b border-outline-variant bg-surface-container-lowest px-4 sm:px-6 flex items-center justify-between gap-4">
+      <div className="flex items-center gap-2.5 font-mono text-xs min-w-0">
+        <button type="button" aria-label={mobileOpen ? "Close menu" : "Open menu"} onClick={onToggleMobile} className="md:hidden p-1.5 rounded border border-outline-variant bg-surface-container text-on-surface">
+          {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+        </button>
+        <Link href="/repositories" className="text-on-surface font-bold hover:text-primary transition-colors">gituni</Link>
+        <span className="text-on-surface-variant">/</span>
+        <span className="text-primary font-semibold truncate">{section}</span>
+      </div>
+      <div className="flex items-center gap-2.5 font-mono text-xs shrink-0">
+        <ThemeToggle />
+        {user.category ? (
+          <span className="hidden lg:inline-flex px-2 py-0.5 rounded bg-secondary-container text-on-secondary-container border border-secondary/35 font-semibold capitalize">
+            {user.category}
+          </span>
+        ) : null}
+        <Link href={user.username ? `/u/${user.username}` : "/settings/profile"} className="hidden sm:inline text-on-surface font-medium hover:text-primary transition-colors">
+          {user.username ? `@${user.username}` : user.displayName}
+        </Link>
+        <form action={signOutAction.bind(null, "local")}>
+          <button type="submit" className="px-2.5 py-1 rounded border border-outline-variant bg-surface-container text-on-surface-variant hover:text-on-surface hover:border-primary/50 font-sans text-xs font-medium transition-colors">
+            Sign out
+          </button>
+        </form>
+      </div>
+    </header>
   );
 }
 
@@ -120,35 +136,22 @@ export function AppShell({ user, latestSnapshotId, children }: AppShellProps) {
   const navItems = buildNavItems(latestSnapshotId);
 
   return (
-    <div className="min-h-screen flex flex-col bg-app-canvas text-on-surface">
-      <header className="sticky top-0 z-40 h-16 bg-header text-on-header border-b border-outline-variant shadow-header">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-5">
-            <button type="button" aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"} onClick={() => setMobileOpen((p) => !p)} className="md:hidden p-2 rounded bg-header-subtle text-on-header">
-              {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
-            <Link href="/repositories" aria-label="GitUni home" className="flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-header-active">
-              <span className="w-9 h-9 rounded-md bg-header-active text-on-header-active flex items-center justify-center shadow-btn-primary">
-                <GitBranch className="w-5 h-5" aria-hidden="true" />
-              </span>
-              <span className="font-headline text-title-lg text-on-header">GitUni</span>
-            </Link>
-            <DesktopNav pathname={pathname} items={navItems} />
-          </div>
-          <UserControls user={user} />
-        </div>
-      </header>
-      {mobileOpen ? (
-        <nav aria-label="Mobile navigation" className="md:hidden bg-header text-on-header border-b border-outline-variant px-4 py-3 flex flex-col gap-1 shadow-md">
-          {navItems.map(({ key, href, label, icon: Icon }) => (
-            <Link key={key} href={href} onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded font-label text-label-lg hover:bg-header-subtle">
-              <Icon className="w-4 h-4" aria-hidden="true" />
-              {label}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-7">{children}</main>
+    <div className="min-h-screen flex bg-app-canvas text-on-surface">
+      <IconRail pathname={pathname} items={navItems} />
+      <div className="flex-1 flex flex-col min-w-0">
+        <TopCommandBar user={user} pathname={pathname} mobileOpen={mobileOpen} onToggleMobile={() => setMobileOpen((p) => !p)} />
+        {mobileOpen ? (
+          <nav aria-label="Mobile navigation" className="md:hidden bg-header text-on-header border-b border-outline-variant px-4 py-2.5 flex flex-wrap gap-1.5">
+            {navItems.map(({ key, href, label, icon: Icon }) => (
+              <Link key={key} href={href} onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded font-mono text-xs hover:bg-header-subtle">
+                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+        <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-7 py-6">{children}</main>
+      </div>
     </div>
   );
 }
