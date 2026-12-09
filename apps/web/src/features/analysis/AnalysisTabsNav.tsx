@@ -46,7 +46,7 @@ export function AnalysisTabsNav({ snapshotId, findingCount }: AnalysisTabsNavPro
               </span>
             ) : tab.key === "diagrams" ? (
               <span className="px-2 py-0.5 rounded-full bg-secondary text-on-secondary font-label text-label-sm tabular-nums">
-                12
+                17
               </span>
             ) : null}
           </Link>

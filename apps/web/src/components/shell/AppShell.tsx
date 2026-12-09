@@ -36,7 +36,7 @@ function buildNavItems(latestSnapshotId: string | null | undefined): readonly Na
   return [
     { key: "repositories", href: "/repositories", label: "Repositories", icon: FolderGit2 },
     { key: "graph", href: graphHref, label: "Graph", icon: Network },
-    { key: "diagrams", href: diagramsHref, label: "Diagrams", icon: Shapes, badge: "12" },
+    { key: "diagrams", href: diagramsHref, label: "Diagrams", icon: Shapes, badge: "17" },
     { key: "wiki", href: wikiHref, label: "Wiki", icon: BookOpen },
     { key: "compare", href: "/compare", label: "Compare", icon: GitCompare },
     { key: "settings", href: "/settings/profile", label: "Settings", icon: Settings },

@@ -12,7 +12,12 @@ export type DiagramType =
   | "layered_architecture"
   | "circular_dependency"
   | "server_client_boundary"
-  | "api_data_flow";
+  | "api_data_flow"
+  | "api_request_sequence"
+  | "external_packages"
+  | "state_hook_flow"
+  | "type_contracts"
+  | "module_instability";
 
 export type DiagramStatus = "available" | "unavailable" | "failed" | "needs_input" | "incompatible";
 export type DiagramResultKind = "has_content" | "none_found";

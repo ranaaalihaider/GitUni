@@ -39,7 +39,9 @@ function makeRichSnapshot(overrides: Partial<DiagramSnapshotData> = {}): Diagram
     makeNode("src/models/Base.ts", { role: "service", layer: "shared" }),
     makeNode("src/models/ChildA.ts", { role: "service", layer: "shared" }),
     makeNode("src/models/ChildB.ts", { role: "service", layer: "shared" }),
+    makeNode("src/hooks/useUsers.ts", { role: "hook", layer: "state", directive: "use client", execution_zone: "client" }),
     makeNode("db:prisma:User", { kind: "db_model", label: "User", layer: "data", role: "data" }),
+    makeNode("ext:zod", { kind: "external_package", label: "zod", layer: "shared", role: "external" }),
   ];
   const edges: GraphEdgeRecord[] = [
     makeEdge("e1", "src/app/layout.tsx", "src/app/page.tsx", { type: "route_wraps" }),
@@ -52,6 +54,9 @@ function makeRichSnapshot(overrides: Partial<DiagramSnapshotData> = {}): Diagram
     makeEdge("e8", "src/models/ChildB.ts", "src/models/Base.ts", { type: "extends" }),
     makeEdge("e9", "src/services/userService.ts", "src/db/client.ts", { type: "imports_runtime" }),
     makeEdge("e10", "src/db/client.ts", "src/services/userService.ts", { type: "imports_runtime" }),
+    makeEdge("e11", "src/components/Card.tsx", "src/hooks/useUsers.ts", { type: "uses_hook" }),
+    makeEdge("e12", "src/services/userService.ts", "ext:zod", { type: "external_use" }),
+    makeEdge("e13", "src/components/Card.tsx", "src/models/Base.ts", { type: "imports_type", is_type_only: true }),
   ];
   return {
     repository: { id: "repo-1", full_name: "org/app", is_private: false },
@@ -77,10 +82,10 @@ function makeRichSnapshot(overrides: Partial<DiagramSnapshotData> = {}): Diagram
 }
 
 describe("Module 5 Automatic Diagram Generation & Visualization", () => {
-  it("TC-M5-U-01 & I-01..12: evaluates availability and builds all 12 diagram types", () => {
+  it("TC-M5-U-01 & I-01..17: evaluates availability and builds all 17 diagram types", () => {
     const data = makeRichSnapshot();
     const avails = listAllDiagramAvailabilities(data);
-    expect(avails).toHaveLength(12);
+    expect(avails).toHaveLength(17);
     expect(checkDiagramAvailability("call", data).status).toBe("needs_input");
 
     for (const a of avails) {
@@ -165,5 +170,32 @@ describe("Module 5 Automatic Diagram Generation & Visualization", () => {
     expect(mmd.code).toContain("IUserStore <|.. UserService : implements");
     expect(mmd.code).toContain("CardProps *-- CardItem : composes");
     expect(mmd.code).toContain("+findById()");
+  });
+
+  it("TC-M5-U-08: fixes ER n:1 crow-foot direction, folder tree subgraphs, zone boundary, and builds DG-13..DG-17", () => {
+    const data = makeRichSnapshot({
+      schemaEntities: [
+        { id: "ent1", orm: "prisma", name: "User", kind: "model", source_path: "prisma/schema.prisma", start_line: 1 },
+        { id: "ent2", orm: "prisma", name: "Order", kind: "model", source_path: "prisma/schema.prisma", start_line: 10 },
+      ],
+      schemaFields: [],
+      schemaRelations: [
+        { id: "r1", from_entity: "Order", to_entity: "User", from_fields: ["userId"], to_fields: ["id"], cardinality: "n:1", kind: "fk", source_path: "prisma/schema.prisma", line: 12 },
+      ],
+    });
+    const erMmd = compileGitDiagramMermaid(generateDiagramDefinition({ diagramType: "er", headData: data }).definition);
+    expect(erMmd.code).toContain("Order }o--|| User");
+    expect(erMmd.code).not.toContain("string id PK");
+
+    const folderMmd = compileGitDiagramMermaid(generateDiagramDefinition({ diagramType: "folder_structure", headData: data }).definition);
+    expect(folderMmd.code).not.toContain("subgraph");
+
+    const seqDef = generateDiagramDefinition({ diagramType: "api_request_sequence", headData: data }).definition;
+    expect(seqDef.status).toBe("available");
+    expect(compileGitDiagramMermaid(seqDef).code).toContain("sequenceDiagram");
+
+    const instDef = generateDiagramDefinition({ diagramType: "module_instability", headData: data }).definition;
+    expect(instDef.status).toBe("available");
+    expect(instDef.nodes.some((n) => n.label.includes("(I="))).toBe(true);
   });
 });

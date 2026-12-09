@@ -126,10 +126,10 @@ function compileErMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
     idToDiagramNode[eid] = n.id;
 
     const rawFields = Array.isArray(n.attrs.fields) ? (n.attrs.fields as string[]).slice(0, 10) : [];
-    lines.push(`  ${eid} {`);
     if (rawFields.length === 0) {
-      lines.push("    string id PK");
+      lines.push(`  ${eid}`);
     } else {
+      lines.push(`  ${eid} {`);
       for (const f of rawFields) {
         const isPk = f.startsWith("PK ");
         const rest = isPk ? f.slice(3) : f;
@@ -138,15 +138,22 @@ function compileErMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
         const safeN = cleanIdentifier(fname ?? "field", "field").slice(0, 22);
         lines.push(`    ${safeT} ${safeN}${isPk ? " PK" : ""}`);
       }
+      lines.push("  }");
     }
-    lines.push("  }");
   });
 
   for (const e of edges) {
     const src = nodeToEntity.get(e.source);
     const tgt = nodeToEntity.get(e.target);
     if (!src || !tgt) continue;
-    const rel = e.kind === "1:1" ? "||--||" : e.kind === "n:m" ? "}o--o{" : "||--o{";
+    const k = e.kind.toLowerCase();
+    const rel = k === "1:1" || k === "one_to_one"
+      ? "||--||"
+      : k === "n:m" || k === "many_to_many"
+        ? "}o--o{"
+        : k === "n:1" || k === "many_to_one"
+          ? "}o--||"
+          : "||--o{";
     lines.push(`  ${src} ${rel} ${tgt} : "${cleanText(e.kind, 16)}"`);
   }
 
@@ -187,6 +194,27 @@ function appendFlowClassDefs(lines: string[]): void {
   lines.push("  classDef diffModified fill:#FEF3C7,stroke:#B45309,color:#78350F,stroke-width:2px");
 }
 
+function emitFlowchartEdges(
+  def: DiagramDefinitionV1,
+  edges: readonly DiagramEdge[],
+  nodeToMermaidId: ReadonlyMap<string, string>,
+  lines: string[],
+): void {
+  let emittedEdgeIdx = 0;
+  for (const e of edges) {
+    const src = nodeToMermaidId.get(e.source);
+    const tgt = nodeToMermaidId.get(e.target);
+    if (!src || !tgt || src === tgt) continue;
+    const arrow = e.style.dash ? "-.->" : "-->";
+    const edgeLabel = e.count > 1 ? `${cleanText(e.kind, 18)} x${e.count}` : cleanText(e.kind, 18);
+    lines.push(`  ${src} ${arrow}|"${edgeLabel}"| ${tgt}`);
+    if (e.attrs.is_violation || def.diagram_type === "circular_dependency") {
+      lines.push(`  linkStyle ${emittedEdgeIdx} stroke:#DC2626,stroke-width:2.5px`);
+    }
+    emittedEdgeIdx += 1;
+  }
+}
+
 function compileFlowchartMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
   const { nodes, edges, truncated } = selectTopNodesAndEdges(def, FLOW_MAX_NODES, FLOW_MAX_EDGES);
   const dir = def.view.layout.direction === "LR" ? "LR" : "TD";
@@ -205,7 +233,7 @@ function compileFlowchartMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagr
     buckets.set(bucket, list);
   });
 
-  const useSubgraphs = buckets.size > 1 && buckets.size <= 14;
+  const useSubgraphs = def.diagram_type !== "folder_structure" && buckets.size > 1 && buckets.size <= 14;
   let sgIdx = 0;
   for (const [bucket, items] of [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (useSubgraphs) {
@@ -222,29 +250,48 @@ function compileFlowchartMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagr
     if (useSubgraphs) lines.push("  end");
   }
 
-  let emittedEdgeIdx = 0;
-  for (const e of edges) {
-    const src = nodeToMermaidId.get(e.source);
-    const tgt = nodeToMermaidId.get(e.target);
-    if (!src || !tgt || src === tgt) continue;
-    const arrow = e.style.dash ? "-.->" : "-->";
-    const edgeLabel = e.count > 1 ? `${cleanText(e.kind, 18)} x${e.count}` : cleanText(e.kind, 18);
-    lines.push(`  ${src} ${arrow}|"${edgeLabel}"| ${tgt}`);
-    if (e.attrs.is_violation) lines.push(`  linkStyle ${emittedEdgeIdx} stroke:#DC2626,stroke-width:2.5px`);
-    emittedEdgeIdx += 1;
-  }
-
+  emitFlowchartEdges(def, edges, nodeToMermaidId, lines);
   appendFlowClassDefs(lines);
-  for (const n of nodes) {
-    const mid = nodeToMermaidId.get(n.id)!;
-    lines.push(`  class ${mid} ${pickFlowClass(n)}`);
-  }
+  for (const n of nodes) lines.push(`  class ${nodeToMermaidId.get(n.id)!} ${pickFlowClass(n)}`);
 
   return { code: lines.join("\n"), idToDiagramNode, truncated, renderedNodes: nodes.length, renderedEdges: edges.length };
+}
+
+function compileSequenceMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
+  const { nodes, edges, truncated } = selectTopNodesAndEdges(def, 22, 48);
+  const lines: string[] = ["sequenceDiagram", "  autonumber"];
+  const idToDiagramNode: Record<string, string> = {};
+  const nodeToPid = new Map<string, string>();
+  const rankOf = (n: DiagramNode) => {
+    const layer = String(n.attrs.layer ?? "");
+    if (layer === "presentation" || layer === "state") return 0;
+    if (layer === "api") return 1;
+    if (layer === "logic") return 2;
+    return 3;
+  };
+  const ordered = [...nodes].sort((a, b) => rankOf(a) - rankOf(b) || a.label.localeCompare(b.label));
+  ordered.forEach((n, idx) => {
+    const pid = `P${idx}`;
+    nodeToPid.set(n.id, pid);
+    idToDiagramNode[pid] = n.id;
+    const kind = n.kind === "entity" ? "database" : "participant";
+    lines.push(`  ${kind === "database" ? "participant" : "participant"} ${pid} as ${cleanText(n.label, 28)}`);
+  });
+  const edgePriority = (k: string) => (k === "api_call" || k === "server_action_call" ? 0 : k === "db_access" ? 2 : 1);
+  const orderedEdges = [...edges].sort((a, b) => edgePriority(a.kind) - edgePriority(b.kind));
+  for (const e of orderedEdges) {
+    const src = nodeToPid.get(e.source);
+    const tgt = nodeToPid.get(e.target);
+    if (!src || !tgt || src === tgt) continue;
+    const arrow = e.kind === "db_access" ? "->>" : e.style.dash ? "-->>" : "->>";
+    lines.push(`  ${src}${arrow}${tgt}: ${cleanText(e.kind, 24)}`);
+  }
+  return { code: lines.join("\n"), idToDiagramNode, truncated, renderedNodes: ordered.length, renderedEdges: orderedEdges.length };
 }
 
 export function compileGitDiagramMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
   if (def.diagram_type === "class") return compileClassMermaid(def);
   if (def.diagram_type === "er") return compileErMermaid(def);
+  if (def.diagram_type === "api_request_sequence") return compileSequenceMermaid(def);
   return compileFlowchartMermaid(def);
 }

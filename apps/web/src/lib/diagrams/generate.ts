@@ -3,6 +3,7 @@ import type { DiagramDefinitionV1, DiagramOptions, DiagramType } from "@gituni/c
 import { checkDiagramAvailability } from "./availability";
 import { buildComponentComposition, buildComponentModule, buildDependencyDiagram, buildFolderStructure, buildLayeredArchitecture, buildRouteStructure, type BuiltDiagramBody } from "./builders-wave1";
 import { buildApiDataFlow, buildCircularDependencyDiagram, buildClassDiagram, buildErDiagram, buildScopedCallDiagram, buildServerClientBoundary } from "./builders-wave2";
+import { buildApiRequestSequence, buildExternalPackagesDiagram, buildModuleInstabilityDiagram, buildStateHookFlow, buildTypeContractsDiagram } from "./builders-wave3";
 import { applyComparisonOverlay, checkComparisonCompatibility } from "./compare-overlay";
 import { buildStandardLegend } from "./scale-and-layout";
 import { COMPARISON_SUPPORTED_TYPES, GENERATOR_VERSION, hashDiagramOptions, normalizeDiagramOptions, LAYOUT_SEED, type DiagramSnapshotData, type NormalizedDiagramOptions } from "./types";
@@ -22,6 +23,11 @@ function dispatchBuilder(type: DiagramType, data: DiagramSnapshotData, opts: Nor
     case "circular_dependency": return buildCircularDependencyDiagram(data, opts);
     case "server_client_boundary": return buildServerClientBoundary(data, opts);
     case "api_data_flow": return buildApiDataFlow(data, opts);
+    case "api_request_sequence": return buildApiRequestSequence(data, opts);
+    case "external_packages": return buildExternalPackagesDiagram(data, opts);
+    case "state_hook_flow": return buildStateHookFlow(data, opts);
+    case "type_contracts": return buildTypeContractsDiagram(data, opts);
+    case "module_instability": return buildModuleInstabilityDiagram(data, opts);
   }
 }
 

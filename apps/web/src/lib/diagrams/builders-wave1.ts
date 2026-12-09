@@ -91,17 +91,48 @@ export function buildComponentComposition(data: DiagramSnapshotData, opts: Norma
   };
 }
 
+const NEXT_SPECIAL_ROUTE_RE = /(?:^|\/)(?:page|layout|route|loading|error|global-error|not-found|template|default|middleware|proxy)\.[jt]sx?$/;
+
 export function buildRouteStructure(data: DiagramSnapshotData, opts: NormalizedDiagramOptions): BuiltDiagramBody {
   const routeRoles = new Set(["page", "layout", "route_handler", "middleware", "server_action"]);
-  const routeNodes = data.nodes.filter((n) => n.kind === "file" && !n.is_test && routeRoles.has(n.role));
+  const routeNodes = data.nodes.filter(
+    (n) => n.kind === "file" && !n.is_test && (routeRoles.has(n.role) || NEXT_SPECIAL_ROUTE_RE.test(n.path))
+  );
   const ids = new Set(routeNodes.map((n) => n.id));
   const routeEdges = data.edges.filter((e) => (e.type === "route_wraps" || e.type === "api_call") && ids.has(e.source_id) && ids.has(e.target_id));
   const scaled = scaleAndAggregateGraph(routeNodes, routeEdges, { ...opts, detailLevel: "file" });
-  const positioned = applyDeterministicLayout(scaled.dNodes, scaled.dEdges, "tree_lr");
+
+  // Connect route files that have no explicit route_wraps parent to their nearest ancestor layout/middleware
+  const existingTargets = new Set(scaled.dEdges.map((e) => e.target));
+  const layoutByFolder = new Map<string, string>();
+  for (const n of routeNodes) {
+    if (n.role === "layout" || /(?:^|\/)layout\.[jt]sx?$/.test(n.path)) layoutByFolder.set(n.folder, n.id);
+  }
+  const extraEdges: DiagramEdge[] = [];
+  for (const n of scaled.dNodes) {
+    if (existingTargets.has(n.id)) continue;
+    const parts = String(n.attrs.path ?? n.id).split("/");
+    parts.pop();
+    while (parts.length > 0) {
+      const parentLayout = layoutByFolder.get(parts.join("/"));
+      if (parentLayout && parentLayout !== n.id && scaled.dNodes.some((x) => x.id === parentLayout)) {
+        extraEdges.push({
+          id: `route-tree:${parentLayout}->${n.id}`, source: parentLayout, target: n.id, kind: "route_wraps",
+          weight: 1, count: 1, style: { color: "#0969DA", width: 1.5, dash: false, arrow: "triangle" },
+          attrs: { is_violation: false, severity: null, reason: null, evidence: [] }, underlying_edge_ids: [], diff_status: null,
+        });
+        break;
+      }
+      parts.pop();
+    }
+  }
+
+  const allEdges = [...scaled.dEdges, ...extraEdges];
+  const positioned = applyDeterministicLayout(scaled.dNodes, allEdges, "tree_lr");
   return {
-    nodes: positioned, edges: scaled.dEdges, groups: scaled.groups, panels: [], unresolved: [],
+    nodes: positioned, edges: allEdges, groups: scaled.groups, panels: [], unresolved: [],
     notes: [], layoutEngine: "dot", layoutDirection: "LR",
-    totalNodes: routeNodes.length, totalEdges: routeEdges.length, estimatedReasons: [],
+    totalNodes: routeNodes.length, totalEdges: allEdges.length, estimatedReasons: [],
   };
 }
 

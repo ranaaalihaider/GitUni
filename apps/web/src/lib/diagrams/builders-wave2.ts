@@ -90,7 +90,13 @@ export function buildCircularDependencyDiagram(data: DiagramSnapshotData, opts: 
     for (const eid of c.edge_ids) {
       const e = edgeMap.get(eid);
       if (e && !allEdges.has(e.id) && allNodes.has(e.source_id) && allNodes.has(e.target_id)) {
-        allEdges.set(e.id, { ...buildSimpleEdge(e), style: { color: VIOLATION_PALETTE.high, width: 2.5, dash: true, arrow: "triangle" } });
+        const base = buildSimpleEdge(e);
+        allEdges.set(e.id, {
+          ...base,
+          kind: c.through_barrel ? "cycle (via barrel)" : "cycle",
+          style: { color: VIOLATION_PALETTE.high, width: 2.5, dash: c.through_barrel, arrow: "triangle" },
+          attrs: { ...base.attrs, is_violation: true, severity: base.attrs.severity ?? "high" },
+        });
       }
     }
   });
@@ -105,11 +111,22 @@ export function buildCircularDependencyDiagram(data: DiagramSnapshotData, opts: 
 
 export function buildServerClientBoundary(data: DiagramSnapshotData, opts: NormalizedDiagramOptions): BuiltDiagramBody {
   const { nodes, edges, notes } = filterNodesAndEdges(data.nodes.filter((n) => n.kind === "file"), data.edges, opts);
-  const scaled = scaleAndAggregateGraph(nodes, edges, opts);
+  const zoneById = new Map(nodes.map((n) => [n.id, n.execution_zone]));
+  const effectiveDetail = nodes.length <= 90 ? "file" : opts.detailLevel;
+  const scaled = scaleAndAggregateGraph(nodes, edges, { ...opts, detailLevel: effectiveDetail });
   const groups: DiagramGroup[] = (["server", "shared", "client"] as const)
     .map((z) => ({ id: `zone:${z}`, label: `${z} zone`, kind: "zone" as const, member_count: nodes.filter((n) => n.execution_zone === z).length, expanded: true }))
     .filter((g) => g.member_count > 0);
-  const positioned = applyDeterministicLayout(scaled.dNodes, scaled.dEdges, "two_zones");
+  const zonedNodes = scaled.dNodes.map((n) => {
+    const counts = new Map<string, number>();
+    for (const sid of n.source_ids) {
+      const z = zoneById.get(sid) ?? "shared";
+      counts.set(z, (counts.get(z) ?? 0) + 1);
+    }
+    const dominant = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "shared";
+    return { ...n, group: `zone:${dominant}`, attrs: { ...n.attrs, zone: dominant, execution_zone: dominant } };
+  });
+  const positioned = applyDeterministicLayout(zonedNodes, scaled.dEdges, "two_zones");
   return {
     nodes: positioned, edges: scaled.dEdges, groups: [...groups, ...scaled.groups], panels: [], unresolved: [],
     notes: [...notes, ...scaled.notes], layoutEngine: "dot", layoutDirection: "LR",

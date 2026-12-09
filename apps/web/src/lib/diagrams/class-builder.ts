@@ -4,7 +4,6 @@ import type { BuiltDiagramBody } from "./builders-wave1";
 import { LAYER_PALETTE, type DiagramSnapshotData, type NormalizedDiagramOptions } from "./types";
 
 const MAX_CLASS_NODES = 48;
-const CONTAINER_RE = /(Props|State|Context|Config|Options|Payload|Params|Response|Store|Service|Client|Provider|Manager|Controller)$/;
 
 function baseTypeName(raw: string): string {
   return raw.split("<")[0]!.split(".").pop()!.trim();
@@ -173,17 +172,6 @@ function addCoLocatedAndImportEdges(
     const list = byFile.get(s.path) ?? [];
     list.push(s);
     byFile.set(s.path, list);
-  }
-
-  for (const list of byFile.values()) {
-    if (list.length < 2) continue;
-    const container = list.find((s) => CONTAINER_RE.test(s.name)) ?? list.find((s) => s.kind === "class") ?? list[0]!;
-    const containerId = idOf.get(`${container.path}::${container.name}`)!;
-    for (const sibling of list) {
-      if (sibling === container) continue;
-      const sibId = idOf.get(`${sibling.path}::${sibling.name}`)!;
-      col.push({ source: containerId, target: sibId, kind: "composes", color: "#8250DF", dash: false });
-    }
   }
 
   for (const e of data.edges) {

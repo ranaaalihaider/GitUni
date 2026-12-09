@@ -51,6 +51,11 @@ function checkTypePredicate(
     layered_architecture: { ok: files.some((n) => n.layer !== "unknown"), code: "LAYERS_UNASSIGNED", reason: "No file could be assigned to an architectural layer." },
     server_client_boundary: { ok: files.some((n) => n.execution_zone === "client" || n.execution_zone === "server"), code: "NO_SERVER_CLIENT_EVIDENCE", reason: "No 'use client'/'use server' directives or App Router server/client files found." },
     api_data_flow: { ok: data.edges.some((e) => e.type === "api_call" || e.type === "server_action_call" || e.type === "db_access"), code: "NO_FLOW_EDGES", reason: "No resolved API calls, server actions, or database access edges found." },
+    api_request_sequence: { ok: data.edges.some((e) => e.type === "api_call" || e.type === "server_action_call" || e.type === "db_access"), code: "NO_SEQUENCE_EDGES", reason: "No resolved API calls, server actions, or database access edges found for sequence trace." },
+    external_packages: { ok: data.edges.some((e) => e.type === "external_use"), code: "NO_EXTERNAL_PACKAGES", reason: "No third-party npm package dependencies were resolved." },
+    state_hook_flow: { ok: data.edges.some((e) => e.type === "context_use" || e.type === "uses_hook") || files.some((n) => n.layer === "state"), code: "NO_STATE_HOOK_FLOW", reason: "No React Context, store, or custom hook usage edges found." },
+    type_contracts: { ok: data.edges.some((e) => e.type === "imports_type" || e.is_type_only), code: "NO_TYPE_CONTRACTS", reason: "No TypeScript type-only import contracts found." },
+    module_instability: { ok: checkModuleStructure(data), code: "NO_MODULE_COUPLING", reason: "Fewer than 2 coupled modules found for instability analysis." },
   };
   return checks[diagramType] ?? null;
 }

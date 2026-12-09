@@ -13,7 +13,7 @@ import type {
   GraphUnresolvedRecord,
 } from "@gituni/contracts";
 
-export const GENERATOR_VERSION = "1.2.0";
+export const GENERATOR_VERSION = "1.3.0";
 export const NODE_CAP = 150;
 export const MERMAID_MAX_NODES = 300;
 export const LAYOUT_SEED = 42;
@@ -31,6 +31,11 @@ export const ALL_DIAGRAM_TYPES: readonly DiagramType[] = [
   "circular_dependency",
   "server_client_boundary",
   "api_data_flow",
+  "api_request_sequence",
+  "external_packages",
+  "state_hook_flow",
+  "type_contracts",
+  "module_instability",
 ];
 
 export const COMPARISON_SUPPORTED_TYPES: ReadonlySet<DiagramType> = new Set([
@@ -55,6 +60,11 @@ export const DIAGRAM_LABELS: Readonly<Record<DiagramType, { readonly code: strin
   circular_dependency: { code: "DG-10", title: "Circular Dependencies", subtitle: "Strongly connected runtime cycle panels" },
   server_client_boundary: { code: "DG-11", title: "Server / Client Boundary", subtitle: "RSC vs Client zones and boundary crossings" },
   api_data_flow: { code: "DG-12", title: "API & Data Flow", subtitle: "UI → fetch/action → API/logic → database models" },
+  api_request_sequence: { code: "DG-13", title: "API Request Sequence", subtitle: "UML sequence trace: Client → API/Action → Logic → DB" },
+  external_packages: { code: "DG-14", title: "External Packages", subtitle: "Third-party npm dependencies & layer boundary leaks" },
+  state_hook_flow: { code: "DG-15", title: "React State & Hooks", subtitle: "Context providers, stores, custom hooks & UI consumers" },
+  type_contracts: { code: "DG-16", title: "TypeScript Contracts", subtitle: "Type-only import contracts & shared DTO boundaries" },
+  module_instability: { code: "DG-17", title: "Coupling & Instability", subtitle: "Robert C. Martin fan-in/fan-out instability (I) map" },
 };
 
 export const LAYER_PALETTE: Readonly<Record<string, string>> = {

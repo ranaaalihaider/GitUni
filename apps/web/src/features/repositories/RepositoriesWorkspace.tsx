@@ -32,7 +32,7 @@ function AnalysisQuickLinks({ jobId }: { readonly jobId: string }) {
         <Network className="w-3.5 h-3.5" aria-hidden="true" />Graph
       </Link>
       <Link href={`/analyses/${jobId}/diagrams`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-inverse-surface text-inverse-on-surface shadow-sm font-label text-label-md hover:bg-[#2c323a] transition-all">
-        <Shapes className="w-3.5 h-3.5 text-[#58A6FF]" aria-hidden="true" />12 Diagrams
+        <Shapes className="w-3.5 h-3.5 text-[#58A6FF]" aria-hidden="true" />17 Diagrams
       </Link>
       <Link href={`/analyses/${jobId}/wiki`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest shadow-sm font-label text-label-md text-on-surface hover:bg-surface-container transition-all">
         <BookOpen className="w-3.5 h-3.5 text-secondary" aria-hidden="true" />Wiki &amp; ArchMap
@@ -68,7 +68,7 @@ function WorkspaceSummaryStrip({ items }: { readonly items: readonly RepositoryW
       </Link>
       <Link href={latestReady ? `/analyses/${latestReady.id}/diagrams` : "/repositories"} className="block h-full">
         <div className="h-full p-6 rounded-lg bg-primary-container text-on-primary-container shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between"><span className="font-label text-label-md uppercase tracking-wider text-on-primary-container">12 Views + Export</span><span className="w-10 h-10 rounded-md bg-on-primary-container text-primary-container flex items-center justify-center"><Shapes className="w-5 h-5" aria-hidden="true" /></span></div>
+          <div className="flex items-center justify-between"><span className="font-label text-label-md uppercase tracking-wider text-on-primary-container">17 Views + Export</span><span className="w-10 h-10 rounded-md bg-on-primary-container text-primary-container flex items-center justify-center"><Shapes className="w-5 h-5" aria-hidden="true" /></span></div>
           <div><div className="font-headline text-headline-md text-on-primary-container">Architecture Diagrams</div><p className="text-body-md text-on-primary-container/90 mt-0.5">{latestReady ? "SVG, PNG, Mermaid & DOT →" : "Analyze a repo to generate"}</p></div>
         </div>
       </Link>
@@ -140,7 +140,7 @@ export function RepositoriesWorkspace({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-on-surface">Architecture Workspace</h1>
-          <p className="font-body text-body-md text-on-surface-variant mt-0.5">Import Next.js + TypeScript repositories and inspect metrics, dependency graphs, and 12 architecture diagrams.</p>
+          <p className="font-body text-body-md text-on-surface-variant mt-0.5">Import Next.js + TypeScript repositories and inspect metrics, dependency graphs, and 17 architecture diagrams.</p>
         </div>
         <Link href={showArchived ? "/repositories" : "/repositories?archived=1"} className="h-8 px-3 inline-flex items-center rounded-lg border border-outline-variant bg-surface-container-lowest shadow-sm font-label text-label-md text-secondary hover:bg-surface-container transition-colors">
           {showArchived ? "Hide archived" : "Show archived"}
