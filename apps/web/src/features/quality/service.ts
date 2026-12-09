@@ -66,6 +66,9 @@ async function computeAndUpsertScoreRow(snap: AnalysisSnapshotRecord): Promise<S
         grade: scorecard.grade,
         evaluator_version: QUALITY_EVALUATOR_VERSION,
         scorecard,
+        ai_summary: null,
+        ai_model: null,
+        summary_generated_at: null,
       },
       { onConflict: "snapshot_id" },
     )

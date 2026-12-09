@@ -131,6 +131,24 @@ describe("Weighted Static-Analysis Quality Scorecard (1-100)", () => {
     expect(card.grade).toBe("good");
   });
 
+  it("caps architectural violation percentage strictly within 0-100% even when severity-weighted ratio exceeds 1.0", () => {
+    const card = evaluateQualityScorecard({
+      repoMetrics: makeHealthyMetrics(),
+      repoVector: {
+        weighted_violation_ratio: 1.45,
+        violation_total: 12,
+        dependency_edge_count: 60,
+        files_in_cycles_ratio: 0,
+        modularity_q_folder: 0.4,
+      },
+      analyzedFileCount: 30,
+    });
+    const viol = card.parameters.find((p) => p.key === "layer_violations");
+    expect(viol?.rawValue).toBe(20);
+    expect(viol?.rawValue).toBeLessThanOrEqual(100);
+    expect(viol?.measuredDisplay).toBe("20% (12 violations)");
+  });
+
   it("redacts and blocks Groq gsk_ API keys from logs and exports", () => {
     const fakeKey = `gsk_${"A1b2C3d4E5f6G7h8I9j0K1l2"}`;
     expect(redactSensitiveText(`Key is ${fakeKey}`)).not.toContain("gsk_");

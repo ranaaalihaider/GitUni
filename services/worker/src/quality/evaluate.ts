@@ -7,7 +7,7 @@ import type {
   RepoMetricsSummary,
 } from "@gituni/contracts";
 
-export const QUALITY_EVALUATOR_VERSION = "1.0.0";
+export const QUALITY_EVALUATOR_VERSION = "1.0.1";
 
 export interface EvaluateQualityInput {
   readonly repoMetrics: RepoMetricsSummary;
@@ -61,19 +61,24 @@ function classifyGrade(score: number): { readonly grade: QualityGrade; readonly 
 }
 
 function buildArchitectureAndComplexitySpecs(m: RepoMetricsSummary, rv: Readonly<Record<string, number>>): readonly RawSpec[] {
-  const violPct = Number(((rv.weighted_violation_ratio ?? 0) * 100).toFixed(2));
+  const violTotal = Math.round(rv.violation_total ?? 0);
+  const depEdges = Math.round(rv.dependency_edge_count ?? 0);
+  const rawViolPct = depEdges > 0 ? (violTotal / depEdges) * 100 : (rv.weighted_violation_ratio ?? 0) * 100;
+  const violPct = Number(Math.min(100, Math.max(0, rawViolPct)).toFixed(2));
   const rawCyclePct = (rv.files_in_cycles_ratio ?? 0) * 100;
-  const cyclePct = Number((m.cycleCount > 0 && rawCyclePct === 0 ? 0.5 : rawCyclePct).toFixed(2));
+  const cyclePct = Number(Math.min(100, Math.max(0, m.cycleCount > 0 && rawCyclePct === 0 ? 0.5 : rawCyclePct)).toFixed(2));
+  const violLabel = violTotal === 1 ? "1 violation" : `${violTotal} violations`;
+  const cycleLabel = m.cycleCount === 1 ? "1 cycle" : `${m.cycleCount} cycles`;
   return [
     {
       key: "layer_violations", name: "Architectural Layer Violations", category: "Architecture",
-      source: "Robert C. Martin — Clean Architecture (2017)", normalRange: "0% violations", poorThreshold: "≥ 10% weighted violations",
-      measuredDisplay: `${violPct}%`, rawValue: violPct, subScore: scoreLowerIsBetter(violPct, 0, 10), baseWeightPercent: 16,
+      source: "Robert C. Martin — Clean Architecture (2017)", normalRange: "0% violating edges", poorThreshold: "≥ 15% violating edges",
+      measuredDisplay: depEdges > 0 ? `${violPct}% (${violLabel})` : `${violPct}%`, rawValue: violPct, subScore: scoreLowerIsBetter(violPct, 0, 15), baseWeightPercent: 16,
     },
     {
       key: "circular_dependencies", name: "Circular Dependency Ratio", category: "Coupling",
       source: "Robert C. Martin — Acyclic Dependencies Principle / Tarjan SCC", normalRange: "0% files in cycles (0 cycles)", poorThreshold: "≥ 15% files in cycles",
-      measuredDisplay: `${cyclePct}% (${m.cycleCount} cycles)`, rawValue: cyclePct, subScore: scoreLowerIsBetter(cyclePct, 0, 15), baseWeightPercent: 14,
+      measuredDisplay: `${cyclePct}% (${cycleLabel})`, rawValue: cyclePct, subScore: scoreLowerIsBetter(cyclePct, 0, 15), baseWeightPercent: 14,
     },
     {
       key: "cyclomatic_complexity", name: "Cyclomatic Complexity (Avg CC)", category: "Complexity",
