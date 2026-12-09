@@ -28,41 +28,84 @@ export interface DiagramsWorkspaceProps {
 
 const DEFAULT_OPTS_KEY = JSON.stringify({ detailLevel: "folder", colorMode: "layer", showTests: false, showTypeOnly: false, showExternal: false, callDepth: 2 });
 
-function DiagramTypeRibbon({ availabilities, active, onSelect }: { readonly availabilities: readonly DiagramAvailability[]; readonly active: DiagramType; readonly onSelect: (t: DiagramType) => void }) {
-  const activeMeta = DIAGRAM_LABELS[active];
+const DIAGRAM_CATEGORIES: ReadonlyArray<{
+  readonly id: string;
+  readonly label: string;
+  readonly types: readonly DiagramType[];
+}> = [
+  { id: "structure", label: "Structure & Routing", types: ["folder_structure", "route_structure", "component_module", "component_composition"] },
+  { id: "dependencies", label: "Dependencies & Coupling", types: ["dependency", "circular_dependency", "external_packages", "type_contracts", "module_instability"] },
+  { id: "architecture", label: "Architecture & Flows", types: ["layered_architecture", "server_client_boundary", "api_data_flow", "api_request_sequence", "state_hook_flow"] },
+  { id: "code_data", label: "Code & Data Models", types: ["class", "call", "er"] },
+];
+
+function findCategoryForType(type: DiagramType): string {
+  return DIAGRAM_CATEGORIES.find((c) => c.types.includes(type))?.id ?? "architecture";
+}
+
+function DiagramQuickDropdown({ active, availByType, onPick }: { readonly active: DiagramType; readonly availByType: ReadonlyMap<DiagramType, DiagramAvailability>; readonly onPick: (t: DiagramType) => void }) {
   return (
-    <section aria-label="Diagram view selector" className="rounded-md border border-outline-variant bg-surface-container-lowest shadow-card overflow-hidden">
-      <div className="px-4 py-2 bg-surface-container border-b border-outline-variant flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary font-bold text-[11px]">{activeMeta.code}</span>
-          <span className="font-semibold text-on-surface">{activeMeta.title}</span>
-          <span className="text-on-surface-variant hidden md:inline truncate">— {activeMeta.subtitle}</span>
+    <select aria-label="Jump to any diagram" value={active} onChange={(e) => onPick(e.target.value as DiagramType)} className="h-8 px-2.5 rounded border border-outline-variant bg-surface font-mono text-xs text-on-surface min-w-[240px]">
+      {DIAGRAM_CATEGORIES.map((cat) => (
+        <optgroup key={cat.id} label={cat.label}>
+          {cat.types.map((t) => {
+            const m = DIAGRAM_LABELS[t];
+            const st = availByType.get(t)?.status;
+            const tag = st === "available" ? "" : st === "needs_input" ? " [Pick file]" : " [N/A]";
+            return <option key={t} value={t}>{m.code} — {m.title}{tag}</option>;
+          })}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+function DiagramCategorySelector({ availabilities, active, onSelect }: { readonly availabilities: readonly DiagramAvailability[]; readonly active: DiagramType; readonly onSelect: (t: DiagramType) => void }) {
+  const [selectedCat, setSelectedCat] = useState<string>(() => findCategoryForType(active));
+  const availByType = useMemo(() => new Map(availabilities.map((a) => [a.diagramType, a])), [availabilities]);
+  const activeCat = DIAGRAM_CATEGORIES.find((c) => c.id === selectedCat) ?? DIAGRAM_CATEGORIES[0]!;
+  const activeMeta = DIAGRAM_LABELS[active];
+
+  function handleCategoryClick(catId: string) {
+    setSelectedCat(catId);
+    const cat = DIAGRAM_CATEGORIES.find((c) => c.id === catId);
+    if (cat && !cat.types.includes(active)) {
+      const firstReady = cat.types.find((t) => availByType.get(t)?.status === "available") ?? cat.types[0];
+      if (firstReady) onSelect(firstReady);
+    }
+  }
+
+  return (
+    <section aria-label="Diagram category and view selector" className="rounded-md border border-outline-variant bg-surface-container-lowest shadow-card overflow-hidden">
+      <div className="px-4 py-2.5 bg-surface-container border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+          {DIAGRAM_CATEGORIES.map((cat) => {
+            const isCat = cat.id === activeCat.id;
+            const readyCount = cat.types.filter((t) => availByType.get(t)?.status === "available").length;
+            return (
+              <button key={cat.id} type="button" onClick={() => handleCategoryClick(cat.id)} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded transition-colors ${isCat ? "bg-primary text-on-primary shadow-btn-primary font-semibold" : "border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/50"}`}>
+                <span className="font-sans">{cat.label}</span>
+                <span className={`px-1.5 py-0.2 rounded text-[10px] tabular-nums ${isCat ? "bg-on-primary/15 text-on-primary" : "bg-surface-container-high text-on-surface-variant"}`}>{readyCount}/{cat.types.length}</span>
+              </button>
+            );
+          })}
         </div>
-        <span className="text-[11px] text-on-surface-variant shrink-0">{availabilities.filter((a) => a.status === "available").length}/{availabilities.length} ready</span>
+        <DiagramQuickDropdown active={active} availByType={availByType} onPick={(next) => { setSelectedCat(findCategoryForType(next)); onSelect(next); }} />
       </div>
-      <div className="px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
-        {availabilities.map((a) => {
-          const meta = DIAGRAM_LABELS[a.diagramType];
-          const isSelected = a.diagramType === active;
-          const dot = a.status === "available" ? "bg-success" : a.status === "needs_input" ? "bg-warning" : "bg-on-surface-variant/40";
-          return (
-            <button
-              key={a.diagramType}
-              type="button"
-              onClick={() => onSelect(a.diagramType)}
-              title={`${meta.code} ${meta.title} — ${meta.subtitle}`}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded font-mono text-xs whitespace-nowrap transition-all duration-state-change shrink-0 ${
-                isSelected
-                  ? "bg-primary text-on-primary shadow-btn-primary font-semibold"
-                  : "border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/50"
-              }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSelected ? "bg-on-primary" : dot}`} aria-hidden="true" />
-              <span>{meta.code}</span>
-              <span className="font-sans font-medium">{meta.title}</span>
-            </button>
-          );
-        })}
+      <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activeCat.types.map((t) => {
+            const m = DIAGRAM_LABELS[t];
+            const st = availByType.get(t)?.status ?? "unavailable";
+            const dot = st === "available" ? "bg-success" : st === "needs_input" ? "bg-warning" : "bg-on-surface-variant/40";
+            return (
+              <button key={t} type="button" onClick={() => onSelect(t)} title={m.subtitle} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-xs transition-all ${t === active ? "bg-primary-container text-on-primary-container border border-primary/45 font-semibold" : "border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/40"}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${dot}`} aria-hidden="true" /><span>{m.code}</span><span className="font-sans font-medium">{m.title}</span>
+              </button>
+            );
+          })}
+        </div>
+        <span className="font-mono text-[11px] text-on-surface-variant hidden xl:inline">{activeMeta.subtitle}</span>
       </div>
     </section>
   );
@@ -239,7 +282,7 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
 
   return (
     <div className="space-y-4">
-      <DiagramTypeRibbon availabilities={availabilities} active={diagramType} onSelect={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} />
+      <DiagramCategorySelector availabilities={availabilities} active={diagramType} onSelect={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} />
       <div className="space-y-3 min-w-0">
         <DiagramControlsBar rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={diagramId} canExport={definition?.status === "available" && definition.result === "has_content"} onExportPng={() => { void handleExportPng(); }} />
         {diagramType === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}
