@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Award, CheckCircle2, AlertTriangle, OctagonAlert, Sparkles, X } from "lucide-react";
+import { Award, CheckCircle2, AlertTriangle, Gauge, OctagonAlert, ShieldCheck, Sparkles, TrendingUp, X } from "lucide-react";
 import type { QualityGrade, QualityParameterRow, QualityScorecard } from "@gituni/contracts";
 import { Badge, Card } from "@/components/ui/Primitives";
 
@@ -73,10 +73,35 @@ function ScorecardHeader({ data, onClose }: { readonly data: QualityScoreApiResp
   );
 }
 
+const SUMMARY_SECTIONS = [
+  {
+    label: "1. Verdict Breakdown",
+    pillCls: "bg-primary text-on-primary",
+    cardCls: "border-primary/25 bg-primary/[0.04]",
+    Icon: Gauge,
+  },
+  {
+    label: "2. Key Strengths",
+    pillCls: "bg-success text-on-success",
+    cardCls: "border-success/25 bg-success-container/35",
+    Icon: ShieldCheck,
+  },
+  {
+    label: "3. Priority Improvements",
+    pillCls: "bg-warning text-on-warning",
+    cardCls: "border-warning/30 bg-warning-container/40",
+    Icon: TrendingUp,
+  },
+] as const;
+
 function AiExecutiveSummary({ summary, model }: { readonly summary: string; readonly model: string }) {
-  const paragraphs = summary.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const rawParagraphs = summary.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const paragraphs = rawParagraphs.length >= 2
+    ? rawParagraphs
+    : summary.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+
   return (
-    <div className="p-4 rounded-lg border border-primary/20 bg-surface space-y-2">
+    <div className="p-4 rounded-xl border border-primary/20 bg-surface space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-title text-title-sm text-primary">
           <Sparkles className="w-4 h-4 text-secondary" aria-hidden="true" />
@@ -84,8 +109,20 @@ function AiExecutiveSummary({ summary, model }: { readonly summary: string; read
         </span>
         <Badge tone="secondary" mono>{model}</Badge>
       </div>
-      <div className="space-y-2 text-body-md text-on-surface leading-relaxed">
-        {paragraphs.map((p, idx) => <p key={idx}>{p}</p>)}
+      <div className="grid grid-cols-1 gap-3">
+        {paragraphs.map((text, idx) => {
+          const section = SUMMARY_SECTIONS[Math.min(idx, SUMMARY_SECTIONS.length - 1)]!;
+          const SectionIcon = section.Icon;
+          return (
+            <div key={idx} className={`p-3.5 rounded-lg border space-y-2 ${section.cardCls}`}>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label text-label-sm font-semibold shadow-xs ${section.pillCls}`}>
+                <SectionIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                {idx < SUMMARY_SECTIONS.length ? section.label : "Additional Notes"}
+              </span>
+              <p className="text-body-md text-on-surface leading-relaxed">{text}</p>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
