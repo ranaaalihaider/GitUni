@@ -1,0 +1,74 @@
+# GitUni Versioned Analysis Thresholds Configuration (v1.0.0)
+# Sources: NIST SP 500-235, ESLint, Microsoft CA1502 / VS MI, SonarSource S3776 / Sonar way,
+# SIG "Building Maintainable Software", NASA SATC, Chidamber & Kemerer, Robert C. Martin, TypeScript.
+version: "1.0.0"
+
+discovery:
+  include_extensions: [".ts", ".tsx", ".js", ".jsx", ".mjs"]
+  optional_extensions: []
+  exclude_dirs: ["node_modules", ".next", "dist", "build", "coverage", ".git", "out", ".turbo", ".vercel", ".cache"]
+  too_small_min_files: 15
+  max_archive_mb: 150
+  max_extracted_mb: 100
+  max_source_files: 3000
+
+thresholds:
+  cyclomatic_complexity:
+    info: 10
+    low: 15
+    medium: 20
+    high: 25
+  cognitive_complexity:
+    medium: 15
+    high: 30
+  file_loc:
+    medium: 300
+    high: 600
+  function_loc:
+    info: 15
+    medium: 50
+    high: 100
+  nesting_depth:
+    medium: 4
+    high: 6
+  params_per_function:
+    info: 3
+    low: 4
+    medium: 7
+  statements_per_function:
+    info: 10
+    low: 20
+  nested_callbacks:
+    medium: 10
+  branch_points_per_unit:
+    info: 4
+  duplication_percent:
+    repo_medium: 3.0
+    file_low: 10.0
+    file_medium: 30.0
+  maintainability_index:
+    green_min: 20
+    yellow_min: 10
+  comment_density_reference_percent:
+    min: 20
+    max: 30
+  wmc_per_class:
+    info: 20
+    medium: 100
+  fan_out:
+    low: 15
+    medium: 25
+  cycle_size:
+    medium: 2
+    high: 5
+  ts_explicit_any:
+    low: 1
+    medium: 10
+  ts_non_null:
+    info: 1
+    low: 5
+  technical_debt_ratio_percent:
+    A_max: 5
+    B_max: 10
+    C_max: 20
+    D_max: 50

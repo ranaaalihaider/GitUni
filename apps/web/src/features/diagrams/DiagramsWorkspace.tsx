@@ -1,0 +1,221 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DiagramDefinitionV1, DiagramOptions, DiagramType, GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
+import { Alert, Badge, Card } from "@/components/ui/Primitives";
+import { DIAGRAM_LABELS } from "@/lib/diagrams/types";
+import type { DiagramAvailability } from "@/lib/diagrams/availability";
+import { NodeInspectorDrawer } from "@/features/graph/NodeInspectorDrawer";
+import { EdgeInspectorDrawer } from "@/features/graph/EdgeInspectorDrawer";
+import { EvidenceModal, type EvidenceRequest } from "@/features/analysis/EvidenceModal";
+import { DiagramCanvas, type DiagramCanvasHandle } from "./DiagramCanvas";
+import { MermaidDiagramCanvas, type MermaidCanvasHandle } from "./MermaidDiagramCanvas";
+import { DiagramControlsBar, type DiagramRendererMode } from "./DiagramControlsBar";
+
+export interface DiagramsWorkspaceProps {
+  readonly analysisSnapshotId: string;
+  readonly compareSnapshotId?: string | null;
+  readonly availabilities: readonly DiagramAvailability[];
+  readonly graphNodes: readonly GraphNodeRecord[];
+  readonly graphEdges: readonly GraphEdgeRecord[];
+}
+
+function DiagramTypeSidebar({ availabilities, active, onSelect }: { readonly availabilities: readonly DiagramAvailability[]; readonly active: DiagramType; readonly onSelect: (t: DiagramType) => void }) {
+  return (
+    <aside className="space-y-2">
+      <div className="px-1 pb-1 flex items-center justify-between">
+        <span className="text-label-sm uppercase tracking-wide text-on-surface-variant">Diagram Views</span>
+        <Badge tone="secondary" mono>{availabilities.length}</Badge>
+      </div>
+      {availabilities.map((a) => {
+        const meta = DIAGRAM_LABELS[a.diagramType];
+        const isSelected = a.diagramType === active;
+        return (
+          <button
+            key={a.diagramType}
+            type="button"
+            onClick={() => onSelect(a.diagramType)}
+            className={`w-full text-left px-3.5 py-3 rounded-lg transition-all duration-state-change ${
+              isSelected
+                ? "bg-primary text-on-primary shadow-card-hover"
+                : "bg-surface-container-lowest text-on-surface shadow-card hover:shadow-card-hover hover:-translate-y-[1px]"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className={`font-mono text-mono-sm ${isSelected ? "text-on-primary/90" : "text-on-surface-variant"}`}>
+                {meta.code}{isSelected ? " · Active" : ""}
+              </span>
+              <Badge tone={a.status === "available" ? "success" : a.status === "needs_input" ? "secondary" : "neutral"}>
+                {a.status === "available" ? "Ready" : a.status === "needs_input" ? "Pick start" : "N/A"}
+              </Badge>
+            </div>
+            <div className={`text-title-md font-title mt-0.5 ${isSelected ? "text-on-primary" : "text-on-surface"}`}>{meta.title}</div>
+          </button>
+        );
+      })}
+    </aside>
+  );
+}
+
+function DiagramExtras({ def }: { readonly def: DiagramDefinitionV1 }) {
+  return (
+    <div className="space-y-3">
+      {def.legend.items.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 text-label-sm text-on-surface-variant">
+          {def.legend.items.map((item) => (
+            <span key={`${item.kind}-${item.label}`} className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: item.value }} />{item.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {def.panels.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {def.panels.map((p) => (
+            <Card key={p.id} className="p-3.5 space-y-1">
+              <div className="flex items-center justify-between"><span className="font-title text-title-sm">{p.title}</span>{p.through_barrel ? <Badge tone="warning">barrel</Badge> : null}</div>
+              <p className="font-mono text-mono-sm text-on-surface-variant break-all">{p.cycle_path.join(" → ")}</p>
+            </Card>
+          ))}
+        </div>
+      ) : null}
+      {def.unresolved.length > 0 ? (
+        <Card className="p-3.5 space-y-2">
+          <div className="flex items-center justify-between"><h3 className="text-label-md font-semibold">Unresolved Candidates ({def.unresolved.length})</h3><Badge tone="neutral">Not drawn as edges</Badge></div>
+          <ul className="divide-y divide-outline-variant text-body-sm">
+            {def.unresolved.slice(0, 15).map((u) => (
+              <li key={u.id} className="py-1.5 flex flex-wrap justify-between gap-2"><span className="font-mono">{u.file}:{u.line} — {u.expression_text}</span><span className="text-on-surface-variant">{u.reason}</span></li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+function useDiagramFetch(snapshotId: string, compareSnapshotId: string | null | undefined, diagramType: DiagramType, options: DiagramOptions) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [diagramId, setDiagramId] = useState<string | null>(null);
+  const [definition, setDefinition] = useState<DiagramDefinitionV1 | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetch("/api/diagrams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ snapshotId, compareSnapshotId: compareSnapshotId ?? null, diagramType, options }),
+    })
+      .then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as { id?: string; definition?: DiagramDefinitionV1; message?: string };
+        if (cancelled) return;
+        if (!res.ok || !body.definition) setError(body.message ?? "Diagram generation failed.");
+        else { setDiagramId(body.id ?? null); setDefinition(body.definition); }
+      })
+      .catch(() => { if (!cancelled) setError("Network error while generating diagram."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [snapshotId, compareSnapshotId, diagramType, options]);
+
+  return { loading, error, diagramId, definition };
+}
+
+function DiagramStageBody(props: {
+  readonly rendererMode: DiagramRendererMode;
+  readonly loading: boolean;
+  readonly error: string | null;
+  readonly definition: DiagramDefinitionV1 | null;
+  readonly canvasRef: React.RefObject<DiagramCanvasHandle | null>;
+  readonly mermaidRef: React.RefObject<MermaidCanvasHandle | null>;
+  readonly focusNodeId: string | null;
+  readonly focusHops: 0 | 1 | 2;
+  readonly pathTargetId: string | null;
+  readonly onNodeTap: (id: string, sids: readonly string[]) => void;
+  readonly onEdgeTap: (id: string, uids: readonly string[]) => void;
+  readonly onToggleGroup: (gid: string) => void;
+}) {
+  if (props.loading) return <Card className="p-10 text-center text-on-surface-variant">Generating deterministic diagram…</Card>;
+  if (props.error) return <Alert tone="error">{props.error}</Alert>;
+  if (!props.definition) return null;
+  const def = props.definition;
+  return (
+    <>
+      {def.metadata.estimated ? <Alert tone="warning"><strong>≈ Estimated:</strong> {def.metadata.estimated_reasons.join(" ")}</Alert> : null}
+      {def.notes.length > 0 ? <div className="flex flex-wrap gap-2">{def.notes.map((n, i) => <Badge key={i} tone="neutral">{n.text}</Badge>)}</div> : null}
+      {def.status !== "available" ? (
+        <Card className="p-8 text-center space-y-2"><Badge tone="warning">{def.status}</Badge><p className="text-body-md text-on-surface-variant">{def.unavailable?.reason ?? def.notes[0]?.text ?? "Diagram not available."}</p></Card>
+      ) : def.result === "none_found" ? (
+        <Card className="p-8 text-center text-body-md text-on-surface-variant">{def.notes[0]?.text ?? "No matching structures found for this diagram."}</Card>
+      ) : (
+        <>
+          {props.rendererMode === "mermaid" ? (
+            <MermaidDiagramCanvas ref={props.mermaidRef} definition={def} onSelectNode={props.onNodeTap} />
+          ) : (
+            <DiagramCanvas ref={props.canvasRef} definition={def} focusNodeId={props.focusNodeId} focusHops={props.focusHops} pathTargetId={props.pathTargetId} onSelectNode={props.onNodeTap} onSelectEdge={props.onEdgeTap} onToggleGroup={props.onToggleGroup} />
+          )}
+          <DiagramExtras def={def} />
+        </>
+      )}
+    </>
+  );
+}
+
+function CallStartPicker(props: { readonly fileNodes: readonly GraphNodeRecord[]; readonly options: DiagramOptions; readonly onChange: (p: Partial<DiagramOptions>) => void }) {
+  return (
+    <Card className="p-3 flex flex-wrap items-center gap-3">
+      <select aria-label="Call diagram start file" value={props.options.startNodeId ?? ""} onChange={(e) => props.onChange({ startNodeId: e.target.value || null })} className="h-8 px-2 rounded border border-outline-variant bg-surface-container-lowest font-mono text-mono-sm flex-1">
+        <option value="">Select start file…</option>
+        {props.fileNodes.map((n) => <option key={n.id} value={n.id}>{n.path}</option>)}
+      </select>
+      <select aria-label="Call depth" value={props.options.callDepth ?? 2} onChange={(e) => props.onChange({ callDepth: Number(e.target.value) })} className="h-8 px-2 rounded border border-outline-variant bg-surface-container-lowest text-body-sm">
+        {[1, 2, 3, 4].map((d) => <option key={d} value={d}>Depth {d}</option>)}
+      </select>
+    </Card>
+  );
+}
+
+export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, availabilities, graphNodes, graphEdges }: DiagramsWorkspaceProps) {
+  const [rendererMode, setRendererMode] = useState<DiagramRendererMode>("mermaid");
+  const [diagramType, setDiagramType] = useState<DiagramType>("layered_architecture");
+  const [options, setOptions] = useState<DiagramOptions>({ detailLevel: "folder", colorMode: "layer", showTests: false, showTypeOnly: false, showExternal: false, callDepth: 2 });
+  const [searchQuery, setSearchQuery] = useState("");
+  const [focusHops, setFocusHops] = useState<0 | 1 | 2>(0);
+  const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+  const [pathTargetId, setPathTargetId] = useState<string | null>(null);
+  const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null);
+  const [inspectedEdgeId, setInspectedEdgeId] = useState<string | null>(null);
+  const [evidence, setEvidence] = useState<EvidenceRequest | null>(null);
+  const canvasRef = useRef<DiagramCanvasHandle | null>(null);
+  const mermaidRef = useRef<MermaidCanvasHandle | null>(null);
+
+  const { loading, error, diagramId, definition } = useDiagramFetch(analysisSnapshotId, compareSnapshotId, diagramType, options);
+  const patchOptions = useCallback((patch: Partial<DiagramOptions>) => setOptions((prev) => ({ ...prev, ...patch })), []);
+  const handleToggleGroup = useCallback((groupId: string) => {
+    setOptions((prev) => { const cur = new Set(prev.expandedGroups ?? []); if (cur.has(groupId)) cur.delete(groupId); else cur.add(groupId); return { ...prev, expandedGroups: [...cur] }; });
+  }, []);
+  const fileNodes = useMemo(() => graphNodes.filter((n) => n.kind === "file" && !n.is_test), [graphNodes]);
+  const matchedSearchNode = useMemo(() => { const q = searchQuery.trim().toLowerCase(); return q && definition ? definition.nodes.find((n) => n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q))?.id ?? null : null; }, [searchQuery, definition]);
+  const handleExportPng = useCallback(async () => {
+    if (!diagramId) return;
+    const dataUrl = rendererMode === "mermaid" ? await mermaidRef.current?.exportPngDataUrl() : canvasRef.current?.exportPngDataUrl();
+    if (!dataUrl) return;
+    void fetch(`/api/diagrams/${diagramId}/export?format=png`);
+    const a = document.createElement("a"); a.href = dataUrl; a.download = `gituni-${diagramType}.png`; a.click();
+  }, [diagramId, diagramType, rendererMode]);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5">
+      <DiagramTypeSidebar availabilities={availabilities} active={diagramType} onSelect={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} />
+      <div className="space-y-4 min-w-0">
+        <DiagramControlsBar rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={diagramId} canExport={definition?.status === "available" && definition.result === "has_content"} onExportPng={() => { void handleExportPng(); }} />
+        {diagramType === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}
+        <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(_id, uids) => { if (uids[0]) setInspectedEdgeId(uids[0]); }} onToggleGroup={handleToggleGroup} />
+      </div>
+      <NodeInspectorDrawer node={graphNodes.find((n) => n.id === inspectedNodeId) ?? null} edges={graphEdges} onClose={() => setInspectedNodeId(null)} onSelectEdge={(e) => { setInspectedNodeId(null); setInspectedEdgeId(e.id); }} onOpenEvidence={setEvidence} />
+      <EdgeInspectorDrawer edge={graphEdges.find((e) => e.id === inspectedEdgeId) ?? null} onClose={() => setInspectedEdgeId(null)} onOpenEvidence={setEvidence} />
+      <EvidenceModal snapshotId={analysisSnapshotId} request={evidence} onClose={() => setEvidence(null)} />
+    </div>
+  );
+}

@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-surface text-on-surface font-body antialiased;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  .bg-app-canvas {
+    background-color: #F0ECF6;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(31, 16, 142, 0.06) 0px, transparent 42%),
+      radial-gradient(at 100% 0%, rgba(0, 99, 153, 0.06) 0px, transparent 40%);
+  }
+
+  .bg-hero-mesh {
+    background-color: #FFFFFF;
+    background-image:
+      radial-gradient(circle at 12% 18%, rgba(31, 16, 142, 0.09) 0%, transparent 45%),
+      radial-gradient(circle at 88% 12%, rgba(0, 99, 153, 0.09) 0%, transparent 42%),
+      linear-gradient(180deg, #FFFFFF 0%, #F0ECF6 100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

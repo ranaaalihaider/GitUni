@@ -1,0 +1,61 @@
+# GitUni Editable Layer Violation Matrix & Severity Weights (v1.0.0)
+version: "1.0.0"
+
+severity_weights:
+  critical: 10
+  high: 5
+  medium: 2
+  low: 1
+  info: 0
+
+# Matrix: source_layer -> target_layer -> null (allowed) or { type, severity }
+matrix:
+  presentation:
+    presentation: null
+    state: null
+    logic: null
+    data: { type: PRES_TO_DATA, severity: high }
+    api: { type: IMPORT_API_MODULE, severity: medium }
+    shared: null
+  state:
+    presentation: { type: UPWARD, severity: medium }
+    state: null
+    logic: null
+    data: { type: SKIP_TO_DATA, severity: medium }
+    api: { type: IMPORT_API_MODULE, severity: low }
+    shared: null
+  logic:
+    presentation: { type: LOGIC_TO_PRES, severity: high }
+    state: { type: UPWARD, severity: medium }
+    logic: null
+    data: null
+    api: { type: IMPORT_API_MODULE, severity: medium }
+    shared: null
+  data:
+    presentation: { type: DATA_TO_PRES, severity: critical }
+    state: { type: UPWARD, severity: high }
+    logic: { type: UPWARD, severity: medium }
+    data: null
+    api: { type: IMPORT_API_MODULE, severity: high }
+    shared: null
+  api:
+    presentation: { type: UPWARD, severity: medium }
+    state: { type: UPWARD, severity: medium }
+    logic: null
+    data: null
+    api: null
+    shared: null
+  shared:
+    presentation: { type: SHARED_UP, severity: low }
+    state: { type: SHARED_UP, severity: low }
+    logic: { type: SHARED_UP, severity: low }
+    data: { type: SHARED_UP, severity: low }
+    api: { type: SHARED_UP, severity: low }
+    shared: null
+
+content_rules:
+  client_direct_db_severity: critical
+  client_baas_sdk_severity: high
+  presentation_direct_db_severity: high
+  mixed_handler_severity: medium
+  feature_internals_severity: medium

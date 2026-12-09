@@ -1,0 +1,539 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GitUni — Understand your codebase architecture in seconds</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e020b1f6341136f6===../../design-systems/github-technical/tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1A7F37',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#DAFBE1',
+        'on-primary-container': '#116329',
+        'secondary': '#0969DA',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#DDF4FF',
+        'on-secondary-container': '#0550AE',
+        'surface': '#F6F8FA',
+        'on-surface': '#1F2328',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F6F8FA',
+        'surface-container': '#EFF2F5',
+        'surface-container-high': '#E6EAEF',
+        'on-surface-variant': '#59636E',
+        'outline': '#6E7781',
+        'outline-variant': '#D0D7DE',
+        'inverse-surface': '#1F2328',
+        'inverse-on-surface': '#F6F8FA',
+        'success': '#1A7F37',
+        'on-success': '#FFFFFF',
+        'success-container': '#DAFBE1',
+        'on-success-container': '#116329',
+        'warning': '#9A6700',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF8C5',
+        'on-warning-container': '#6F4700',
+        'error': '#CF222E',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEBE9',
+        'on-error-container': '#82071E',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '72px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '56px', letterSpacing: '-1.2px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.6px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.6px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col bg-surface text-on-surface">
+
+    <!-- Navbar: logo, search bar, Sign in with GitHub -->
+    <header class="sticky top-0 z-50 bg-surface-container-lowest border-b border-outline-variant">
+      <div class="max-w-[1280px] mx-auto px-6 h-16 flex items-center justify-between gap-6">
+        <div class="flex items-center gap-6 flex-1 min-w-0">
+          <a href="#" class="inline-flex items-center gap-2.5 text-on-surface shrink-0">
+            <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+              <rect width="26" height="26" rx="6" fill="#1F2328"></rect>
+              <circle cx="9" cy="8.5" r="2.2" fill="#2DA44E"></circle>
+              <circle cx="17" cy="8.5" r="2.2" fill="#0969DA"></circle>
+              <circle cx="13" cy="17.5" r="2.2" fill="#FFFFFF"></circle>
+              <path d="M9 10.7V13.5C9 14.6 9.9 15.5 11 15.5H13M17 10.7V13.5C17 14.6 16.1 15.5 15 15.5H13" stroke="#8C959F" stroke-width="1.6" stroke-linecap="round"></path>
+            </svg>
+            <span data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">GitUni</span>
+          </a>
+
+          <!-- Search bar -->
+          <div class="hidden md:flex items-center flex-1 max-w-md relative">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+            <input type="search" aria-label="Search repositories or organizations" placeholder="Search repositories, orgs, or metrics..." class="w-full h-9 pl-9 pr-10 rounded bg-surface border border-outline-variant font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-secondary focus:ring-1 focus:ring-secondary focus:outline-none">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant px-1.5 py-0.5 rounded border border-outline-variant bg-surface-container-lowest absolute right-2">/</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+          <button data-component-id="button-github-signin" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-inverse-surface text-inverse-on-surface font-label text-label-lg hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary transition-opacity duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">code</span>
+            <span data-design-text-token="label-lg">Sign in with GitHub</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1">
+
+      <!-- Hero Split in Two -->
+      <section class="py-16 px-6 border-b border-outline-variant bg-surface-container-lowest">
+        <div class="max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <!-- Left: Headline + Repo URL Input + Analyze Button -->
+          <div class="lg:col-span-6 flex flex-col gap-5">
+            <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">terminal</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">AST + GNN Static Architecture Engine</span>
+            </div>
+
+            <h1 data-design-text-token="display-lg" class="font-display text-display-lg-mobile md:text-display-lg text-on-surface text-balance">Understand your codebase architecture in seconds</h1>
+
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant text-pretty max-w-xl">Paste any public or private GitHub repository URL to inspect dependency graphs, quantify structural metrics, and benchmark engineering quality.</p>
+
+            <!-- Repo URL Input + Analyze Button -->
+            <form class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2" onsubmit="return false;">
+              <div class="relative flex-1">
+                <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">link</span>
+                <input type="url" aria-label="GitHub repository URL" value="https://github.com/calcom/cal.com" class="w-full h-11 pl-10 pr-3 rounded bg-surface border border-outline-variant font-mono text-mono-md text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary focus:outline-none">
+              </div>
+              <button data-component-id="button-analyze" data-component-type="button" data-component-variant="primary" type="submit" class="h-11 inline-flex items-center justify-center gap-2 px-6 rounded bg-primary text-on-primary font-label text-label-lg hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-opacity duration-state-change ease-state-change shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+                <span data-design-text-token="label-lg">Analyze</span>
+              </button>
+            </form>
+
+            <!-- Sample Quick-Try Repos -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Try:</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary px-2 py-0.5 rounded bg-surface border border-outline-variant">vercel/next.js</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary px-2 py-0.5 rounded bg-surface border border-outline-variant">supabase/supabase</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary px-2 py-0.5 rounded bg-surface border border-outline-variant">trpc/trpc</span>
+            </div>
+          </div>
+
+          <!-- Right: Interactive Dependency Graph Preview Card -->
+          <div class="lg:col-span-6">
+            <div class="rounded-lg border border-outline-variant bg-surface-container-lowest overflow-hidden shadow-sm">
+              <!-- Card Header -->
+              <div class="px-5 py-3.5 bg-surface border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">account_tree</span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface">calcom/cal.com</span>
+                </div>
+                <span data-component-id="badge-health-good" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">
+                  <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+                  <span data-design-text-token="label-md">Architecture Health: Good</span>
+                </span>
+              </div>
+
+              <!-- Interactive Graph Canvas -->
+              <div class="p-5 bg-surface-container-lowest">
+                <svg viewBox="0 0 540 260" class="w-full h-64" role="img" aria-label="Interactive dependency graph preview showing connected packages and zero circular dependencies">
+                  <!-- Subtle grid dots -->
+                  <defs>
+                    <pattern id="tech-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                      <circle cx="2" cy="2" r="1" fill="#D0D7DE"></circle>
+                    </pattern>
+                  </defs>
+                  <rect width="540" height="260" fill="url(#tech-grid)" opacity="0.5"></rect>
+
+                  <!-- Directed Edges -->
+                  <path d="M 148 64 C 195 64, 195 48, 232 48" stroke="#0969DA" stroke-width="2" fill="none"></path>
+                  <path d="M 148 64 C 195 64, 195 130, 232 130" stroke="#0969DA" stroke-width="2" fill="none"></path>
+                  <path d="M 148 192 C 195 192, 195 130, 232 130" stroke="#8C959F" stroke-width="1.5" fill="none"></path>
+                  <path d="M 358 48 C 395 48, 395 96, 422 96" stroke="#1A7F37" stroke-width="2" fill="none"></path>
+                  <path d="M 358 130 C 395 130, 395 96, 422 96" stroke="#1A7F37" stroke-width="2" fill="none"></path>
+                  <path d="M 358 130 C 395 130, 395 196, 422 196" stroke="#8C959F" stroke-width="1.5" fill="none"></path>
+
+                  <!-- Node 1 -->
+                  <rect x="16" y="40" width="132" height="48" rx="8" fill="#FFFFFF" stroke="#0969DA" stroke-width="1.5"></rect>
+                  <text x="28" y="61" fill="#1F2328" font-size="12" font-weight="600" font-family="JetBrains Mono, monospace">apps/web</text>
+                  <text x="28" y="77" fill="#59636E" font-size="10" font-family="JetBrains Mono, monospace">fan-out: 8</text>
+
+                  <!-- Node 2 -->
+                  <rect x="16" y="168" width="132" height="48" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.5"></rect>
+                  <text x="28" y="189" fill="#1F2328" font-size="12" font-weight="600" font-family="JetBrains Mono, monospace">apps/api</text>
+                  <text x="28" y="205" fill="#59636E" font-size="10" font-family="JetBrains Mono, monospace">fan-out: 5</text>
+
+                  <!-- Node 3 -->
+                  <rect x="232" y="24" width="126" height="48" rx="8" fill="#DDF4FF" stroke="#0969DA" stroke-width="1.5"></rect>
+                  <text x="244" y="45" fill="#0550AE" font-size="12" font-weight="600" font-family="JetBrains Mono, monospace">pkg/trpc</text>
+                  <text x="244" y="61" fill="#0550AE" font-size="10" font-family="JetBrains Mono, monospace">cohesion: 0.91</text>
+
+                  <!-- Node 4 -->
+                  <rect x="232" y="106" width="126" height="48" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.5"></rect>
+                  <text x="244" y="127" fill="#1F2328" font-size="12" font-weight="600" font-family="JetBrains Mono, monospace">pkg/core</text>
+                  <text x="244" y="143" fill="#59636E" font-size="10" font-family="JetBrains Mono, monospace">coupling: 0.21</text>
+
+                  <!-- Node 5 -->
+                  <rect x="422" y="72" width="104" height="48" rx="8" fill="#DAFBE1" stroke="#1A7F37" stroke-width="1.5"></rect>
+                  <text x="434" y="93" fill="#116329" font-size="12" font-weight="600" font-family="JetBrains Mono, monospace">pkg/db</text>
+                  <text x="434" y="109" fill="#116329" font-size="10" font-family="JetBrains Mono, monospace">fan-in: 14</text>
+
+                  <!-- Node 6 -->
+                  <rect x="422" y="172" width="104" height="48" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.5"></rect>
+                  <text x="434" y="193" fill="#1F2328" font-size="12" font-weight="600" font-family="JetBrains Mono, monospace">pkg/lib</text>
+                  <text x="434" y="209" fill="#59636E" font-size="10" font-family="JetBrains Mono, monospace">0 cycles</text>
+                </svg>
+              </div>
+
+              <!-- Graph Footer Strip -->
+              <div class="px-5 py-3 bg-surface border-t border-outline-variant flex flex-wrap items-center justify-between gap-3">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">418 modules · 1,284 edges</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">0 circular dependencies</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live-Looking Stats Row -->
+      <section class="py-10 px-6">
+        <div class="max-w-[1280px] mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+          <div class="rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex items-center justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Files Analyzed</span>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">4,820,419</span>
+            </div>
+            <div class="w-10 h-10 rounded bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">description</span>
+            </div>
+          </div>
+
+          <div class="rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex items-center justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Circular Dependencies Found</span>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">184,920</span>
+            </div>
+            <div class="w-10 h-10 rounded bg-error-container text-on-error-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sync_problem</span>
+            </div>
+          </div>
+
+          <div class="rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex items-center justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Avg. Maintainability Score</span>
+              <div class="flex items-center gap-2">
+                <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">82.4 / 100</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">+4.2%</span>
+              </div>
+            </div>
+            <div class="w-10 h-10 rounded bg-success-container text-on-success-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">verified</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Code-Quality Metrics Section (7 cards: 4 + 3 balanced rows) -->
+      <section class="py-14 px-6">
+        <div class="max-w-[1280px] mx-auto flex flex-col gap-8">
+          <div class="flex flex-col gap-2 max-w-2xl">
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+              Code-quality &amp; structural metrics
+            </h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+              Every repository scan computes seven deterministic static and graph-level metrics across your TypeScript and JavaScript modules.
+            </p>
+          </div>
+
+          <!-- Row 1: 4 cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+            <article class="h-full rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">LOC</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary">lines</span>
+              </div>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">48,920</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Source lines of code excluding generated artifacts and lockfiles.</p>
+            </article>
+
+            <article class="h-full rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Cyclomatic Complexity</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">Good</span>
+              </div>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">3.8 avg</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Linearly independent execution paths per function or method.</p>
+            </article>
+
+            <article class="h-full rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Cognitive Complexity</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">Good</span>
+              </div>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">6.2 avg</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Weighted nesting depth and control-flow breaks affecting readability.</p>
+            </article>
+
+            <article class="h-full rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Coupling</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary">ratio</span>
+              </div>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">0.24</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Inter-module dependency density across packages and app layers.</p>
+            </article>
+          </div>
+
+          <!-- Row 2: 3 cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+            <article class="h-full rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Cohesion</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">LCOM4</span>
+              </div>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">0.87</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Measures how tightly related exports and responsibilities are within each module.</p>
+            </article>
+
+            <article class="h-full rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Fan-in</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary">afferent</span>
+              </div>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">14 max</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Count of external modules importing a given file; highlights core shared utilities.</p>
+            </article>
+
+            <article class="h-full rounded-md bg-surface-container-lowest border border-outline-variant p-5 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Fan-out</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary">efferent</span>
+              </div>
+              <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">8 avg</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Number of outbound dependencies per file; flags orchestrators with excessive reach.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Weak / Average / Good Health Classification Explainer -->
+      <section class="py-14 px-6 border-y border-outline-variant bg-surface-container-lowest">
+        <div class="max-w-[1280px] mx-auto flex flex-col gap-8">
+          <div class="flex flex-col gap-2 max-w-2xl">
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+              Architecture health classification
+            </h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+              GitUni combines static AST thresholds with Graph Neural Network scoring to classify every repository into three clear tiers.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+            <!-- Weak Card -->
+            <article class="h-full rounded-lg bg-surface border border-error p-6 flex flex-col justify-between gap-4">
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-error-container text-on-error-container font-label text-label-md">
+                    <span class="w-2 h-2 rounded-full bg-error" aria-hidden="true"></span>
+                    <span data-design-text-token="label-md">Weak</span>
+                  </span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-error tabular-nums">0 – 49</span>
+                </div>
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Fragile &amp; tightly coupled</h3>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+                  Multiple circular import cycles, god modules with high fan-out, and elevated cyclomatic complexity that make refactoring risky.
+                </p>
+              </div>
+              <div class="pt-3 border-t border-outline-variant flex items-center justify-between">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Cycles &gt; 3 · Coupling &gt; 0.55</span>
+              </div>
+            </article>
+
+            <!-- Average Card -->
+            <article class="h-full rounded-lg bg-surface border border-warning p-6 flex flex-col justify-between gap-4">
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-warning-container text-on-warning-container font-label text-label-md">
+                    <span class="w-2 h-2 rounded-full bg-warning" aria-hidden="true"></span>
+                    <span data-design-text-token="label-md">Average</span>
+                  </span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-warning tabular-nums">50 – 74</span>
+                </div>
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Functional with hotspots</h3>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+                  Generally navigable structure, but specific service or route handlers carry excessive branching or cross-layer imports.
+                </p>
+              </div>
+              <div class="pt-3 border-t border-outline-variant flex items-center justify-between">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Cycles 1–2 · Coupling 0.30–0.55</span>
+              </div>
+            </article>
+
+            <!-- Good Card -->
+            <article class="h-full rounded-lg bg-surface border border-success p-6 flex flex-col justify-between gap-4">
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">
+                    <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+                    <span data-design-text-token="label-md">Good</span>
+                  </span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-success tabular-nums">75 – 100</span>
+                </div>
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Clean acyclic architecture</h3>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+                  Zero circular dependencies, strong module cohesion, low cognitive complexity, and predictable unidirectional data flow.
+                </p>
+              </div>
+              <div class="pt-3 border-t border-outline-variant flex items-center justify-between">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">0 Cycles · Coupling &lt; 0.30</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Recommendations Preview: Flagged Risky Module + AI-Written Fix Suggestion -->
+      <section class="py-14 px-6">
+        <div class="max-w-[1280px] mx-auto flex flex-col gap-8">
+          <div class="flex flex-col gap-2 max-w-2xl">
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+              Actionable AI refactoring suggestions
+            </h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+              When GitUni flags a risky module, it pinpoints the exact file, dependency cycle, and a targeted extraction plan.
+            </p>
+          </div>
+
+          <div class="rounded-lg bg-surface-container-lowest border border-outline-variant overflow-hidden">
+            <!-- Flagged Module Header -->
+            <div class="px-6 py-4 bg-surface border-b border-outline-variant flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container font-label text-label-md">Flagged Risk</span>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface">src/services/billing/checkoutHandler.ts</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-4">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">Cyclomatic: <strong class="text-error">24</strong></span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">Fan-out: <strong class="text-error">19</strong></span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">1 circular import</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12">
+              <!-- Code Diff / Snippet -->
+              <div class="lg:col-span-7 p-6 border-b lg:border-b-0 lg:border-r border-outline-variant bg-surface-container-lowest flex flex-col gap-3">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">DETECTED IMPORT CYCLE &amp; COMPLEXITY HOTSPOT</span>
+                <pre class="p-4 rounded bg-surface border border-outline-variant font-mono text-mono-sm text-on-surface overflow-x-auto leading-6"><code><span class="text-on-surface-variant">14</span>  import { calculateTax } from &#39;./invoiceBuilder&#39;; <span class="text-error">// cycle: invoiceBuilder -&gt; checkoutHandler</span>
+<span class="text-on-surface-variant">15</span>  import { syncStripePlan } from &#39;@/lib/stripe&#39;;
+<span class="text-on-surface-variant">16</span>
+<span class="text-on-surface-variant">42</span>  export async function processCheckout(cart: CartState) {
+<span class="text-on-surface-variant">43</span>    <span class="text-secondary">// 6 nested branches handling tax + webhooks + DB writes</span>
+<span class="text-on-surface-variant">44</span>    return await calculateTax(cart.items, cart.region);
+<span class="text-on-surface-variant">45</span>  }</code></pre>
+              </div>
+
+              <!-- AI-Written Fix Suggestion -->
+              <div class="lg:col-span-5 p-6 bg-surface flex flex-col justify-between gap-5">
+                <div class="flex flex-col gap-3">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">auto_fix_high</span>
+                    <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">AI Fix Suggestion</span>
+                  </div>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+                    Extract <span class="font-mono text-mono-sm text-on-surface">calculateTax</span> into a pure utility <span class="font-mono text-mono-sm text-secondary">src/services/billing/taxCalculator.ts</span> with zero database imports.
+                  </p>
+                  <div class="p-3.5 rounded bg-surface-container-lowest border border-outline-variant flex flex-col gap-1.5">
+                    <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Projected Impact</span>
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">Cyclomatic: 24 -&gt; 7 · Circular cycles: 1 -&gt; 0</span>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                  <button data-component-id="button-apply-fix" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-surface-container-lowest border border-outline-variant text-secondary font-label text-label-lg hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
+                    <span data-design-text-token="label-lg">Copy Refactoring Prompt</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-outline-variant bg-surface-container-lowest py-8 px-6">
+      <div class="max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">GitUni</span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-mono text-mono-sm">Engine v2.4</span>
+        </div>
+
+        <nav aria-label="Footer navigation" class="flex flex-wrap items-center gap-6">
+          <a href="#" class="font-body text-body-md text-on-surface-variant hover:text-secondary">Docs</a>
+          <a href="#" class="font-body text-body-md text-on-surface-variant hover:text-secondary">API</a>
+          <a href="#" class="font-body text-body-md text-on-surface-variant hover:text-secondary">Leaderboards</a>
+          <a href="#" class="font-body text-body-md text-on-surface-variant hover:text-secondary">GitHub</a>
+          <a href="#" class="font-body text-body-md text-on-surface-variant hover:text-secondary">Privacy</a>
+        </nav>
+      </div>
+    </footer>
+
+  </div>
+
+
+</body></html>

@@ -1,0 +1,39 @@
+# GitUni Editable Diagram Scaling & Highlighting Defaults (v1.0.0)
+version: "1.0.0"
+
+scaling:
+  default_detail_level: folder
+  node_cap: 150
+  edge_bundle_cap: 600
+  mermaid_max_nodes: 300
+  call_diagram_default_depth: 2
+  call_diagram_max_depth: 4
+  composition_default_depth: 5
+  composition_max_depth: 10
+  layout_seed: 42
+
+defaults:
+  show_tests: false
+  show_type_only: false
+  show_external_packages: false
+  color_mode: layer
+
+colors:
+  layers:
+    presentation: "#0969DA"
+    state: "#8250DF"
+    logic: "#1A7F37"
+    data: "#9A6700"
+    api: "#0E7490"
+    shared: "#6E7781"
+    unknown: "#AFB8C1"
+  violations:
+    critical: "#82071E"
+    high: "#CF222E"
+    medium: "#D97706"
+    low: "#9A6700"
+  comparison:
+    added: "#1A7F37"
+    removed: "#CF222E"
+    modified: "#D97706"
+    unchanged: "#8C959F"

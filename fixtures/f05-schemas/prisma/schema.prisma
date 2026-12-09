@@ -1,0 +1,10 @@
+model Account {
+  id String @id @default(cuid())
+  email String @unique
+  posts Post[]
+}
+model Post {
+  id String @id
+  authorId String
+  author Account @relation(fields: [authorId], references: [id])
+}

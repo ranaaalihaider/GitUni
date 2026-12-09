@@ -1,0 +1,6 @@
+{
+  "name": "@gituni/config",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Versioned editable YAML analysis thresholds, layer rules, violation matrix, and diagram defaults."
+}

@@ -1,0 +1,35 @@
+# GitUni Editable Next.js Role & Entry-Point Rules (v1.0.0)
+version: "1.0.0"
+
+app_router_entry_basenames:
+  - page
+  - layout
+  - template
+  - loading
+  - error
+  - global-error
+  - not-found
+  - default
+  - route
+  - sitemap
+  - robots
+  - manifest
+  - icon
+  - apple-icon
+  - opengraph-image
+  - twitter-image
+
+root_entry_basenames:
+  - middleware
+  - proxy
+  - instrumentation
+
+config_patterns:
+  - "*.config.js"
+  - "*.config.mjs"
+  - "*.config.ts"
+  - "*.config.cjs"
+  - ".eslintrc.js"
+
+service_folder_hints: ["services", "features", "domain", "lib", "repositories", "usecases"]
+util_folder_hints: ["utils", "helpers", "constants", "types"]

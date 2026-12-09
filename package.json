@@ -1,0 +1,28 @@
+{
+  "name": "gituni-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=@gituni/web run dev",
+    "build": "npm --workspace=@gituni/web run build",
+    "lint": "eslint apps/web/src packages/contracts/src services/worker/src",
+    "typecheck": "npm --workspace=@gituni/contracts run typecheck && npm --workspace=@gituni/web run typecheck && npm --workspace=@gituni/worker run typecheck",
+    "test": "npm --workspace=@gituni/web run test && npm --workspace=@gituni/worker run test",
+    "worker:start": "npm --workspace=@gituni/worker run start",
+    "db:migrate": "node scripts/run-migrations.mjs",
+    "db:test": "node scripts/test-db-rls.mjs && node scripts/test-module2-db.mjs && node scripts/test-module3-db.mjs && node scripts/test-module4-db.mjs && node scripts/test-module5-db.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "dotenv": "^16.4.7",
+    "eslint": "^9.22.0",
+    "globals": "^16.0.0",
+    "pg": "^8.14.1",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.26.1"
+  }
+}
