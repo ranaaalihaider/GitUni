@@ -22,6 +22,8 @@ export interface ResolvedQualityScoreResult {
   readonly scorecard: QualityScorecard;
   readonly aiSummary: string;
   readonly aiModel: string;
+  readonly fromCache: boolean;
+  readonly summaryGeneratedAt: string | null;
 }
 
 function gradeToLabel(grade: QualityGrade): "Good" | "Average" | "Bad" {
@@ -122,41 +124,75 @@ export async function getQualityBadgesByJobIds(
   return Object.fromEntries(entries);
 }
 
-export async function getOrCreateQualityScoreDetail(idOrJobId: string): Promise<ResolvedQualityScoreResult | null> {
+async function findSavedSummaryForCommit(
+  repositoryId: string,
+  commitSha: string,
+): Promise<{ readonly ai_summary: string; readonly ai_model: string | null; readonly summary_generated_at: string | null } | null> {
+  const admin = createServiceSupabaseClient();
+  const { data: siblings } = await admin
+    .from("analysis_snapshots")
+    .select("id")
+    .eq("repository_id", repositoryId)
+    .eq("commit_sha", commitSha)
+    .limit(10);
+  const ids = (siblings ?? []).map((s) => String(s.id));
+  if (ids.length === 0) return null;
+  const { data: saved } = await admin
+    .from("snapshot_quality_scores")
+    .select("ai_summary, ai_model, summary_generated_at")
+    .in("snapshot_id", ids)
+    .eq("evaluator_version", QUALITY_EVALUATOR_VERSION)
+    .not("ai_summary", "is", null)
+    .order("summary_generated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return saved?.ai_summary
+    ? { ai_summary: String(saved.ai_summary), ai_model: saved.ai_model ? String(saved.ai_model) : null, summary_generated_at: saved.summary_generated_at ? String(saved.summary_generated_at) : null }
+    : null;
+}
+
+export async function getOrCreateQualityScoreDetail(
+  idOrJobId: string,
+  opts?: { readonly forceRegenerate?: boolean },
+): Promise<ResolvedQualityScoreResult | null> {
   const resolved = await resolveOwnedSnapshot(idOrJobId);
   if (!resolved) return null;
   const { snapshot, repoFullName } = resolved;
   const row = await ensureScoreRow(snapshot);
+  const force = Boolean(opts?.forceRegenerate);
 
-  let aiSummary = row.ai_summary;
+  let aiSummary = force ? null : row.ai_summary;
   let aiModel = row.ai_model ?? "openai/gpt-oss-120b";
+  let summaryGeneratedAt = row.summary_generated_at;
+  let fromCache = Boolean(aiSummary);
+
+  if (!aiSummary && !force) {
+    const reuse = await findSavedSummaryForCommit(snapshot.repository_id, snapshot.commit_sha);
+    if (reuse) {
+      aiSummary = reuse.ai_summary;
+      aiModel = reuse.ai_model ?? aiModel;
+      summaryGeneratedAt = reuse.summary_generated_at;
+      fromCache = true;
+      const admin = createServiceSupabaseClient();
+      await admin.from("snapshot_quality_scores").update({ ai_summary: aiSummary, ai_model: aiModel, summary_generated_at: summaryGeneratedAt }).eq("snapshot_id", snapshot.id);
+    }
+  }
+
   if (!aiSummary) {
-    const gen = await generateGroqQualitySummary({
-      repoFullName,
-      commitSha: snapshot.commit_sha,
-      scorecard: row.scorecard,
-    });
+    const gen = await generateGroqQualitySummary({ repoFullName, commitSha: snapshot.commit_sha, scorecard: row.scorecard, regenerate: force });
     aiSummary = gen.summary;
     aiModel = gen.model;
+    fromCache = false;
     if (gen.persisted) {
+      summaryGeneratedAt = new Date().toISOString();
       const admin = createServiceSupabaseClient();
-      await admin
-        .from("snapshot_quality_scores")
-        .update({ ai_summary: gen.summary, ai_model: gen.model, summary_generated_at: new Date().toISOString() })
-        .eq("snapshot_id", snapshot.id);
+      await admin.from("snapshot_quality_scores").update({ ai_summary: gen.summary, ai_model: gen.model, summary_generated_at: summaryGeneratedAt }).eq("snapshot_id", snapshot.id);
     }
   }
 
   return {
-    snapshotId: snapshot.id,
-    repositoryName: repoFullName,
-    commitSha: snapshot.commit_sha,
-    branch: snapshot.branch,
-    overallScore: row.overall_score,
-    grade: row.grade,
-    gradeLabel: gradeToLabel(row.grade),
-    scorecard: row.scorecard,
-    aiSummary,
-    aiModel,
+    snapshotId: snapshot.id, repositoryName: repoFullName, commitSha: snapshot.commit_sha, branch: snapshot.branch,
+    overallScore: row.overall_score, grade: row.grade, gradeLabel: gradeToLabel(row.grade), scorecard: row.scorecard,
+    aiSummary, aiModel, fromCache, summaryGeneratedAt,
   };
 }

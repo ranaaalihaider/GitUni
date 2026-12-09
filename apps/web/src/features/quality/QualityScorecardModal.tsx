@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Award, CheckCircle2, AlertTriangle, Gauge, OctagonAlert, ShieldCheck, Sparkles, TrendingUp, X } from "lucide-react";
+import { Award, CheckCircle2, AlertTriangle, Gauge, OctagonAlert, RefreshCw, ShieldCheck, Sparkles, TrendingUp, X } from "lucide-react";
 import type { QualityGrade, QualityParameterRow, QualityScorecard } from "@gituni/contracts";
 import { Badge, Card } from "@/components/ui/Primitives";
 
@@ -17,6 +17,8 @@ interface QualityScoreApiResponse {
   readonly scorecard: QualityScorecard;
   readonly aiSummary: string;
   readonly aiModel: string;
+  readonly fromCache?: boolean;
+  readonly summaryGeneratedAt?: string | null;
 }
 
 const CLIENT_SCORE_CACHE = new Map<string, QualityScoreApiResponse>();
@@ -94,7 +96,7 @@ const SUMMARY_SECTIONS = [
   },
 ] as const;
 
-function AiExecutiveSummary({ summary, model }: { readonly summary: string; readonly model: string }) {
+function AiExecutiveSummary({ summary, model, fromCache, regenerating, onRegenerate }: { readonly summary: string; readonly model: string; readonly fromCache?: boolean; readonly regenerating: boolean; readonly onRegenerate: () => void }) {
   const rawParagraphs = summary.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const paragraphs = rawParagraphs.length >= 2
     ? rawParagraphs
@@ -107,7 +109,20 @@ function AiExecutiveSummary({ summary, model }: { readonly summary: string; read
           <Sparkles className="w-4 h-4 text-secondary" aria-hidden="true" />
           AI Architecture &amp; Quality Summary
         </span>
-        <Badge tone="secondary" mono>{model}</Badge>
+        <div className="flex items-center gap-2">
+          {fromCache ? <Badge tone="success">Saved</Badge> : null}
+          <Badge tone="secondary" mono>{model}</Badge>
+          <button
+            type="button"
+            disabled={regenerating}
+            onClick={onRegenerate}
+            title="Generate a fresh AI summary with new wording and save it to database"
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-outline-variant bg-surface-container-lowest font-mono text-[11px] font-semibold text-on-surface hover:border-primary hover:text-primary disabled:opacity-50 transition-colors"
+          >
+            <RefreshCw className={`w-3 h-3 ${regenerating ? "animate-spin" : ""}`} aria-hidden="true" />
+            {regenerating ? "Regenerating…" : "Regenerate"}
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-3">
         {paragraphs.map((text, idx) => {
@@ -188,6 +203,7 @@ function WeightedMetricsTable({ scorecard }: { readonly scorecard: QualityScorec
 function useQualityScoreData(snapshotId: string) {
   const [data, setData] = useState<QualityScoreApiResponse | null>(() => CLIENT_SCORE_CACHE.get(snapshotId) ?? null);
   const [error, setError] = useState<string | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
 
   useEffect(() => {
     const cached = CLIENT_SCORE_CACHE.get(snapshotId);
@@ -204,11 +220,22 @@ function useQualityScoreData(snapshotId: string) {
     return () => { cancelled = true; };
   }, [snapshotId]);
 
-  return { data, error };
+  async function regenerate() {
+    setRegenerating(true);
+    try {
+      const res = await fetch(`/api/analyses/${snapshotId}/quality-score`, { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as QualityScoreApiResponse & { readonly message?: string };
+      if (res.ok && body.scorecard) { CLIENT_SCORE_CACHE.set(snapshotId, body); setData(body); }
+    } finally {
+      setRegenerating(false);
+    }
+  }
+
+  return { data, error, regenerating, regenerate };
 }
 
 export function QualityScorecardModal({ snapshotId, onClose }: { readonly snapshotId: string; readonly onClose: () => void }) {
-  const { data, error } = useQualityScoreData(snapshotId);
+  const { data, error, regenerating, regenerate } = useQualityScoreData(snapshotId);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -227,7 +254,7 @@ export function QualityScorecardModal({ snapshotId, onClose }: { readonly snapsh
         <div className="p-6 overflow-y-auto space-y-5">
           {error ? <Card className="p-6 text-center text-error">{error}</Card> : null}
           {!data && !error ? <Card className="p-10 text-center text-on-surface-variant">Evaluating weighted static-analysis benchmarks &amp; generating AI summary…</Card> : null}
-          {data ? <><AiExecutiveSummary summary={data.aiSummary} model={data.aiModel} /><WeightedMetricsTable scorecard={data.scorecard} /></> : null}
+          {data ? <><AiExecutiveSummary summary={data.aiSummary} model={data.aiModel} fromCache={data.fromCache} regenerating={regenerating} onRegenerate={() => { void regenerate(); }} /><WeightedMetricsTable scorecard={data.scorecard} /></> : null}
         </div>
       </div>
     </div>,

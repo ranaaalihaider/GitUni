@@ -38,7 +38,7 @@ function buildGroqPrompt(repoFullName: string, commitSha: string, scorecard: Qua
   ].join("\n");
 }
 
-async function fetchGroqCompletion(apiKey: string, model: string, prompt: string): Promise<string | null> {
+async function fetchGroqCompletion(apiKey: string, model: string, prompt: string, temperature: number): Promise<string | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 14_000);
   try {
@@ -47,7 +47,7 @@ async function fetchGroqCompletion(apiKey: string, model: string, prompt: string
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model,
-        temperature: 0.2,
+        temperature,
         max_completion_tokens: 2048,
         messages: [{ role: "user", content: prompt }],
       }),
@@ -69,12 +69,13 @@ export async function generateGroqQualitySummary(params: {
   readonly repoFullName: string;
   readonly commitSha: string;
   readonly scorecard: QualityScorecard;
+  readonly regenerate?: boolean;
 }): Promise<{ readonly summary: string; readonly model: string; readonly persisted: boolean }> {
   const apiKey = process.env.GROQ_API_KEY?.trim();
   const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
   if (apiKey) {
     const prompt = buildGroqPrompt(params.repoFullName, params.commitSha, params.scorecard);
-    const text = await fetchGroqCompletion(apiKey, model, prompt);
+    const text = await fetchGroqCompletion(apiKey, model, prompt, params.regenerate ? 0.55 : 0.2);
     if (text) return { summary: text, model, persisted: true };
   }
   return {

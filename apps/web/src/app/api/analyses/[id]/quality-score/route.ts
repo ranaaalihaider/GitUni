@@ -2,19 +2,14 @@ import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getOrCreateQualityScoreDetail } from "@/features/quality/service";
 
-export async function GET(
-  _request: Request,
-  context: { readonly params: Promise<{ readonly id: string }> },
-) {
+async function handleQualityScore(id: string, forceRegenerate: boolean) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Sign in required." }, { status: 401 });
   }
-
-  const { id } = await context.params;
   try {
-    const detail = await getOrCreateQualityScoreDetail(id);
+    const detail = await getOrCreateQualityScoreDetail(id, { forceRegenerate });
     if (!detail) {
       return NextResponse.json({ code: "NOT_FOUND", message: "Quality scorecard not found for this snapshot." }, { status: 404 });
     }
@@ -22,4 +17,20 @@ export async function GET(
   } catch {
     return NextResponse.json({ code: "QUALITY_ERROR", message: "Could not load repository quality scorecard." }, { status: 500 });
   }
+}
+
+export async function GET(
+  _request: Request,
+  context: { readonly params: Promise<{ readonly id: string }> },
+) {
+  const { id } = await context.params;
+  return handleQualityScore(id, false);
+}
+
+export async function POST(
+  _request: Request,
+  context: { readonly params: Promise<{ readonly id: string }> },
+) {
+  const { id } = await context.params;
+  return handleQualityScore(id, true);
 }
