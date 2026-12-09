@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { BookOpen, FolderGit2, GitBranch, GitCompare, Menu, Network, Settings, Shapes, X } from "lucide-react";
 import type { ProfileCategory } from "@gituni/contracts";
 import { signOutAction } from "@/features/auth/actions";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 export interface AppShellUser {
   readonly displayName: string;
@@ -57,25 +58,26 @@ function UserControls({ user }: { readonly user: AppShellUser }) {
   const initial = (user.displayName[0] ?? "U").toUpperCase();
   return (
     <div className="flex items-center gap-2">
+      <ThemeToggle />
       {user.category ? (
-        <span className="hidden lg:inline-flex items-center px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-md capitalize">
+        <span className="hidden lg:inline-flex items-center px-3 py-1 rounded-full bg-header-subtle text-on-header font-label text-label-md capitalize border border-outline-variant/40">
           {user.category}
         </span>
       ) : null}
       <Link
         href={user.username ? `/u/${user.username}` : "/settings/profile"}
         aria-label="View profile"
-        className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container hover:opacity-90 transition-opacity"
+        className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-header-subtle text-on-header border border-outline-variant/40 hover:border-header-active transition-colors"
       >
         {user.avatarUrl ? (
           <img src={user.avatarUrl} alt={user.displayName} className="w-6 h-6 rounded-full object-cover" />
         ) : (
-          <span className="w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center font-label text-label-md">{initial}</span>
+          <span className="w-6 h-6 rounded-full bg-header-active text-on-header-active flex items-center justify-center font-label text-label-md">{initial}</span>
         )}
         {user.username ? <span className="hidden sm:inline font-body text-body-md">@{user.username}</span> : null}
       </Link>
       <form action={signOutAction.bind(null, "local")}>
-        <button type="submit" className="px-3.5 py-1.5 rounded bg-on-primary text-primary font-label text-label-md hover:bg-surface-container-low transition-colors duration-state-change">
+        <button type="submit" className="px-3.5 py-1.5 rounded bg-header-subtle text-on-header border border-outline-variant/60 font-label text-label-md hover:border-header-active hover:text-header-active transition-colors duration-state-change">
           Sign out
         </button>
       </form>
@@ -94,14 +96,14 @@ function DesktopNav({ pathname, items }: { readonly pathname: string; readonly i
             href={href}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change ${
               active
-                ? "bg-on-primary text-primary shadow-sm"
-                : "text-on-primary hover:bg-primary-container"
+                ? "bg-header-active text-on-header-active shadow-btn-primary"
+                : "text-on-header/85 hover:text-on-header hover:bg-header-subtle"
             }`}
           >
             <Icon className="w-4 h-4" aria-hidden="true" />
             <span>{label}</span>
             {badge ? (
-              <span className="px-2 py-0.5 rounded-full bg-secondary text-on-secondary font-label text-label-sm tabular-nums">
+              <span className={`px-2 py-0.5 rounded-full font-label text-label-sm tabular-nums ${active ? "bg-on-header-active/15 text-on-header-active" : "bg-header-active text-on-header-active"}`}>
                 {badge}
               </span>
             ) : null}
@@ -119,17 +121,17 @@ export function AppShell({ user, latestSnapshotId, children }: AppShellProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-app-canvas text-on-surface">
-      <header className="sticky top-0 z-40 h-16 bg-primary text-on-primary shadow-header">
+      <header className="sticky top-0 z-40 h-16 bg-header text-on-header border-b border-outline-variant shadow-header">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-5">
-            <button type="button" aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"} onClick={() => setMobileOpen((p) => !p)} className="md:hidden p-2 rounded bg-primary-container text-on-primary">
+            <button type="button" aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"} onClick={() => setMobileOpen((p) => !p)} className="md:hidden p-2 rounded bg-header-subtle text-on-header">
               {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-            <Link href="/repositories" aria-label="GitUni home" className="flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-primary">
-              <span className="w-9 h-9 rounded-md bg-on-primary text-primary flex items-center justify-center shadow-sm">
+            <Link href="/repositories" aria-label="GitUni home" className="flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-header-active">
+              <span className="w-9 h-9 rounded-md bg-header-active text-on-header-active flex items-center justify-center shadow-btn-primary">
                 <GitBranch className="w-5 h-5" aria-hidden="true" />
               </span>
-              <span className="font-headline text-title-lg text-on-primary">GitUni</span>
+              <span className="font-headline text-title-lg text-on-header">GitUni</span>
             </Link>
             <DesktopNav pathname={pathname} items={navItems} />
           </div>
@@ -137,9 +139,9 @@ export function AppShell({ user, latestSnapshotId, children }: AppShellProps) {
         </div>
       </header>
       {mobileOpen ? (
-        <nav aria-label="Mobile navigation" className="md:hidden bg-primary-container text-on-primary-container px-4 py-3 flex flex-col gap-1 shadow-md">
+        <nav aria-label="Mobile navigation" className="md:hidden bg-header text-on-header border-b border-outline-variant px-4 py-3 flex flex-col gap-1 shadow-md">
           {navItems.map(({ key, href, label, icon: Icon }) => (
-            <Link key={key} href={href} onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded font-label text-label-lg hover:bg-primary">
+            <Link key={key} href={href} onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded font-label text-label-lg hover:bg-header-subtle">
               <Icon className="w-4 h-4" aria-hidden="true" />
               {label}
             </Link>

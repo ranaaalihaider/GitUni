@@ -1,28 +1,25 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Instrument_Sans, Jost, Source_Code_Pro } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
+import { DEFAULT_THEME_MODE, THEME_STORAGE_KEY } from "@/config/theme.config";
+import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import "./globals.css";
 
-const jost = Jost({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-jost",
-  display: "swap",
-});
-
-const instrumentSans = Instrument_Sans({
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-instrument-sans",
+  variable: "--font-inter",
   display: "swap",
 });
 
-const sourceCodePro = Source_Code_Pro({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-source-code-pro",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});var m=(t==='light'||t==='dark')?t:${JSON.stringify(DEFAULT_THEME_MODE)};if(m==='dark'){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: "GitUni — Understand your codebase architecture in seconds",
@@ -40,13 +37,16 @@ export default function RootLayout({ children }: RootLayoutProps) {
       lang="en"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={`${jost.variable} ${instrumentSans.variable} ${sourceCodePro.variable}`}
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body
         suppressHydrationWarning
         className="min-h-screen bg-surface text-on-surface font-body antialiased"
       >
-        {children}
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );

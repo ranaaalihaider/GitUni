@@ -22,19 +22,19 @@ export interface RepositoriesWorkspaceProps {
 function AnalysisQuickLinks({ jobId }: { readonly jobId: string }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 pt-2">
-      <Link href={`/analyses/${jobId}/metrics`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-on-primary shadow-btn-primary font-label text-label-md hover:bg-[#15692d] transition-all">
+      <Link href={`/analyses/${jobId}/metrics`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-primary text-on-primary shadow-btn-primary font-label text-label-md hover:brightness-105 transition-all">
         <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />Metrics
       </Link>
-      <Link href={`/analyses/${jobId}/findings`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-warning-container/80 text-on-warning-container border border-warning/25 font-label text-label-md hover:bg-warning-container transition-all">
+      <Link href={`/analyses/${jobId}/findings`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-warning-container/80 text-on-warning-container border border-warning/25 font-label text-label-md hover:bg-warning-container transition-all">
         <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />Findings
       </Link>
-      <Link href={`/analyses/${jobId}/graph`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-secondary-container/85 text-on-secondary-container border border-secondary/25 font-label text-label-md hover:bg-secondary-container transition-all">
+      <Link href={`/analyses/${jobId}/graph`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-secondary-container/85 text-on-secondary-container border border-secondary/25 font-label text-label-md hover:bg-secondary-container transition-all">
         <Network className="w-3.5 h-3.5" aria-hidden="true" />Graph
       </Link>
-      <Link href={`/analyses/${jobId}/diagrams`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-inverse-surface text-inverse-on-surface shadow-sm font-label text-label-md hover:bg-[#2c323a] transition-all">
-        <Shapes className="w-3.5 h-3.5 text-[#58A6FF]" aria-hidden="true" />17 Diagrams
+      <Link href={`/analyses/${jobId}/diagrams`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-surface-container-high text-on-surface border border-outline-variant shadow-sm font-label text-label-md hover:border-primary/60 transition-all">
+        <Shapes className="w-3.5 h-3.5 text-primary" aria-hidden="true" />17 Diagrams
       </Link>
-      <Link href={`/analyses/${jobId}/wiki`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest shadow-sm font-label text-label-md text-on-surface hover:bg-surface-container transition-all">
+      <Link href={`/analyses/${jobId}/wiki`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded border border-outline-variant bg-surface-container-lowest shadow-sm font-label text-label-md text-on-surface hover:bg-surface-container transition-all">
         <BookOpen className="w-3.5 h-3.5 text-secondary" aria-hidden="true" />Wiki &amp; ArchMap
       </Link>
     </div>

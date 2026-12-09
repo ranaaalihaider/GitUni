@@ -32,8 +32,8 @@ export function AnalysisTabsNav({ snapshotId, findingCount }: AnalysisTabsNavPro
             aria-current={active ? "page" : undefined}
             className={`inline-flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-md text-label-lg transition-colors duration-state-change whitespace-nowrap ${
               active
-                ? "bg-on-primary text-primary shadow-md font-semibold"
-                : "text-on-primary-container hover:bg-primary"
+                ? "bg-header-active text-on-header-active shadow-btn-primary font-semibold"
+                : "text-on-header/85 hover:text-on-header hover:bg-header-subtle"
             }`}
           >
             <span className="inline-flex items-center gap-2">

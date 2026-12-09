@@ -52,7 +52,7 @@ export function Card({
     : "transition-shadow duration-state-change ease-state-change";
   return (
     <div
-      className={`rounded-lg bg-surface-container-lowest border border-outline-variant/45 ${depth} ${motion} ${className}`}
+      className={`rounded-lg bg-surface-container-lowest border border-outline-variant ${depth} ${motion} ${className}`}
     >
       {children}
     </div>

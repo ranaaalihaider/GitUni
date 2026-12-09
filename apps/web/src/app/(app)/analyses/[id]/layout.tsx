@@ -60,12 +60,12 @@ export default async function AnalysisDetailLayout({
     <div className="flex flex-col lg:flex-row gap-6 items-start">
       <aside
         aria-label="Repository analysis navigation"
-        className="w-full lg:w-64 shrink-0 rounded-lg bg-primary-container text-on-primary-container p-4 flex flex-col gap-5 shadow-elevated lg:sticky lg:top-20"
+        className="w-full lg:w-64 shrink-0 rounded-lg bg-header text-on-header border border-outline-variant p-4 flex flex-col gap-5 shadow-elevated lg:sticky lg:top-20"
       >
         <div className="flex flex-col gap-3">
           <Link
             href="/repositories"
-            className="inline-flex items-center gap-1.5 font-label text-label-md text-on-primary-container hover:underline"
+            className="inline-flex items-center gap-1.5 font-label text-label-md text-on-header/85 hover:text-header-active hover:underline"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             Back to Repositories

@@ -1,3 +1,5 @@
+@import "../styles/theme-tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -8,7 +10,7 @@
   }
 
   body {
-    @apply bg-surface text-on-surface font-body antialiased;
+    @apply bg-surface text-on-surface font-body antialiased transition-colors duration-state-change;
   }
 
   .tabular-nums {
@@ -18,18 +20,26 @@
 
 @layer utilities {
   .bg-app-canvas {
-    background-color: #F0ECF6;
+    background-color: rgb(var(--color-surface));
     background-image:
-      radial-gradient(at 0% 0%, rgba(31, 16, 142, 0.06) 0px, transparent 42%),
-      radial-gradient(at 100% 0%, rgba(0, 99, 153, 0.06) 0px, transparent 40%);
+      radial-gradient(at 0% 0%, rgb(var(--color-primary) / 0.05) 0px, transparent 42%),
+      radial-gradient(at 100% 0%, rgb(var(--color-secondary) / 0.05) 0px, transparent 40%);
+  }
+
+  html.dark .bg-app-canvas {
+    background-color: rgb(var(--color-surface));
+    background-image:
+      radial-gradient(rgb(var(--color-outline-variant)) 1px, transparent 1px),
+      radial-gradient(at 15% 0%, rgb(var(--color-primary) / 0.06) 0px, transparent 45%);
+    background-size: 20px 20px, 100% 100%;
   }
 
   .bg-hero-mesh {
-    background-color: #FFFFFF;
+    background-color: rgb(var(--color-surface-container-lowest));
     background-image:
-      radial-gradient(circle at 12% 18%, rgba(31, 16, 142, 0.09) 0%, transparent 45%),
-      radial-gradient(circle at 88% 12%, rgba(0, 99, 153, 0.09) 0%, transparent 42%),
-      linear-gradient(180deg, #FFFFFF 0%, #F0ECF6 100%);
+      radial-gradient(circle at 12% 18%, rgb(var(--color-primary) / 0.09) 0%, transparent 45%),
+      radial-gradient(circle at 88% 12%, rgb(var(--color-secondary) / 0.09) 0%, transparent 42%),
+      linear-gradient(180deg, rgb(var(--color-surface-container-lowest)) 0%, rgb(var(--color-surface)) 100%);
   }
 }
 
