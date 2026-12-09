@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import type { ProfileRecord } from "@gituni/contracts";
 import { Button } from "@/components/ui/Button";
 import { FormField, TextInput } from "@/components/ui/FormField";
-import { Alert, Badge, Card } from "@/components/ui/Primitives";
+import { Alert, Card } from "@/components/ui/Primitives";
 import { updateProfileAction, type ProfileActionResult } from "./actions";
 
 export interface ProfileIdentityCardProps {
@@ -12,11 +12,51 @@ export interface ProfileIdentityCardProps {
   readonly profile: ProfileRecord;
 }
 
-function IdentityInputs(props: {
-  readonly profile: ProfileRecord;
-  readonly errors?: Readonly<Record<string, string>>;
-}) {
-  const { profile, errors } = props;
+function SkillChipsInput({ initialSkills }: { readonly initialSkills: readonly string[] }) {
+  const [skills, setSkills] = useState<string[]>([...initialSkills]);
+  const [draft, setDraft] = useState("");
+
+  function addDraft(raw: string) {
+    const parts = raw.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length === 0) return;
+    setSkills((prev) => {
+      const next = [...prev];
+      for (const p of parts) if (!next.includes(p) && next.length < 30) next.push(p);
+      return next;
+    });
+    setDraft("");
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor="prof-skills-input" className="font-label text-label-md text-on-surface">Self-declared skills</label>
+        <span className="font-mono text-[11px] text-on-surface-variant">Up to 30 · Distinct from repo-verified skills</span>
+      </div>
+      <input type="hidden" name="skills" value={skills.join(", ")} />
+      <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-md border border-outline-variant bg-surface">
+        {skills.map((skill) => (
+          <span key={skill} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-primary text-on-primary font-mono text-xs">
+            {skill}
+            <button type="button" aria-label={`Remove ${skill}`} onClick={() => setSkills((prev) => prev.filter((s) => s !== skill))} className="opacity-75 hover:opacity-100">×</button>
+          </span>
+        ))}
+        <input
+          id="prof-skills-input"
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addDraft(draft); } }}
+          onBlur={() => addDraft(draft)}
+          placeholder="Add skill and press Enter..."
+          className="flex-1 min-w-[140px] border-0 bg-transparent p-1 font-mono text-xs text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-0"
+        />
+      </div>
+    </div>
+  );
+}
+
+function IdentityInputs({ profile, errors }: { readonly profile: ProfileRecord; readonly errors?: Readonly<Record<string, string>> }) {
   return (
     <>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -37,37 +77,30 @@ function IdentityInputs(props: {
         <TextInput id="prof-website" name="websiteUrl" mono defaultValue={profile.website_url ?? ""} placeholder="https://your-portfolio.dev" />
       </FormField>
       <FormField id="prof-bio" label="Biography" hint="Up to 500 characters (plain text)." error={errors?.bio}>
-        <textarea id="prof-bio" name="bio" rows={3} maxLength={500} defaultValue={profile.bio ?? ""} className="w-full p-3 rounded bg-surface border border-outline-variant font-body text-body-md text-on-surface focus:border-secondary focus:ring-1 focus:ring-secondary focus:outline-none" />
+        <textarea id="prof-bio" name="bio" rows={3} maxLength={500} defaultValue={profile.bio ?? ""} className="w-full p-3 rounded-md bg-surface border border-outline-variant font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
       </FormField>
-      <FormField id="prof-skills" label="Self-declared skills" hint="Comma-separated (up to 30). Always distinguished from repository-verified skills.">
-        <TextInput id="prof-skills" name="skills" defaultValue={profile.skills.join(", ")} placeholder="Next.js, TypeScript, PostgreSQL" />
-      </FormField>
+      <SkillChipsInput initialSkills={profile.skills} />
     </>
   );
 }
 
 export function ProfileIdentityCard({ email, profile }: ProfileIdentityCardProps) {
-  const [state, action, pending] = useActionState<ProfileActionResult | null, FormData>(
-    updateProfileAction,
-    null
-  );
+  const [state, action, pending] = useActionState<ProfileActionResult | null, FormData>(updateProfileAction, null);
 
   return (
     <Card className="p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-4">
+      <div id="profile-info" className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-3.5 scroll-mt-20">
         <div>
-          <h2 className="font-title text-title-lg text-on-surface">Profile information</h2>
-          <p className="font-body text-body-sm text-on-surface-variant">{email}</p>
+          <h2 className="font-title text-title-md text-on-surface">Profile information</h2>
+          <p className="font-body text-body-sm text-on-surface-variant">Public identity and self-declared technical stack.</p>
         </div>
-        {profile.category ? (
-          <Badge tone="secondary" className="capitalize">{profile.category} · fixed category</Badge>
-        ) : null}
+        <span className="font-mono text-[11px] text-on-surface-variant">{email}</span>
       </div>
       <form action={action} className="space-y-4" noValidate>
         {state?.ok && state.message ? <Alert tone="success">{state.message}</Alert> : null}
         {state?.error ? <Alert tone="error">{state.error.message}</Alert> : null}
         <IdentityInputs profile={profile} errors={state?.error?.fieldErrors} />
-        <div className="flex justify-end">
+        <div className="flex justify-end pt-2 border-t border-outline-variant">
           <Button type="submit" variant="primary" loading={pending}>Save profile</Button>
         </div>
       </form>
