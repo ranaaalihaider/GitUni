@@ -6,10 +6,11 @@ import type { DiagramDefinitionV1 } from "@gituni/contracts";
 import { Alert, Badge } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
 import { compileGitDiagramMermaid } from "@/lib/diagrams/mermaid-dsl";
+import { buildStandaloneSvgString, exportSvgElementToHdPngBlob } from "./export-hd";
 
 export interface MermaidCanvasHandle {
   readonly exportSvgString: () => string | null;
-  readonly exportPngDataUrl: () => Promise<string | null>;
+  readonly exportPngBlob: () => Promise<Blob | null>;
 }
 
 export interface MermaidDiagramCanvasProps {
@@ -45,32 +46,6 @@ async function renderMermaidSvg(code: string, renderId: string): Promise<string>
   }
   const { svg } = await mermaid.render(renderId, code);
   return svg;
-}
-
-async function svgElementToPngDataUrl(svgEl: SVGSVGElement): Promise<string | null> {
-  const rect = svgEl.getBoundingClientRect();
-  const w = Math.max(800, Math.min(4096, Math.round(rect.width * 2)));
-  const h = Math.max(500, Math.min(4096, Math.round(rect.height * 2)));
-  const clone = svgEl.cloneNode(true) as SVGSVGElement;
-  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  const serialized = new XMLSerializer().serializeToString(clone);
-  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) { resolve(null); return; }
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      resolve(canvas.toDataURL("image/png"));
-    };
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
 }
 
 function bindNodeClicks(
@@ -217,10 +192,13 @@ export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagr
   const vp = usePanZoom(viewportRef, hostRef, svgMarkup);
 
   useImperativeHandle(ref, () => ({
-    exportSvgString: () => svgMarkup || null,
-    exportPngDataUrl: async () => {
+    exportSvgString: () => {
       const svgEl = hostRef.current?.querySelector("svg");
-      return svgEl ? svgElementToPngDataUrl(svgEl) : null;
+      return svgEl ? buildStandaloneSvgString(svgEl) : (svgMarkup || null);
+    },
+    exportPngBlob: async () => {
+      const svgEl = hostRef.current?.querySelector("svg");
+      return svgEl ? exportSvgElementToHdPngBlob(svgEl) : null;
     },
   }), [svgMarkup, hostRef]);
 

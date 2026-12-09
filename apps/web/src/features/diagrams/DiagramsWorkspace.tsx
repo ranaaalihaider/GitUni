@@ -10,6 +10,7 @@ import { EvidenceModal, type EvidenceRequest } from "@/features/analysis/Evidenc
 import { DiagramCanvas, type DiagramCanvasHandle } from "./DiagramCanvas";
 import { MermaidDiagramCanvas, type MermaidCanvasHandle } from "./MermaidDiagramCanvas";
 import { DiagramControlsBar, type DiagramRendererMode } from "./DiagramControlsBar";
+import { triggerBlobDownload } from "./export-hd";
 
 export interface CachedDiagramPayload {
   readonly id: string;
@@ -167,6 +168,45 @@ function CallStartPicker(props: { readonly fileNodes: readonly GraphNodeRecord[]
   );
 }
 
+function useDiagramExport(params: {
+  readonly diagramId: string | null;
+  readonly diagramType: DiagramType;
+  readonly rendererMode: DiagramRendererMode;
+  readonly mermaidRef: React.RefObject<MermaidCanvasHandle | null>;
+  readonly canvasRef: React.RefObject<DiagramCanvasHandle | null>;
+}) {
+  const { diagramId, diagramType, rendererMode, mermaidRef, canvasRef } = params;
+  const handleExportSvg = useCallback(() => {
+    if (!diagramId) return;
+    if (rendererMode === "mermaid") {
+      const svgText = mermaidRef.current?.exportSvgString();
+      if (svgText) {
+        void fetch(`/api/diagrams/${diagramId}/export?format=svg`);
+        triggerBlobDownload(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }), `gituni-${diagramType}.svg`);
+        return;
+      }
+    }
+    window.location.href = `/api/diagrams/${diagramId}/export?format=svg`;
+  }, [diagramId, diagramType, rendererMode, mermaidRef]);
+
+  const handleExportPng = useCallback(async () => {
+    if (!diagramId) return;
+    if (rendererMode === "mermaid") {
+      const blob = await mermaidRef.current?.exportPngBlob();
+      if (!blob) return;
+      void fetch(`/api/diagrams/${diagramId}/export?format=png`);
+      triggerBlobDownload(blob, `gituni-${diagramType}-hd.png`);
+      return;
+    }
+    const dataUrl = canvasRef.current?.exportPngDataUrl();
+    if (!dataUrl) return;
+    void fetch(`/api/diagrams/${diagramId}/export?format=png`);
+    const a = document.createElement("a"); a.href = dataUrl; a.download = `gituni-${diagramType}-hd.png`; a.click();
+  }, [diagramId, diagramType, rendererMode, mermaidRef, canvasRef]);
+
+  return { handleExportSvg, handleExportPng };
+}
+
 export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, availabilities, graphNodes, graphEdges, initialDiagrams }: DiagramsWorkspaceProps) {
   const [rendererMode, setRendererMode] = useState<DiagramRendererMode>("mermaid");
   const [diagramType, setDiagramType] = useState<DiagramType>("layered_architecture");
@@ -188,17 +228,11 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
   }, []);
   const fileNodes = useMemo(() => graphNodes.filter((n) => n.kind === "file" && !n.is_test), [graphNodes]);
   const matchedSearchNode = useMemo(() => { const q = searchQuery.trim().toLowerCase(); return q && definition ? definition.nodes.find((n) => n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q))?.id ?? null : null; }, [searchQuery, definition]);
-  const handleExportPng = useCallback(async () => {
-    if (!diagramId) return;
-    const dataUrl = rendererMode === "mermaid" ? await mermaidRef.current?.exportPngDataUrl() : canvasRef.current?.exportPngDataUrl();
-    if (!dataUrl) return;
-    void fetch(`/api/diagrams/${diagramId}/export?format=png`);
-    const a = document.createElement("a"); a.href = dataUrl; a.download = `gituni-${diagramType}.png`; a.click();
-  }, [diagramId, diagramType, rendererMode]);
+  const { handleExportSvg, handleExportPng } = useDiagramExport({ diagramId, diagramType, rendererMode, mermaidRef, canvasRef });
 
   return (
     <div className="space-y-3">
-      <DiagramControlsBar availabilities={availabilities} activeType={diagramType} onSelectType={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={diagramId} canExport={definition?.status === "available" && definition.result === "has_content"} onExportPng={() => { void handleExportPng(); }} />
+      <DiagramControlsBar availabilities={availabilities} activeType={diagramType} onSelectType={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={diagramId} canExport={definition?.status === "available" && definition.result === "has_content"} onExportSvg={handleExportSvg} onExportPng={() => { void handleExportPng(); }} />
       {diagramType === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}
       <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(_id, uids) => { if (uids[0]) setInspectedEdgeId(uids[0]); }} onToggleGroup={handleToggleGroup} />
       <NodeInspectorDrawer node={graphNodes.find((n) => n.id === inspectedNodeId) ?? null} edges={graphEdges} onClose={() => setInspectedNodeId(null)} onSelectEdge={(e) => { setInspectedNodeId(null); setInspectedEdgeId(e.id); }} onOpenEvidence={setEvidence} />

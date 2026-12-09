@@ -29,6 +29,7 @@ export interface DiagramControlsBarProps {
   readonly onFocusHops: (h: 0 | 1 | 2) => void;
   readonly diagramId: string | null;
   readonly canExport: boolean;
+  readonly onExportSvg: () => void;
   readonly onExportPng: () => void;
 }
 
@@ -62,14 +63,14 @@ function OptionsPopover({ options, onOptionsChange, focusHops, onFocusHops }: { 
   );
 }
 
-function ExportMenu({ diagramId, onExportPng, onClose }: { readonly diagramId: string; readonly onExportPng: () => void; readonly onClose: () => void }) {
+function ExportMenu({ diagramId, onExportSvg, onExportPng, onClose }: { readonly diagramId: string; readonly onExportSvg: () => void; readonly onExportPng: () => void; readonly onClose: () => void }) {
   const itemCls = "w-full text-left px-3 py-1.5 rounded hover:bg-surface-container text-xs font-mono text-on-surface block";
   return (
-    <div className="absolute right-0 top-10 z-30 w-44 p-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest shadow-elevated space-y-0.5">
-      <a href={`/api/diagrams/${diagramId}/export?format=svg`} onClick={onClose} className={itemCls}>Download SVG</a>
-      <button type="button" onClick={() => { onExportPng(); onClose(); }} className={itemCls}>Download PNG 2×</button>
-      <a href={`/api/diagrams/${diagramId}/export?format=mermaid`} onClick={onClose} className={itemCls}>Download Mermaid</a>
-      <a href={`/api/diagrams/${diagramId}/export?format=dot`} onClick={onClose} className={itemCls}>Download DOT</a>
+    <div className="absolute right-0 top-10 z-30 w-52 p-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest shadow-elevated space-y-0.5">
+      <button type="button" onClick={() => { onExportSvg(); onClose(); }} className={itemCls}>Download SVG (Vector HD)</button>
+      <button type="button" onClick={() => { onExportPng(); onClose(); }} className={itemCls}>Download PNG (4× HD)</button>
+      <a href={`/api/diagrams/${diagramId}/export?format=mermaid`} onClick={onClose} className={itemCls}>Download Mermaid (.mmd)</a>
+      <a href={`/api/diagrams/${diagramId}/export?format=dot`} onClick={onClose} className={itemCls}>Download DOT (.dot)</a>
     </div>
   );
 }
@@ -120,7 +121,7 @@ export function DiagramControlsBar(props: DiagramControlsBarProps) {
           <button type="button" onClick={() => setOpenMenu((m) => (m === "export" ? null : "export"))} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-on-primary text-xs font-semibold shadow-btn-primary hover:brightness-105">
             <Download className="w-3.5 h-3.5" aria-hidden="true" />Export<ChevronDown className="w-3 h-3" aria-hidden="true" />
           </button>
-          {openMenu === "export" ? <ExportMenu diagramId={props.diagramId} onExportPng={props.onExportPng} onClose={() => setOpenMenu(null)} /> : null}
+          {openMenu === "export" ? <ExportMenu diagramId={props.diagramId} onExportSvg={props.onExportSvg} onExportPng={props.onExportPng} onClose={() => setOpenMenu(null)} /> : null}
         </div>
       ) : null}
     </div>

@@ -119,7 +119,7 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
   const cyRef = useRef<Core | null>(null);
 
   useImperativeHandle(ref, () => ({
-    exportPngDataUrl: () => cyRef.current?.png({ scale: 2, full: true, maxWidth: 4096, maxHeight: 4096, bg: "#FFFFFF" }) ?? null,
+    exportPngDataUrl: () => cyRef.current?.png({ scale: 4, full: true, maxWidth: 6144, maxHeight: 6144, bg: "#FFFFFF" }) ?? null,
   }));
 
   useEffect(() => {
