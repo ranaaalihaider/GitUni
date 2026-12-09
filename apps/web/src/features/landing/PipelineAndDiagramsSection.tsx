@@ -46,31 +46,31 @@ function DiagramsBentoCard() {
 
 function GraphAccentBentoCard() {
   return (
-    <article className="lg:col-span-5 rounded-2xl bg-header text-on-header border border-outline-variant p-6 flex flex-col justify-between gap-5 shadow-elevated">
+    <article className="lg:col-span-5 rounded-2xl bg-header text-[#FAF7F2] dark:text-on-header border border-outline-variant p-6 flex flex-col justify-between gap-5 shadow-elevated">
       <div className="space-y-2">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-header-active">
           <Network className="w-3.5 h-3.5" aria-hidden="true" />
           TARJAN SCC &amp; LAYER GUARD
         </span>
-        <h3 className="font-headline text-xl font-bold">
+        <h3 className="font-headline text-xl font-bold text-[#FAF7F2] dark:text-on-header">
           Typed Dependency Graph with GNN-Ready Features
         </h3>
-        <p className="font-body text-sm text-on-header/75">
+        <p className="font-body text-sm text-[#D6E0F0] dark:text-on-header/75">
           Separates runtime imports from type-only edges, resolves barrel re-exports, detects circular SCC rings, and flags cross-layer violations.
         </p>
       </div>
       <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-xl bg-header-subtle/90 border border-on-header/10 p-3 text-center">
-          <div className="font-mono text-xl font-bold text-header-active tabular-nums">89</div>
-          <div className="font-mono text-[10px] text-on-header/70 mt-0.5">Node Features</div>
+        <div className="rounded-xl bg-header-subtle border border-[#2D4270] dark:border-on-header/10 p-3 text-center">
+          <div className="font-mono text-xl font-bold text-[#FFD166] dark:text-header-active tabular-nums">89</div>
+          <div className="font-mono text-[10px] text-[#D6E0F0] dark:text-on-header/70 mt-0.5">Node Features</div>
         </div>
-        <div className="rounded-xl bg-header-subtle/90 border border-on-header/10 p-3 text-center">
-          <div className="font-mono text-xl font-bold text-header-active tabular-nums">55</div>
-          <div className="font-mono text-[10px] text-on-header/70 mt-0.5">Repo Vectors</div>
+        <div className="rounded-xl bg-header-subtle border border-[#2D4270] dark:border-on-header/10 p-3 text-center">
+          <div className="font-mono text-xl font-bold text-[#FFD166] dark:text-header-active tabular-nums">55</div>
+          <div className="font-mono text-[10px] text-[#D6E0F0] dark:text-on-header/70 mt-0.5">Repo Vectors</div>
         </div>
-        <div className="rounded-xl bg-header-subtle/90 border border-on-header/10 p-3 text-center">
-          <div className="font-mono text-xl font-bold text-header-active tabular-nums">100%</div>
-          <div className="font-mono text-[10px] text-on-header/70 mt-0.5">Deterministic</div>
+        <div className="rounded-xl bg-header-subtle border border-[#2D4270] dark:border-on-header/10 p-3 text-center">
+          <div className="font-mono text-xl font-bold text-[#FFD166] dark:text-header-active tabular-nums">100%</div>
+          <div className="font-mono text-[10px] text-[#D6E0F0] dark:text-on-header/70 mt-0.5">Deterministic</div>
         </div>
       </div>
     </article>

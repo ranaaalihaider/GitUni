@@ -19,7 +19,7 @@ function AuthenticityTableBody() {
   return (
     <tbody className="divide-y divide-outline-variant/70">
       {JUDGING_RULE_REFERENCES.map((row) => (
-        <tr key={row.metric} className="hover:bg-surface-container/40 transition-colors">
+        <tr key={row.metric} className="hover:bg-surface-container-high/70 transition-colors">
           <td className="py-3 px-4">
             <div className="font-title font-semibold text-on-surface">{row.metric}</div>
             <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-surface-container font-mono text-[10px] text-on-surface-variant">
@@ -27,12 +27,12 @@ function AuthenticityTableBody() {
             </span>
           </td>
           <td className="py-3 px-4">
-            <span className="inline-flex px-2 py-0.5 rounded bg-success-container/70 text-on-success-container font-mono text-xs font-medium">
+            <span className="inline-flex px-2 py-0.5 rounded bg-success-container text-on-success-container border border-success/40 font-mono text-xs font-medium">
               {row.healthyRange}
             </span>
           </td>
           <td className="py-3 px-4">
-            <span className="inline-flex px-2 py-0.5 rounded bg-error-container/70 text-on-error-container font-mono text-xs font-medium">
+            <span className="inline-flex px-2 py-0.5 rounded bg-error-container text-on-error-container border border-error/40 font-mono text-xs font-medium">
               {row.poorThreshold}
             </span>
           </td>

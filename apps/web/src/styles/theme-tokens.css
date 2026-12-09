@@ -14,60 +14,60 @@
   color-scheme: light;
 
   /* Core Brand & Actions — Linen & Navy */
-  --color-primary: 20 33 61;                 /* #14213D Navy */
-  --color-on-primary: 250 247 242;           /* #FAF7F2 Linen Card */
-  --color-primary-container: 30 49 88;       /* #1E3158 Navy Light */
-  --color-on-primary-container: 250 247 242; /* #FAF7F2 */
+  --color-primary: 20 33 61;                 /* #14213D Primary Navy */
+  --color-on-primary: 250 247 242;           /* #FAF7F2 Ivory */
+  --color-primary-container: 29 46 82;       /* #1D2E52 Dark Card Stat Box */
+  --color-on-primary-container: 250 247 242; /* #FAF7F2 Ivory */
 
   /* Accent / Secondary — Warm Amber */
-  --color-secondary: 255 176 32;             /* #FFB020 Amber */
+  --color-secondary: 255 176 32;             /* #FFB020 Primary Amber */
   --color-on-secondary: 20 33 61;            /* #14213D Navy */
-  --color-secondary-container: 255 242 214;  /* #FFF2D6 Amber Tint */
-  --color-on-secondary-container: 122 72 0;  /* #7A4800 Amber Ink */
+  --color-secondary-container: 254 240 209;  /* #FEF0D1 Amber Badge Tint */
+  --color-on-secondary-container: 138 75 0;  /* #8A4B00 Amber Text Ink */
 
   /* Tertiary */
-  --color-tertiary: 122 72 0;                /* #7A4800 */
+  --color-tertiary: 138 75 0;                /* #8A4B00 Amber Text Ink */
   --color-on-tertiary: 255 255 255;          /* #FFFFFF */
-  --color-tertiary-container: 255 242 214;   /* #FFF2D6 */
-  --color-on-tertiary-container: 122 72 0;   /* #7A4800 */
+  --color-tertiary-container: 254 240 209;   /* #FEF0D1 Amber Badge Tint */
+  --color-on-tertiary-container: 138 75 0;   /* #8A4B00 Amber Text Ink */
 
-  /* Surfaces & Typography — Warm Linen */
-  --color-surface: 241 236 227;              /* #F1ECE3 Linen Canvas */
-  --color-on-surface: 20 33 61;              /* #14213D Navy Ink */
-  --color-surface-container-lowest: 250 247 242; /* #FAF7F2 Linen Card */
-  --color-surface-container-low: 237 231 221;    /* #EDE7DD */
-  --color-surface-container: 231 224 211;        /* #E7E0D3 Linen Hover */
-  --color-surface-container-high: 222 214 199;   /* #DED6C7 */
-  --color-on-surface-variant: 74 85 104;     /* #4A5568 Navy Muted */
+  /* Surfaces & Typography — Warm Linen & Ivory */
+  --color-surface: 241 236 227;              /* #F1ECE3 Page Background (Linen) */
+  --color-on-surface: 20 33 61;              /* #14213D Primary Navy */
+  --color-surface-container-lowest: 250 247 242; /* #FAF7F2 Elevated Cards & Header (Ivory) */
+  --color-surface-container-low: 239 233 222;    /* #EFE9DE Subtle Sub-Headers & Table Header */
+  --color-surface-container: 239 233 222;        /* #EFE9DE Subtle Sub-Headers & Table Header */
+  --color-surface-container-high: 229 221 208;   /* #E5DDD0 Hover State */
+  --color-on-surface-variant: 51 65 85;      /* #334155 Secondary / Body Copy */
 
   /* Borders & Inverse */
-  --color-outline: 184 175 159;              /* #B8AF9F */
-  --color-outline-variant: 216 208 194;      /* #D8D0C2 Line */
-  --color-inverse-surface: 20 33 61;         /* #14213D Navy */
-  --color-inverse-on-surface: 250 247 242;   /* #FAF7F2 */
+  --color-outline: 184 174 156;              /* #B8AE9C Strong Divider */
+  --color-outline-variant: 207 197 180;      /* #CFC5B4 Card & Table Borders */
+  --color-inverse-surface: 20 33 61;         /* #14213D Primary Navy */
+  --color-inverse-on-surface: 250 247 242;   /* #FAF7F2 Ivory */
 
-  /* Shell Chrome (Left Icon Rail) */
-  --color-header: 20 33 61;                  /* #14213D Navy */
-  --color-on-header: 250 247 242;            /* #FAF7F2 */
-  --color-header-subtle: 30 49 88;           /* #1E3158 Navy Light */
-  --color-header-active: 255 176 32;         /* #FFB020 Amber */
+  /* Shell Chrome & Dark Navy Accent Panels */
+  --color-header: 20 33 61;                  /* #14213D Primary Navy */
+  --color-on-header: 214 224 240;            /* #D6E0F0 Soft Text on Dark Navy */
+  --color-header-subtle: 29 46 82;           /* #1D2E52 Dark Card Stat Boxes */
+  --color-header-active: 255 176 32;         /* #FFB020 Primary Amber */
   --color-on-header-active: 20 33 61;        /* #14213D Navy */
 
   /* Semantic Status Colors */
-  --color-success: 20 108 67;                /* #146C43 Emerald */
+  --color-success: 5 150 105;                /* #059669 Emerald Accent / Border */
   --color-on-success: 255 255 255;           /* #FFFFFF */
-  --color-success-container: 216 243 229;    /* #D8F3E5 */
-  --color-on-success-container: 11 70 43;    /* #0B462B */
+  --color-success-container: 220 252 231;    /* #DCFCE7 Emerald Badge Tint */
+  --color-on-success-container: 6 95 70;     /* #065F46 Emerald Text Ink */
 
-  --color-warning: 224 146 0;                /* #E09200 Amber Deep */
-  --color-on-warning: 20 33 61;              /* #14213D */
-  --color-warning-container: 255 242 214;    /* #FFF2D6 */
-  --color-on-warning-container: 122 72 0;    /* #7A4800 */
+  --color-warning: 229 154 0;                /* #E59A00 Amber Border */
+  --color-on-warning: 20 33 61;              /* #14213D Navy */
+  --color-warning-container: 254 240 209;    /* #FEF0D1 Amber Badge Tint */
+  --color-on-warning-container: 138 75 0;    /* #8A4B00 Amber Text Ink */
 
-  --color-error: 190 18 60;                  /* #BE123C Crimson */
+  --color-error: 225 29 72;                  /* #E11D48 Crimson Accent / Border */
   --color-on-error: 255 255 255;             /* #FFFFFF */
-  --color-error-container: 255 228 230;      /* #FFE4E6 Crimson Tint */
-  --color-on-error-container: 136 19 55;     /* #881337 */
+  --color-error-container: 255 228 230;      /* #FFE4E6 Crimson Badge Tint */
+  --color-on-error-container: 159 18 57;     /* #9F1239 Crimson Text Ink */
 
   /* Elevation */
   --shadow-card: 0 1px 3px rgba(20, 33, 61, 0.06), 0 4px 14px -4px rgba(20, 33, 61, 0.08);
