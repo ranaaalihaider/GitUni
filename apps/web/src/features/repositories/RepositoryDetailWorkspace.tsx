@@ -15,6 +15,7 @@ import type {
 import { Button } from "@/components/ui/Button";
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
+import { DeleteCommitAnalysisButton } from "@/features/analysis/DeleteCommitAnalysisButton";
 import { JobStatusBadge } from "./JobStatusBadge";
 import { useRealtimeRepositoryJobs } from "./useJobRealtime";
 
@@ -96,6 +97,7 @@ function JobHistoryCard({ jobs, qualityByJobId, onRetry }: { readonly jobs: read
               <div className="flex flex-wrap items-center gap-1.5">
                 {j.status === "completed" ? <JobQuickLinks jobId={j.id} /> : null}
                 {j.status === "failed" && j.is_retriable ? <Button size="sm" variant="outline" onClick={() => onRetry(j.id)}>Retry</Button> : null}
+                <DeleteCommitAnalysisButton analysisId={j.id} commitSha={j.commit_sha} variant="icon" />
               </div>
             </li>
           ))}

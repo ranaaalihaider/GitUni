@@ -274,8 +274,7 @@ function compileSequenceMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagra
     const pid = `P${idx}`;
     nodeToPid.set(n.id, pid);
     idToDiagramNode[pid] = n.id;
-    const kind = n.kind === "entity" ? "database" : "participant";
-    lines.push(`  ${kind === "database" ? "participant" : "participant"} ${pid} as ${cleanText(n.label, 28)}`);
+    lines.push(`  participant ${pid} as ${cleanText(n.label, 28)}`);
   });
   const edgePriority = (k: string) => (k === "api_call" || k === "server_action_call" ? 0 : k === "db_access" ? 2 : 1);
   const orderedEdges = [...edges].sort((a, b) => edgePriority(a.kind) - edgePriority(b.kind));

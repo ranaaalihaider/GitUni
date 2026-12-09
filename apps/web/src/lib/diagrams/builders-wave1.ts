@@ -102,15 +102,20 @@ export function buildRouteStructure(data: DiagramSnapshotData, opts: NormalizedD
   const routeEdges = data.edges.filter((e) => (e.type === "route_wraps" || e.type === "api_call") && ids.has(e.source_id) && ids.has(e.target_id));
   const scaled = scaleAndAggregateGraph(routeNodes, routeEdges, { ...opts, detailLevel: "file" });
 
-  // Connect route files that have no explicit route_wraps parent to their nearest ancestor layout/middleware
+  // Connect UI route files (page/loading/error/not-found/template — NEVER route.ts API handlers or middleware) to their nearest ancestor layout.tsx
   const existingTargets = new Set(scaled.dEdges.map((e) => e.target));
   const layoutByFolder = new Map<string, string>();
+  const uiWrappedSet = new Set(
+    routeNodes
+      .filter((n) => n.role !== "route_handler" && n.role !== "middleware" && !/(?:^|\/)(?:route|middleware|proxy)\.[jt]sx?$/.test(n.path))
+      .map((n) => n.id)
+  );
   for (const n of routeNodes) {
     if (n.role === "layout" || /(?:^|\/)layout\.[jt]sx?$/.test(n.path)) layoutByFolder.set(n.folder, n.id);
   }
   const extraEdges: DiagramEdge[] = [];
   for (const n of scaled.dNodes) {
-    if (existingTargets.has(n.id)) continue;
+    if (existingTargets.has(n.id) || !uiWrappedSet.has(n.id)) continue;
     const parts = String(n.attrs.path ?? n.id).split("/");
     parts.pop();
     while (parts.length > 0) {

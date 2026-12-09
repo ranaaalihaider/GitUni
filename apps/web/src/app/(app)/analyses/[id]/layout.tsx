@@ -6,6 +6,7 @@ import { SnapshotSelector } from "@/components/shell/SnapshotSelector";
 import { AnalysisTabsNav } from "@/features/analysis/AnalysisTabsNav";
 import { getSnapshotHeaderContext, type SnapshotHeaderContext } from "@/features/analysis/queries";
 import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
+import { DeleteCommitAnalysisButton } from "@/features/analysis/DeleteCommitAnalysisButton";
 
 function ActiveRepoRailCard({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
   const { snapshot, repository, siblingSnapshots } = ctx;
@@ -32,6 +33,14 @@ function ActiveRepoRailCard({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
         selectedId={snapshot.id}
         baseHref="/analyses"
       />
+      <div className="pt-1.5">
+        <DeleteCommitAnalysisButton
+          analysisId={snapshot.id}
+          commitSha={snapshot.commit_sha}
+          redirectTo={`/repositories/${repository.id}`}
+          variant="full"
+        />
+      </div>
     </div>
   );
 }

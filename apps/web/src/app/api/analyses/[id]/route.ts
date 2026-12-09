@@ -1,0 +1,39 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { getVerifiedUser } from "@/lib/supabase/server";
+import { createServiceSupabaseClient } from "@/lib/supabase/admin";
+
+const uuidSchema = z.string().uuid();
+
+interface DeleteRpcResult {
+  readonly deleted?: boolean;
+  readonly repository_id?: string | null;
+  readonly gnn_export_path?: string | null;
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { readonly params: Promise<{ readonly id: string }> },
+) {
+  const { supabase, user } = await getVerifiedUser();
+  if (!user) {
+    return NextResponse.json({ code: "UNAUTHORIZED", message: "Authentication required." }, { status: 401 });
+  }
+  const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return NextResponse.json({ code: "INVALID_ID", message: "Invalid analysis ID." }, { status: 400 });
+  }
+
+  const { data, error } = await supabase.rpc("delete_analysis_commit_data", { p_id: id });
+  const result = (data ?? {}) as DeleteRpcResult;
+  if (error || !result.deleted) {
+    return NextResponse.json({ code: "NOT_FOUND", message: "Commit analysis not found or already deleted." }, { status: 404 });
+  }
+
+  if (result.gnn_export_path) {
+    const admin = createServiceSupabaseClient();
+    await admin.storage.from("gnn-exports").remove([result.gnn_export_path]).catch(() => {});
+  }
+
+  return NextResponse.json({ ok: true, repositoryId: result.repository_id ?? null });
+}
