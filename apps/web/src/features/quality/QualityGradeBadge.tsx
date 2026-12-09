@@ -38,7 +38,10 @@ export function QualityGradeBadge({ badge, size = "sm" }: QualityGradeBadgeProps
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
         title="Click to inspect weighted static-analysis scorecard & AI summary"
         aria-label={`Repository quality ${badge.gradeLabel} (${badge.overallScore}/100) — click to view weighted metrics table`}
         className={`inline-flex items-center gap-1.5 rounded-full border font-label font-semibold shadow-xs transition-all cursor-pointer ${pad} ${cls}`}

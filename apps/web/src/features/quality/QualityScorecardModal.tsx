@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Award, CheckCircle2, AlertTriangle, OctagonAlert, Sparkles, X } from "lucide-react";
 import type { QualityGrade, QualityParameterRow, QualityScorecard } from "@gituni/contracts";
 import { Badge, Card } from "@/components/ui/Primitives";
@@ -147,15 +148,9 @@ function WeightedMetricsTable({ scorecard }: { readonly scorecard: QualityScorec
   );
 }
 
-export function QualityScorecardModal({ snapshotId, onClose }: { readonly snapshotId: string; readonly onClose: () => void }) {
+function useQualityScoreData(snapshotId: string) {
   const [data, setData] = useState<QualityScoreApiResponse | null>(() => CLIENT_SCORE_CACHE.get(snapshotId) ?? null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   useEffect(() => {
     const cached = CLIENT_SCORE_CACHE.get(snapshotId);
@@ -172,23 +167,33 @@ export function QualityScorecardModal({ snapshotId, onClose }: { readonly snapsh
     return () => { cancelled = true; };
   }, [snapshotId]);
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="Repository quality scorecard">
+  return { data, error };
+}
+
+export function QualityScorecardModal({ snapshotId, onClose }: { readonly snapshotId: string; readonly onClose: () => void }) {
+  const { data, error } = useQualityScoreData(snapshotId);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prevOverflow; window.removeEventListener("keydown", onKey); };
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="Repository quality scorecard">
       <div className="w-full max-w-5xl max-h-[90vh] rounded-xl bg-surface-container-lowest shadow-elevated overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
         <ScorecardHeader data={data} onClose={onClose} />
         <div className="p-6 overflow-y-auto space-y-5">
           {error ? <Card className="p-6 text-center text-error">{error}</Card> : null}
-          {!data && !error ? (
-            <Card className="p-10 text-center text-on-surface-variant">Evaluating weighted static-analysis benchmarks &amp; generating AI summary…</Card>
-          ) : null}
-          {data ? (
-            <>
-              <AiExecutiveSummary summary={data.aiSummary} model={data.aiModel} />
-              <WeightedMetricsTable scorecard={data.scorecard} />
-            </>
-          ) : null}
+          {!data && !error ? <Card className="p-10 text-center text-on-surface-variant">Evaluating weighted static-analysis benchmarks &amp; generating AI summary…</Card> : null}
+          {data ? <><AiExecutiveSummary summary={data.aiSummary} model={data.aiModel} /><WeightedMetricsTable scorecard={data.scorecard} /></> : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
