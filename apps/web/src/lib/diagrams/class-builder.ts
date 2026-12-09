@@ -136,7 +136,7 @@ function formatTypedMembers(sym: CodeSymbolRecord, fallbackMethods: readonly str
 
 interface EdgeCollector {
   readonly edges: DiagramEdge[];
-  readonly push: (spec: { readonly source: string; readonly target: string; readonly kind: string; readonly color: string; readonly dash: boolean }) => void;
+  readonly push: (spec: { readonly source: string; readonly target: string; readonly kind: string; readonly color: string; readonly dash: boolean; readonly evidence?: ReadonlyArray<{ readonly file: string; readonly line: number }> }) => void;
 }
 
 function createEdgeCollector(): EdgeCollector {
@@ -152,7 +152,7 @@ function createEdgeCollector(): EdgeCollector {
       edges.push({
         id: `cls:${key}`, source: spec.source, target: spec.target, kind: spec.kind, weight: 1, count: 1,
         style: { color: spec.color, width: spec.kind === "uses" ? 1.5 : 2.2, dash: spec.dash, arrow: "triangle" },
-        attrs: { is_violation: false, severity: null, reason: null, evidence: [] }, underlying_edge_ids: [], diff_status: null,
+        attrs: { is_violation: false, severity: null, reason: null, evidence: spec.evidence ?? [] }, underlying_edge_ids: [], diff_status: null,
       });
     },
   };
@@ -176,12 +176,13 @@ function emitDirectTypeEdges(
     list.push(s);
     byFile.set(s.path, list);
     const srcId = idOf.get(`${s.path}::${s.name}`)!;
-    if (s.extends_name) { const t = bySimpleName.get(baseTypeName(s.extends_name)); if (t) col.push({ source: srcId, target: t, kind: "extends", color: "#0969DA", dash: false }); }
-    for (const impl of s.implements_names) { const t = bySimpleName.get(baseTypeName(impl)); if (t) col.push({ source: srcId, target: t, kind: "implements", color: "#1A7F37", dash: true }); }
+    const symEv = [{ file: s.path, line: Math.max(1, s.start_line) }];
+    if (s.extends_name) { const t = bySimpleName.get(baseTypeName(s.extends_name)); if (t) col.push({ source: srcId, target: t, kind: "extends", color: "#0969DA", dash: false, evidence: symEv }); }
+    for (const impl of s.implements_names) { const t = bySimpleName.get(baseTypeName(impl)); if (t) col.push({ source: srcId, target: t, kind: "implements", color: "#1A7F37", dash: true, evidence: symEv }); }
     for (const m of s.members) {
       for (const r of (Array.isArray(m.refTypes) ? (m.refTypes as string[]) : [])) {
         const t = bySimpleName.get(baseTypeName(r));
-        if (t) col.push({ source: srcId, target: t, kind: m.kind === "method" ? "uses" : "composes", color: m.kind === "method" ? "#6E7781" : "#8250DF", dash: m.kind === "method" });
+        if (t) col.push({ source: srcId, target: t, kind: m.kind === "method" ? "uses" : "composes", color: m.kind === "method" ? "#6E7781" : "#8250DF", dash: m.kind === "method", evidence: symEv });
       }
     }
   }
@@ -211,14 +212,14 @@ function wireSymbolAndPrismaEdges(params: {
         if (!prismaNodes.has(pid)) {
           prismaNodes.set(pid, { id: pid, kind: "class", label: dbNode.label, group: "ORM / Prisma Models", position: { x: 0, y: 0 }, size: 34, style: { fill: "#9A6700", stroke: "#1F2328", shape: "rectangle", dash: false, opacity: 1, badges: ["entity"] }, attrs: { stereotype: "entity", path: dbNode.id, layer: "data", members: [], methods: [] }, source_ids: [dbNode.id], diff_status: null });
         }
-        col.push({ source: idOf.get(`${primaryExecOf(srcSyms).path}::${primaryExecOf(srcSyms).name}`)!, target: pid, kind: "queries", color: "#9A6700", dash: true });
+        col.push({ source: idOf.get(`${primaryExecOf(srcSyms).path}::${primaryExecOf(srcSyms).name}`)!, target: pid, kind: "queries", color: "#9A6700", dash: true, evidence: e.evidence });
       }
       continue;
     }
     const tgtSyms = byFile.get(e.target_id);
     if (!tgtSyms || e.source_id === e.target_id) continue;
     const kind = e.type === "extends" || e.type === "implements" ? e.type : "uses";
-    col.push({ source: idOf.get(`${primaryExecOf(srcSyms).path}::${primaryExecOf(srcSyms).name}`)!, target: idOf.get(`${primaryExecOf(tgtSyms).path}::${primaryExecOf(tgtSyms).name}`)!, kind, color: kind === "uses" ? "#6E7781" : "#0969DA", dash: kind !== "extends" });
+    col.push({ source: idOf.get(`${primaryExecOf(srcSyms).path}::${primaryExecOf(srcSyms).name}`)!, target: idOf.get(`${primaryExecOf(tgtSyms).path}::${primaryExecOf(tgtSyms).name}`)!, kind, color: kind === "uses" ? "#6E7781" : "#0969DA", dash: kind !== "extends", evidence: e.evidence });
   }
   return [...prismaNodes.values()];
 }

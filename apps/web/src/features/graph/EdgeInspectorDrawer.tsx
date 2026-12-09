@@ -14,8 +14,8 @@ function EdgeEvidenceList({ edge, onOpenEvidence }: { readonly edge: GraphEdgeRe
         {edge.evidence.map((ev, idx) => (
           <li key={`${ev.file}-${ev.line}-${idx}`} className="px-3 py-2 flex items-center justify-between gap-2 text-body-sm">
             <span className="font-mono text-mono-sm text-on-surface truncate">{ev.file}:{ev.line}</span>
-            <Button size="sm" variant="outline" onClick={() => onOpenEvidence({ path: ev.file, startLine: ev.line, endLine: ev.line + 12, title: `${edge.type}: ${edge.source_id} → ${edge.target_id}` })}>
-              <Code2 className="w-3.5 h-3.5" aria-hidden="true" />Code
+            <Button size="sm" variant={idx === 0 ? "primary" : "outline"} onClick={() => onOpenEvidence({ path: ev.file, startLine: ev.line, endLine: ev.line + 12, title: `${edge.type}: ${edge.source_id} → ${edge.target_id}` })}>
+              <Code2 className="w-3.5 h-3.5" aria-hidden="true" />View Proof
             </Button>
           </li>
         ))}

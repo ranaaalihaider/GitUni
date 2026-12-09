@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DiagramDefinitionV1, DiagramOptions, DiagramType, GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
+import type { DiagramDefinitionV1, DiagramEdge, DiagramOptions, DiagramType, GraphEdgeRecord, GraphEdgeType, GraphNodeRecord } from "@gituni/contracts";
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import type { DiagramAvailability } from "@/lib/diagrams/availability";
 import { NodeInspectorDrawer } from "@/features/graph/NodeInspectorDrawer";
@@ -114,6 +114,32 @@ function useDiagramFetch(params: {
   return { loading, error, diagramId, definition };
 }
 
+function resolveInspectedEdge(clicked: DiagramEdge | null, graphEdges: readonly GraphEdgeRecord[]): GraphEdgeRecord | null {
+  if (!clicked) return null;
+  const edgeMap = new Map(graphEdges.map((e) => [e.id, e]));
+  const matched = clicked.underlying_edge_ids.map((id) => edgeMap.get(id)).filter((e): e is GraphEdgeRecord => Boolean(e));
+  if (matched.length === 1) return matched[0]!;
+  if (matched.length > 1) {
+    const first = matched[0]!;
+    const mergedEv = matched.flatMap((m) => m.evidence).slice(0, 30);
+    const violEdge = matched.find((m) => m.is_violation) ?? first;
+    return {
+      ...violEdge,
+      source_id: clicked.source,
+      target_id: clicked.target,
+      weight: clicked.weight,
+      evidence: mergedEv,
+    };
+  }
+  const ev = Array.isArray(clicked.attrs.evidence) ? (clicked.attrs.evidence as Array<{ readonly file: string; readonly line: number }>) : [];
+  return {
+    id: clicked.id, source_id: clicked.source, target_id: clicked.target, type: (clicked.kind as GraphEdgeType) || "imports_runtime",
+    weight: clicked.weight, is_type_only: false, is_dynamic: false, via_barrel: false, crosses_folder: true, crosses_feature: false,
+    crosses_server_client: false, is_violation: clicked.attrs.is_violation, violation_type: clicked.attrs.is_violation ? clicked.kind : null,
+    severity: clicked.attrs.severity, violation_reason: clicked.attrs.reason, is_estimated: false, evidence: ev, meta: {},
+  };
+}
+
 function DiagramStageBody(props: {
   readonly rendererMode: DiagramRendererMode;
   readonly loading: boolean;
@@ -126,6 +152,7 @@ function DiagramStageBody(props: {
   readonly pathTargetId: string | null;
   readonly onNodeTap: (id: string, sids: readonly string[]) => void;
   readonly onEdgeTap: (id: string, uids: readonly string[]) => void;
+  readonly onMermaidEdgeTap: (edge: DiagramEdge) => void;
   readonly onToggleGroup: (gid: string) => void;
 }) {
   if (props.loading) return <Card className="p-10 text-center text-on-surface-variant">Generating deterministic diagram…</Card>;
@@ -143,7 +170,7 @@ function DiagramStageBody(props: {
       ) : (
         <>
           {props.rendererMode === "mermaid" ? (
-            <MermaidDiagramCanvas ref={props.mermaidRef} definition={def} onSelectNode={props.onNodeTap} />
+            <MermaidDiagramCanvas ref={props.mermaidRef} definition={def} onSelectNode={props.onNodeTap} onSelectEdge={props.onMermaidEdgeTap} />
           ) : (
             <DiagramCanvas ref={props.canvasRef} definition={def} focusNodeId={props.focusNodeId} focusHops={props.focusHops} pathTargetId={props.pathTargetId} onSelectNode={props.onNodeTap} onSelectEdge={props.onEdgeTap} onToggleGroup={props.onToggleGroup} />
           )}
@@ -216,7 +243,7 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
   const [pathTargetId, setPathTargetId] = useState<string | null>(null);
   const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null);
-  const [inspectedEdgeId, setInspectedEdgeId] = useState<string | null>(null);
+  const [inspectedEdge, setInspectedEdge] = useState<GraphEdgeRecord | null>(null);
   const [evidence, setEvidence] = useState<EvidenceRequest | null>(null);
   const canvasRef = useRef<DiagramCanvasHandle | null>(null);
   const mermaidRef = useRef<MermaidCanvasHandle | null>(null);
@@ -234,9 +261,9 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
     <div className="space-y-3">
       <DiagramControlsBar availabilities={availabilities} activeType={diagramType} onSelectType={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={diagramId} canExport={definition?.status === "available" && definition.result === "has_content"} onExportSvg={handleExportSvg} onExportPng={() => { void handleExportPng(); }} />
       {diagramType === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}
-      <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(_id, uids) => { if (uids[0]) setInspectedEdgeId(uids[0]); }} onToggleGroup={handleToggleGroup} />
-      <NodeInspectorDrawer node={graphNodes.find((n) => n.id === inspectedNodeId) ?? null} edges={graphEdges} onClose={() => setInspectedNodeId(null)} onSelectEdge={(e) => { setInspectedNodeId(null); setInspectedEdgeId(e.id); }} onOpenEvidence={setEvidence} />
-      <EdgeInspectorDrawer edge={graphEdges.find((e) => e.id === inspectedEdgeId) ?? null} onClose={() => setInspectedEdgeId(null)} onOpenEvidence={setEvidence} />
+      <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(_id, uids) => { const hit = graphEdges.find((e) => e.id === uids[0]) ?? null; if (hit) setInspectedEdge(hit); }} onMermaidEdgeTap={(de) => { setInspectedEdge(resolveInspectedEdge(de, graphEdges)); }} onToggleGroup={handleToggleGroup} />
+      <NodeInspectorDrawer node={graphNodes.find((n) => n.id === inspectedNodeId) ?? null} edges={graphEdges} onClose={() => setInspectedNodeId(null)} onSelectEdge={(e) => { setInspectedNodeId(null); setInspectedEdge(e); }} onOpenEvidence={setEvidence} />
+      <EdgeInspectorDrawer edge={inspectedEdge} onClose={() => setInspectedEdge(null)} onOpenEvidence={setEvidence} />
       <EvidenceModal snapshotId={analysisSnapshotId} request={evidence} onClose={() => setEvidence(null)} />
     </div>
   );

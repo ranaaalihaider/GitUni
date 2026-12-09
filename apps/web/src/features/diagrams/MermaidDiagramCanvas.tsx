@@ -2,11 +2,12 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Check, Code2, Copy, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import type { DiagramDefinitionV1 } from "@gituni/contracts";
+import type { DiagramDefinitionV1, DiagramEdge } from "@gituni/contracts";
 import { Alert, Badge } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
 import { compileGitDiagramMermaid } from "@/lib/diagrams/mermaid-dsl";
 import { buildStandaloneSvgString, exportSvgElementToHdPngBlob } from "./export-hd";
+import { bindMermaidEdgeClicks } from "./mermaid-edge-clicks";
 
 export interface MermaidCanvasHandle {
   readonly exportSvgString: () => string | null;
@@ -16,6 +17,7 @@ export interface MermaidCanvasHandle {
 export interface MermaidDiagramCanvasProps {
   readonly definition: DiagramDefinitionV1;
   readonly onSelectNode: (nodeId: string, sourceIds: readonly string[]) => void;
+  readonly onSelectEdge?: (edge: DiagramEdge) => void;
 }
 
 let mermaidInitialized = false;
@@ -102,12 +104,15 @@ function MermaidToolbar(props: {
   );
 }
 
-function useMermaidRender(
-  code: string,
-  idMap: Readonly<Record<string, string>>,
-  definition: DiagramDefinitionV1,
-  onSelectNode: (nodeId: string, sourceIds: readonly string[]) => void
-) {
+function useMermaidRender(params: {
+  readonly code: string;
+  readonly idMap: Readonly<Record<string, string>>;
+  readonly orderedEdges: readonly DiagramEdge[];
+  readonly definition: DiagramDefinitionV1;
+  readonly onSelectNode: (nodeId: string, sourceIds: readonly string[]) => void;
+  readonly onSelectEdge?: (edge: DiagramEdge) => void;
+}) {
+  const { code, idMap, orderedEdges, definition, onSelectNode, onSelectEdge } = params;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [svgMarkup, setSvgMarkup] = useState("");
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -123,8 +128,10 @@ function useMermaidRender(
   }, [code]);
 
   useEffect(() => {
-    if (hostRef.current && svgMarkup) bindNodeClicks(hostRef.current, idMap, definition, onSelectNode);
-  }, [svgMarkup, idMap, definition, onSelectNode]);
+    if (!hostRef.current || !svgMarkup) return;
+    bindNodeClicks(hostRef.current, idMap, definition, onSelectNode);
+    if (onSelectEdge) bindMermaidEdgeClicks(hostRef.current, orderedEdges, onSelectEdge);
+  }, [svgMarkup, idMap, orderedEdges, definition, onSelectNode, onSelectEdge]);
 
   return { hostRef, svgMarkup, renderError };
 }
@@ -181,25 +188,19 @@ function usePanZoom(
 }
 
 export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagramCanvasProps>(function MermaidDiagramCanvas(
-  { definition, onSelectNode },
+  { definition, onSelectNode, onSelectEdge },
   ref
 ) {
   const [showCode, setShowCode] = useState(false);
   const [copied, setCopied] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const compiled = useMemo(() => compileGitDiagramMermaid(definition), [definition]);
-  const { hostRef, svgMarkup, renderError } = useMermaidRender(compiled.code, compiled.idToDiagramNode, definition, onSelectNode);
+  const { hostRef, svgMarkup, renderError } = useMermaidRender({ code: compiled.code, idMap: compiled.idToDiagramNode, orderedEdges: compiled.orderedEdges, definition, onSelectNode, onSelectEdge });
   const vp = usePanZoom(viewportRef, hostRef, svgMarkup);
 
   useImperativeHandle(ref, () => ({
-    exportSvgString: () => {
-      const svgEl = hostRef.current?.querySelector("svg");
-      return svgEl ? buildStandaloneSvgString(svgEl) : (svgMarkup || null);
-    },
-    exportPngBlob: async () => {
-      const svgEl = hostRef.current?.querySelector("svg");
-      return svgEl ? exportSvgElementToHdPngBlob(svgEl) : null;
-    },
+    exportSvgString: () => { const s = hostRef.current?.querySelector("svg"); return s ? buildStandaloneSvgString(s) : (svgMarkup || null); },
+    exportPngBlob: async () => { const s = hostRef.current?.querySelector("svg"); return s ? exportSvgElementToHdPngBlob(s) : null; },
   }), [svgMarkup, hostRef]);
 
   function handleCopy() {
@@ -220,7 +221,7 @@ export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagr
           <Badge tone="secondary">Mermaid Engine (GitDiagram style)</Badge>
           {compiled.truncated ? <Badge tone="warning">Top {compiled.renderedNodes} nodes shown</Badge> : null}
           <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-surface-container-lowest/90 border border-outline-variant/80 text-label-sm text-on-surface-variant">
-            Drag to pan · Ctrl+Scroll to zoom · Click box to inspect
+            Drag to pan · Ctrl+Scroll to zoom · Click box or line for code proof
           </span>
         </div>
         <MermaidToolbar zoom={vp.zoom} showCode={showCode} copied={copied} onZoomIn={vp.zoomIn} onZoomOut={vp.zoomOut} onFitCenter={vp.fitCenter} onToggleCode={() => setShowCode((v) => !v)} onCopy={handleCopy} />

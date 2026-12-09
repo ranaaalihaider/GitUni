@@ -3,6 +3,7 @@ import type { DiagramDefinitionV1, DiagramEdge, DiagramNode } from "@gituni/cont
 export interface CompiledMermaidDiagram {
   readonly code: string;
   readonly idToDiagramNode: Readonly<Record<string, string>>;
+  readonly orderedEdges: readonly DiagramEdge[];
   readonly truncated: boolean;
   readonly renderedNodes: number;
   readonly renderedEdges: number;
@@ -125,10 +126,12 @@ function compileClassMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
     lines.push(`  style ${cid} fill:${palette.fill},stroke:${palette.stroke},stroke-width:1.5px,color:#1F2328`);
   });
 
+  const orderedEdges: DiagramEdge[] = [];
   for (const e of edges) {
     const src = nodeToClassId.get(e.source);
     const tgt = nodeToClassId.get(e.target);
     if (!src || !tgt || src === tgt) continue;
+    orderedEdges.push(e);
     if (e.kind === "extends") lines.push(`  ${tgt} <|-- ${src} : extends`);
     else if (e.kind === "implements") lines.push(`  ${tgt} <|.. ${src} : implements`);
     else if (e.kind === "composes") lines.push(`  ${src} *-- ${tgt} : composes`);
@@ -136,7 +139,7 @@ function compileClassMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
     else lines.push(`  ${src} ..> ${tgt} : uses`);
   }
 
-  return { code: lines.join("\n"), idToDiagramNode, truncated, renderedNodes: nodes.length, renderedEdges: edges.length };
+  return { code: lines.join("\n"), idToDiagramNode, orderedEdges, truncated, renderedNodes: nodes.length, renderedEdges: orderedEdges.length };
 }
 
 function compileErMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
@@ -171,16 +174,18 @@ function compileErMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
     }
   });
 
+  const orderedEdges: DiagramEdge[] = [];
   for (const e of edges) {
     const src = nodeToEntity.get(e.source);
     const tgt = nodeToEntity.get(e.target);
     if (!src || !tgt) continue;
+    orderedEdges.push(e);
     const k = e.kind.toLowerCase();
     const rel = k === "1:1" || k === "one_to_one" ? "||--||" : k === "n:m" || k === "many_to_many" ? "}o--o{" : k === "n:1" || k === "many_to_one" ? "}o--||" : "||--o{";
     lines.push(`  ${src} ${rel} ${tgt} : "${cleanText(String(e.attrs.label ?? e.kind), 22)}"`);
   }
 
-  return { code: lines.join("\n"), idToDiagramNode, truncated, renderedNodes: nodes.length, renderedEdges: edges.length };
+  return { code: lines.join("\n"), idToDiagramNode, orderedEdges, truncated, renderedNodes: nodes.length, renderedEdges: orderedEdges.length };
 }
 
 function resolveGroupBucket(def: DiagramDefinitionV1, node: DiagramNode): string {
@@ -217,8 +222,8 @@ function appendFlowClassDefs(lines: string[]): void {
   lines.push("  classDef diffModified fill:#FEF3C7,stroke:#B45309,color:#78350F,stroke-width:2px");
 }
 
-function emitFlowchartEdges(def: DiagramDefinitionV1, edges: readonly DiagramEdge[], nodeToMermaidId: ReadonlyMap<string, string>, lines: string[]): void {
-  let emittedEdgeIdx = 0;
+function emitFlowchartEdges(def: DiagramDefinitionV1, edges: readonly DiagramEdge[], nodeToMermaidId: ReadonlyMap<string, string>, lines: string[]): DiagramEdge[] {
+  const emitted: DiagramEdge[] = [];
   for (const e of edges) {
     const src = nodeToMermaidId.get(e.source);
     const tgt = nodeToMermaidId.get(e.target);
@@ -227,10 +232,11 @@ function emitFlowchartEdges(def: DiagramDefinitionV1, edges: readonly DiagramEdg
     const edgeLabel = e.count > 1 ? `${cleanText(e.kind, 22)} x${e.count}` : cleanText(e.kind, 22);
     lines.push(`  ${src} ${arrow}|"${edgeLabel}"| ${tgt}`);
     if (e.attrs.is_violation || def.diagram_type === "circular_dependency") {
-      lines.push(`  linkStyle ${emittedEdgeIdx} stroke:#DC2626,stroke-width:2.5px`);
+      lines.push(`  linkStyle ${emitted.length} stroke:#DC2626,stroke-width:2.5px`);
     }
-    emittedEdgeIdx += 1;
+    emitted.push(e);
   }
+  return emitted;
 }
 
 function compileFlowchartMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
@@ -269,11 +275,11 @@ function compileFlowchartMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagr
     if (useSubgraphs) lines.push("  end");
   }
 
-  emitFlowchartEdges(def, edges, nodeToMermaidId, lines);
+  const orderedEdges = emitFlowchartEdges(def, edges, nodeToMermaidId, lines);
   appendFlowClassDefs(lines);
   for (const n of nodes) lines.push(`  class ${nodeToMermaidId.get(n.id)!} ${pickFlowClass(n)}`);
 
-  return { code: lines.join("\n"), idToDiagramNode, truncated, renderedNodes: nodes.length, renderedEdges: edges.length };
+  return { code: lines.join("\n"), idToDiagramNode, orderedEdges, truncated, renderedNodes: nodes.length, renderedEdges: orderedEdges.length };
 }
 
 function compileSequenceMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
@@ -298,14 +304,16 @@ function compileSequenceMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagra
   });
   const edgePriority = (k: string) => (k === "api_call" || k === "server_action_call" ? 0 : k === "db_access" ? 2 : 1);
   const orderedEdges = [...edges].sort((a, b) => edgePriority(a.kind) - edgePriority(b.kind));
+  const emittedEdges: DiagramEdge[] = [];
   for (const e of orderedEdges) {
     const src = nodeToPid.get(e.source);
     const tgt = nodeToPid.get(e.target);
     if (!src || !tgt || src === tgt) continue;
+    emittedEdges.push(e);
     const arrow = e.kind === "db_access" ? "->>" : e.style.dash ? "-->>" : "->>";
     lines.push(`  ${src}${arrow}${tgt}: ${cleanText(e.kind, 24)}`);
   }
-  return { code: lines.join("\n"), idToDiagramNode, truncated, renderedNodes: ordered.length, renderedEdges: orderedEdges.length };
+  return { code: lines.join("\n"), idToDiagramNode, orderedEdges: emittedEdges, truncated, renderedNodes: ordered.length, renderedEdges: emittedEdges.length };
 }
 
 export function compileGitDiagramMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
