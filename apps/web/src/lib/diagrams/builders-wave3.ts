@@ -1,4 +1,5 @@
 import type { DiagramEdge, DiagramNode, GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
+import { smartSubsystemBucket } from "./arch-patterns";
 import { applyDeterministicLayout, filterNodesAndEdges, scaleAndAggregateGraph } from "./scale-and-layout";
 import type { BuiltDiagramBody } from "./builders-wave1";
 import { LAYER_PALETTE, VIOLATION_PALETTE, type DiagramSnapshotData, type NormalizedDiagramOptions } from "./types";
@@ -21,27 +22,38 @@ export function buildApiRequestSequence(data: DiagramSnapshotData, opts: Normali
   const downTypes = new Set(["db_access", "calls", "imports_runtime"]);
   const primary = data.edges.filter((e) => entryTypes.has(e.type) || e.type === "db_access");
   const touched = new Set<string>();
-  for (const e of primary) { touched.add(e.source_id); touched.add(e.target_id); }
+  const seeds: string[] = [];
+  for (const e of primary) { touched.add(e.source_id); touched.add(e.target_id); seeds.push(e.source_id, e.target_id); }
+  for (const n of data.nodes) if (n.role === "route_handler" || n.role === "server_action") { touched.add(n.id); seeds.push(n.id); }
 
-  const nodeMap = new Map(data.nodes.map((n) => [n.id, n]));
-  const extraEdges: GraphEdgeRecord[] = [];
+  const outAdj = new Map<string, GraphEdgeRecord[]>();
   for (const e of data.edges) {
-    if (!downTypes.has(e.type) || e.meta.factual_barrel_hop) continue;
-    const src = nodeMap.get(e.source_id);
-    const tgt = nodeMap.get(e.target_id);
-    if (!src || !tgt || !touched.has(src.id)) continue;
-    if (src.role === "route_handler" || src.role === "server_action" || tgt.kind === "db_model") {
+    if (!downTypes.has(e.type) || e.meta.factual_barrel_hop || e.is_type_only) continue;
+    const list = outAdj.get(e.source_id) ?? [];
+    list.push(e);
+    outAdj.set(e.source_id, list);
+  }
+  const extraEdges: GraphEdgeRecord[] = [];
+  const depth = new Map<string, number>(seeds.map((s) => [s, 0]));
+  const queue = [...new Set(seeds)];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    const d = depth.get(cur) ?? 0;
+    if (d >= 4) continue;
+    for (const e of outAdj.get(cur) ?? []) {
       extraEdges.push(e);
-      touched.add(tgt.id);
+      touched.add(e.target_id);
+      if (!depth.has(e.target_id)) { depth.set(e.target_id, d + 1); queue.push(e.target_id); }
     }
   }
-  const combined = [...new Map([...primary, ...extraEdges].map((e) => [e.id, e])).values()];
+  const allMap = new Map([...primary, ...extraEdges].map((e) => [e.id, e]));
+  const callPairs = new Set([...allMap.values()].filter((e) => e.type === "calls").map((e) => `${e.source_id}|${e.target_id}`));
+  const combined = [...allMap.values()].filter((e) => !(e.type === "imports_runtime" && callPairs.has(`${e.source_id}|${e.target_id}`)));
   const { nodes, edges, notes } = filterNodesAndEdges(data.nodes.filter((n) => touched.has(n.id)), combined, { ...opts, detailLevel: "file" });
   const scaled = scaleAndAggregateGraph(nodes, edges, { ...opts, detailLevel: "file" });
-  const positioned = applyDeterministicLayout(scaled.dNodes, scaled.dEdges, "flow_lr");
   return {
-    nodes: positioned, edges: scaled.dEdges, groups: [], panels: [], unresolved: [],
-    notes: [...notes, { kind: "sequence", text: "Ordered request trace: Client UI → Route Handler / Action → Service → Database." }],
+    nodes: applyDeterministicLayout(scaled.dNodes, scaled.dEdges, "flow_lr"), edges: scaled.dEdges, groups: [], panels: [], unresolved: [],
+    notes: [...notes, { kind: "sequence", text: "Ordered request trace: Client UI → Route Handler / Action → Controller / Service → Repository → Database." }],
     layoutEngine: "dot", layoutDirection: "LR", totalNodes: nodes.length, totalEdges: edges.length, estimatedReasons: [],
   };
 }
@@ -87,9 +99,8 @@ export function buildExternalPackagesDiagram(data: DiagramSnapshotData, opts: No
     attrs: { is_violation: p.leak, severity: p.leak ? "high" : null, reason: p.leak ? "Presentation layer directly imports a server/DB SDK." : null, evidence: [] },
     underlying_edge_ids: p.ids, diff_status: null,
   }));
-  const positioned = applyDeterministicLayout(dNodes, dEdges, "tree_lr");
   return {
-    nodes: positioned, edges: dEdges, groups: [], panels: [], unresolved: [],
+    nodes: applyDeterministicLayout(dNodes, dEdges, "tree_lr"), edges: dEdges, groups: [], panels: [], unresolved: [],
     notes: [{ kind: "scope", text: `Showing top ${topPkgs.size} external npm packages grouped by consuming architectural layer.` }],
     layoutEngine: "dot", layoutDirection: "LR", totalNodes: dNodes.length, totalEdges: dEdges.length, estimatedReasons: [],
   };
@@ -103,11 +114,9 @@ export function buildStateHookFlow(data: DiagramSnapshotData, opts: NormalizedDi
   for (const e of relEdges) { touched.add(e.source_id); touched.add(e.target_id); }
   const { nodes, edges, notes } = filterNodesAndEdges(data.nodes.filter((n) => n.kind === "file" && touched.has(n.id)), relEdges, { ...opts, detailLevel: "file" });
   const scaled = scaleAndAggregateGraph(nodes, edges, { ...opts, detailLevel: "file" });
-  const positioned = applyDeterministicLayout(scaled.dNodes, scaled.dEdges, "tree_lr");
   return {
-    nodes: positioned, edges: scaled.dEdges, groups: scaled.groups, panels: [], unresolved: [],
-    notes: [...notes, ...scaled.notes], layoutEngine: "dot", layoutDirection: "LR",
-    totalNodes: nodes.length, totalEdges: edges.length, estimatedReasons: [],
+    nodes: applyDeterministicLayout(scaled.dNodes, scaled.dEdges, "tree_lr"), edges: scaled.dEdges, groups: scaled.groups, panels: [], unresolved: [],
+    notes: [...notes, ...scaled.notes], layoutEngine: "dot", layoutDirection: "LR", totalNodes: nodes.length, totalEdges: edges.length, estimatedReasons: [],
   };
 }
 
@@ -118,20 +127,18 @@ export function buildTypeContractsDiagram(data: DiagramSnapshotData, opts: Norma
   const typeOpts: NormalizedDiagramOptions = { ...opts, showTypeOnly: true };
   const { nodes, edges, notes } = filterNodesAndEdges(data.nodes.filter((n) => n.kind === "file" && touched.has(n.id)), typeEdges, typeOpts);
   const scaled = scaleAndAggregateGraph(nodes, edges, typeOpts);
-  const positioned = applyDeterministicLayout(scaled.dNodes, scaled.dEdges, "hierarchical");
   return {
-    nodes: positioned, edges: scaled.dEdges, groups: scaled.groups, panels: [], unresolved: [],
+    nodes: applyDeterministicLayout(scaled.dNodes, scaled.dEdges, "hierarchical"), edges: scaled.dEdges, groups: scaled.groups, panels: [], unresolved: [],
     notes: [...notes, { kind: "contracts", text: "Compile-time TypeScript type-only imports (zero runtime coupling)." }],
     layoutEngine: "dot", layoutDirection: "TB", totalNodes: nodes.length, totalEdges: edges.length, estimatedReasons: [],
   };
 }
 
 function collectModuleCoupling(files: readonly GraphNodeRecord[], edges: DiagramSnapshotData["edges"]) {
-  const bucketOf = (folder: string) => folder.split("/").slice(0, 2).join("/") || ".";
   const filesByBucket = new Map<string, string[]>();
   const bucketById = new Map<string, string>();
   for (const f of files) {
-    const b = bucketOf(f.folder);
+    const b = smartSubsystemBucket(f);
     bucketById.set(f.id, b);
     const list = filesByBucket.get(b) ?? [];
     list.push(f.id);
@@ -185,9 +192,8 @@ export function buildModuleInstabilityDiagram(data: DiagramSnapshotData, opts: N
       underlying_edge_ids: p.ids, diff_status: null,
     };
   });
-  const positioned = applyDeterministicLayout(dNodes, dEdges, "hierarchical");
   return {
-    nodes: positioned, edges: dEdges, groups: [], panels: [], unresolved: [],
+    nodes: applyDeterministicLayout(dNodes, dEdges, "hierarchical"), edges: dEdges, groups: [], panels: [], unresolved: [],
     notes: [{ kind: "sdp", text: "Robert C. Martin Instability I = Ce / (Ca + Ce). Red edges mark Stable Dependencies Principle violations." }],
     layoutEngine: "dot", layoutDirection: "TB", totalNodes: dNodes.length, totalEdges: dEdges.length, estimatedReasons: [],
   };

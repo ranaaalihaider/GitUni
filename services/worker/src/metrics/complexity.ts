@@ -1,7 +1,15 @@
 import ts from "typescript";
 import type { CodeSymbolRecord } from "@gituni/contracts";
 import { computeHalsteadMetrics, computeLocMetrics, computeMaintainabilityIndex } from "./loc-and-halstead.ts";
-import { computeClassLcom4 } from "./class-metrics.ts";
+import {
+  buildObjectModuleSymbol,
+  buildTypeSymbol,
+  collectAstRefTypes,
+  compactTypeText,
+  computeClassLcom4,
+  formatCallableParams,
+  isExportedAstNode,
+} from "./class-metrics.ts";
 
 export interface FileAstMetrics {
   readonly symbols: readonly CodeSymbolRecord[];
@@ -129,16 +137,9 @@ function scoreFunctionBody(fn: ts.FunctionLikeDeclaration, sf: ts.SourceFile) {
   return { ...state, startLine: start.line + 1, endLine: end.line + 1, startCol: start.character, loc: end.line - start.line + 1, params: fn.parameters.length };
 }
 
-function isExportedNode(node: ts.Node): boolean {
-  if (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) return true;
-  const p = node.parent;
-  const stmt = ts.isVariableDeclaration(p) && p.parent && ts.isVariableDeclarationList(p.parent) ? p.parent.parent : null;
-  return Boolean(stmt && ts.canHaveModifiers(stmt) && ts.getModifiers(stmt)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
-}
-
 function buildClassSymbol(filePath: string, node: ts.ClassDeclaration, sf: ts.SourceFile) {
   const clsName = node.name?.text ?? "<anonymous>";
-  const { lcom4, members } = computeClassLcom4(node);
+  const { lcom4, members } = computeClassLcom4(node, sf);
   let wmc = 0;
   for (const m of node.members) if (ts.isMethodDeclaration(m)) wmc += scoreFunctionBody(m, sf).cc;
   const heritage = node.heritageClauses ?? [];
@@ -148,50 +149,11 @@ function buildClassSymbol(filePath: string, node: ts.ClassDeclaration, sf: ts.So
   const end = sf.getLineAndCharacterOfPosition(node.getEnd());
   const symbol: CodeSymbolRecord = {
     path: filePath, kind: "class", name: clsName, start_line: start.line + 1, end_line: end.line + 1, start_col: start.character,
-    exported: isExportedNode(node), loc: end.line - start.line + 1, cc: Math.max(1, wmc), cognitive: 0, params: 0, statements: 0,
+    exported: isExportedAstNode(node), loc: end.line - start.line + 1, cc: Math.max(1, wmc), cognitive: 0, params: 0, statements: 0,
     max_nesting: 0, parent_symbol: null, extends_name: ext?.types[0]?.expression.getText(sf) ?? null,
     implements_names: impl ? impl.types.map((t) => t.expression.getText(sf)) : [], members,
   };
   return { clsName, lcom4, wmc, symbol };
-}
-
-function collectRefTypeNames(typeNode: ts.TypeNode | undefined, sf: ts.SourceFile): string[] {
-  if (!typeNode) return [];
-  const names = new Set<string>();
-  function walk(n: ts.Node): void {
-    if (ts.isTypeReferenceNode(n)) {
-      const txt = n.typeName.getText(sf).split(".").pop()?.trim();
-      if (txt && /^[A-Z]/.test(txt)) names.add(txt);
-    }
-    ts.forEachChild(n, walk);
-  }
-  walk(typeNode);
-  return [...names];
-}
-
-function collectInterfaceMembers(node: ts.InterfaceDeclaration, sf: ts.SourceFile): ReadonlyArray<Record<string, unknown>> {
-  const members: Array<Record<string, unknown>> = [];
-  for (const m of node.members) {
-    if (ts.isPropertySignature(m) && m.name && ts.isIdentifier(m.name)) {
-      members.push({ name: m.name.text, kind: "field", visibility: "public", refTypes: collectRefTypeNames(m.type, sf) });
-    } else if (ts.isMethodSignature(m) && m.name && ts.isIdentifier(m.name)) {
-      members.push({ name: m.name.text, kind: "method", visibility: "public", refTypes: collectRefTypeNames(m.type, sf) });
-    }
-  }
-  return members.slice(0, 24);
-}
-
-function buildTypeSymbol(filePath: string, node: ts.InterfaceDeclaration | ts.TypeAliasDeclaration | ts.EnumDeclaration, sf: ts.SourceFile): CodeSymbolRecord {
-  const start = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-  const end = sf.getLineAndCharacterOfPosition(node.getEnd());
-  const ext = ts.isInterfaceDeclaration(node) ? node.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword) : undefined;
-  const members = ts.isInterfaceDeclaration(node) ? collectInterfaceMembers(node, sf) : [];
-  return {
-    path: filePath, kind: ts.isInterfaceDeclaration(node) ? "interface" : ts.isTypeAliasDeclaration(node) ? "type" : "enum",
-    name: node.name.text, start_line: start.line + 1, end_line: end.line + 1, start_col: start.character,
-    exported: isExportedNode(node), loc: end.line - start.line + 1, cc: 1, cognitive: 0, params: 0, statements: 0,
-    max_nesting: 0, parent_symbol: null, extends_name: ext?.types[0]?.expression.getText(sf) ?? null, implements_names: [], members,
-  };
 }
 
 function buildFunctionSymbol(filePath: string, node: ts.FunctionLikeDeclaration, sf: ts.SourceFile, currentClass: string | null) {
@@ -200,14 +162,18 @@ function buildFunctionSymbol(filePath: string, node: ts.FunctionLikeDeclaration,
   const bodyText = node.getText(sf);
   const fnLoc = computeLocMetrics(bodyText);
   const fnMi = computeMaintainabilityIndex(computeHalsteadMetrics(bodyText).volume, s.cc, fnLoc.sloc);
-  const isComponent = /^[A-Z]/.test(name) && /<[A-Za-z>]/.test(bodyText);
+  const isJsxFile = filePath.endsWith(".tsx") || filePath.endsWith(".jsx");
+  const isComponent = isJsxFile && /^[A-Z]/.test(name) && /<[A-Za-z>]/.test(bodyText);
+  const { paramSig, refTypes: pRefs } = formatCallableParams(node.parameters, sf);
+  const rRefs = collectAstRefTypes(node.type, sf);
+  const fnMembers = [{ name, kind: "signature", paramSig, typeText: compactTypeText(node.type, sf), refTypes: [...new Set([...pRefs, ...rRefs])] }];
   const firstParam = node.parameters[0];
   const propsCount = !firstParam ? 0 : ts.isObjectBindingPattern(firstParam.name) ? firstParam.name.elements.length : firstParam.type && ts.isTypeLiteralNode(firstParam.type) ? firstParam.type.members.length : 1;
   const symbol: CodeSymbolRecord = {
     path: filePath, kind: ts.isMethodDeclaration(node) ? "method" : isComponent ? "component" : /^use[A-Z]/.test(name) ? "hook" : "function",
-    name, start_line: s.startLine, end_line: s.endLine, start_col: s.startCol, exported: isExportedNode(node),
+    name, start_line: s.startLine, end_line: s.endLine, start_col: s.startCol, exported: isExportedAstNode(node),
     loc: s.loc, cc: s.cc, cognitive: s.cognitive, params: s.params, statements: s.statements, max_nesting: s.maxNesting,
-    parent_symbol: currentClass, extends_name: null, implements_names: [], members: [],
+    parent_symbol: currentClass, extends_name: null, implements_names: [], members: fnMembers,
   };
   return { s, fnMi, sloc: Math.max(1, fnLoc.sloc), isComponent, propsCount, symbol };
 }
@@ -261,6 +227,10 @@ export function analyzeFileAst(filePath: string, sourceFile: ts.SourceFile, sour
       return;
     }
     if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node)) symbols.push(buildTypeSymbol(filePath, node, sourceFile));
+    if (ts.isVariableDeclaration(node)) {
+      const objSym = buildObjectModuleSymbol(filePath, node, sourceFile);
+      if (objSym) symbols.push(objSym);
+    }
     if (isFunctionLike(node)) {
       const f = buildFunctionSymbol(filePath, node, sourceFile, currentClass);
       if (f.isComponent) { acc.componentCount += 1; acc.propsCountMax = Math.max(acc.propsCountMax, f.propsCount); }

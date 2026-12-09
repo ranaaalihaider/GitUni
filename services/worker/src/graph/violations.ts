@@ -32,6 +32,7 @@ function checkContentViolations(
   srcLayer: GraphLayer,
   meta: { readonly src?: FileGraphMeta; readonly tgt?: FileGraphMeta; readonly cfg: ViolationsYamlConfig }
 ): { readonly type: string; readonly severity: FindingSeverity; readonly reason: string } | null {
+  if (edge.type === "api_call" || edge.type === "server_action_call") return null;
   const isDbTarget = edge.type === "db_access" || Boolean(meta.tgt?.exportsDbClient);
   if (srcFile.directive === "use client" && isDbTarget && !edge.is_type_only) {
     if (edge.meta.orm === "supabase" || meta.src?.usesBaasClient) {

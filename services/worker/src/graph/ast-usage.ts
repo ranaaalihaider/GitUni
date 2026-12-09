@@ -200,7 +200,30 @@ export function extractAstUsageEdges(ctx: FileUsageContext): void {
   ts.forEachChild(ctx.sf, visit);
 }
 
-export function detectFileSignals(sf: ts.SourceFile, importedPackages: ReadonlySet<string>): {
+const DB_CLIENT_FACTORY_CALLS = new Set([
+  "PrismaClient", "Pool", "Client", "Sequelize", "DataSource",
+  "drizzle", "createClient", "createServerClient", "createBrowserClient", "createConnection",
+]);
+
+function isDbClientInitializer(sf: ts.SourceFile): boolean {
+  let found = false;
+  function check(n: ts.Node): void {
+    if (found) return;
+    if (ts.isNewExpression(n)) {
+      const name = ts.isIdentifier(n.expression) ? n.expression.text : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : "";
+      if (DB_CLIENT_FACTORY_CALLS.has(name)) { found = true; return; }
+    }
+    if (ts.isCallExpression(n)) {
+      const name = ts.isIdentifier(n.expression) ? n.expression.text : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : "";
+      if (DB_CLIENT_FACTORY_CALLS.has(name)) { found = true; return; }
+    }
+    ts.forEachChild(n, check);
+  }
+  ts.forEachChild(sf, check);
+  return found;
+}
+
+export function detectFileSignals(sf: ts.SourceFile, importedPackages: ReadonlySet<string>, runtimePackages?: ReadonlySet<string>): {
   readonly exportsDbClient: boolean;
   readonly usesDirectDbClient: boolean;
   readonly usesBaasClient: boolean;
@@ -209,25 +232,28 @@ export function detectFileSignals(sf: ts.SourceFile, importedPackages: ReadonlyS
   readonly hasJsx: boolean;
   readonly serverOnlyMarkers: readonly string[];
 } {
-  const usesDirectDbClient = [...importedPackages].some((p) => DIRECT_DB_PACKAGES.has(p));
-  const usesBaasClient = [...importedPackages].some((p) => BAAS_PACKAGES.has(p));
+  const rtPkgs = runtimePackages ?? importedPackages;
+  const usesDirectDbClient = [...rtPkgs].some((p) => DIRECT_DB_PACKAGES.has(p));
+  const usesBaasClient = [...rtPkgs].some((p) => BAAS_PACKAGES.has(p));
   const hasValidationLib = [...importedPackages].some((p) => VALIDATION_PACKAGES.has(p));
-  const serverOnlyMarkers = [...importedPackages].filter((p) => SERVER_ONLY_PACKAGES.has(p)).sort();
+  const serverOnlyMarkers = [...rtPkgs].filter((p) => SERVER_ONLY_PACKAGES.has(p)).sort();
   let definesContext = false;
   let hasJsx = false;
-  let hasExportedDbValue = false;
+  let hasExportStmt = false;
 
   function scan(node: ts.Node): void {
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) hasJsx = true;
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "createContext") definesContext = true;
     if (ts.isPropertyAccessExpression(node) && node.name.text === "createContext") definesContext = true;
-    if (usesDirectDbClient && ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
-      if (ts.isVariableStatement(node) || ts.isFunctionDeclaration(node)) hasExportedDbValue = true;
+    if (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
+      if (ts.isVariableStatement(node) || ts.isFunctionDeclaration(node)) hasExportStmt = true;
     }
+    if (ts.isExportAssignment(node) || ts.isExportDeclaration(node)) hasExportStmt = true;
     ts.forEachChild(node, scan);
   }
   ts.forEachChild(sf, scan);
-  return { exportsDbClient: hasExportedDbValue, usesDirectDbClient, usesBaasClient, hasValidationLib, definesContext, hasJsx, serverOnlyMarkers };
+  const exportsDbClient = (usesDirectDbClient || usesBaasClient) && hasExportStmt && isDbClientInitializer(sf);
+  return { exportsDbClient, usesDirectDbClient, usesBaasClient, hasValidationLib, definesContext, hasJsx, serverOnlyMarkers };
 }
 
 export function buildSchemaEntityLookup(schema: ExtractedSchemaResult): Map<string, { readonly orm: string; readonly name: string }> {

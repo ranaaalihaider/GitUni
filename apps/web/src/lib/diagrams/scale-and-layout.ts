@@ -9,6 +9,7 @@ import type {
   GraphNodeRecord,
 } from "@gituni/contracts";
 import { LAYER_PALETTE, NODE_CAP, VIOLATION_PALETTE, type NormalizedDiagramOptions } from "./types";
+import { disambiguatedFileLabel, dominantLayerOf, smartSubsystemBucket } from "./arch-patterns";
 
 const SEV_RANK: Readonly<Record<FindingSeverity, number>> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
 
@@ -89,9 +90,16 @@ function folderPrefixAtDepth(folder: string, depth: number): string {
   return segs.slice(0, Math.min(segs.length, depth)).join("/");
 }
 
-function chooseGroupingKey(nodes: readonly GraphNodeRecord[], opts: NormalizedDiagramOptions): { readonly keyOf: (n: GraphNodeRecord) => string; readonly groupKind: "folder" | "community"; readonly label: string } {
+function chooseGroupingKey(
+  nodes: readonly GraphNodeRecord[],
+  opts: NormalizedDiagramOptions,
+  useSubsystems = false
+): { readonly keyOf: (n: GraphNodeRecord) => string; readonly groupKind: "folder" | "community"; readonly label: string } {
   if (opts.groupBy === "community") {
     return { keyOf: (n) => `comm:${n.community_id ?? 0}`, groupKind: "community", label: "community" };
+  }
+  if (useSubsystems) {
+    return { keyOf: (n) => (n.kind === "file" ? `grp:${smartSubsystemBucket(n)}` : n.id), groupKind: "folder", label: "architectural subsystem" };
   }
   for (const depth of [3, 2, 1]) {
     const distinct = new Set(nodes.map((n) => (n.kind === "file" ? folderPrefixAtDepth(n.folder, depth) : n.id)));
@@ -107,7 +115,7 @@ function toFileDiagramNode(n: GraphNodeRecord, mode: DiagramColorMode): DiagramN
   const size = Math.min(48, Math.max(22, 22 + Math.round(Math.log2(deg + 1) * 5)));
   return {
     id: n.id, kind: n.kind === "external_package" ? "external" : n.kind === "db_model" ? "entity" : "file",
-    label: n.label, group: n.folder || null, position: { x: 0, y: 0 }, size,
+    label: disambiguatedFileLabel(n), group: n.folder || null, position: { x: 0, y: 0 }, size,
     style: {
       fill: pickNodeFill(n, mode),
       stroke: n.violation_count > 0 ? VIOLATION_PALETTE.high : n.in_cycle ? "#D4A72C" : "#FFFFFF",
@@ -161,12 +169,14 @@ function buildGroupedNodes(
       const cleanLabel = gk.replace(/^(grp:|comm:)/, "");
       const hasViol = members.some((m) => m.violation_count > 0);
       const hasCycle = members.some((m) => m.in_cycle);
+      const domLayer = dominantLayerOf(members);
+      const domMember = members.find((m) => m.layer === domLayer) ?? members[0]!;
       groups.push({ id: gk, label: cleanLabel, kind: groupKind, member_count: members.length, expanded: false });
       dNodes.push({
-        id: gk, kind: "group", label: `${cleanLabel} (${members.length})`, group: null, position: { x: 0, y: 0 },
+        id: gk, kind: "group", label: `${cleanLabel} (${members.length})`, group: domLayer, position: { x: 0, y: 0 },
         size: Math.min(54, 28 + Math.round(Math.log2(members.length + 1) * 6)),
-        style: { fill: pickNodeFill(members[0]!, mode), stroke: hasViol ? VIOLATION_PALETTE.high : hasCycle ? "#D4A72C" : "#D0D7DE", shape: "rectangle", dash: false, opacity: 1, badges: hasViol ? ["!"] : [] },
-        attrs: { member_count: members.length, group_kind: groupKind }, source_ids: members.map((m) => m.id), diff_status: null,
+        style: { fill: pickNodeFill(domMember, mode), stroke: hasViol ? VIOLATION_PALETTE.high : hasCycle ? "#D4A72C" : "#D0D7DE", shape: "rectangle", dash: false, opacity: 1, badges: hasViol ? ["!"] : [] },
+        attrs: { member_count: members.length, group_kind: groupKind, layer: domLayer, zone: domMember.execution_zone }, source_ids: members.map((m) => m.id), diff_status: null,
       });
       for (const m of members) mappedNodeId.set(m.id, gk);
     } else {
@@ -177,9 +187,14 @@ function buildGroupedNodes(
   return { dNodes, groups, mappedNodeId };
 }
 
-export function scaleAndAggregateGraph(nodes: readonly GraphNodeRecord[], edges: readonly GraphEdgeRecord[], opts: NormalizedDiagramOptions) {
+export function scaleAndAggregateGraph(
+  nodes: readonly GraphNodeRecord[],
+  edges: readonly GraphEdgeRecord[],
+  opts: NormalizedDiagramOptions,
+  groupCfg?: { readonly forceGroup?: boolean; readonly useSubsystems?: boolean }
+) {
   const sortedNodes = [...nodes].sort((a, b) => a.id.localeCompare(b.id));
-  const shouldGroup = sortedNodes.length > NODE_CAP || (opts.detailLevel === "folder" && sortedNodes.length > 24);
+  const shouldGroup = Boolean(groupCfg?.forceGroup) || sortedNodes.length > NODE_CAP || (opts.detailLevel === "folder" && sortedNodes.length > 56);
   if (!shouldGroup) {
     const dNodes = sortedNodes.map((n) => toFileDiagramNode(n, opts.colorMode));
     const dEdges = edges.map((e) => ({
@@ -190,7 +205,7 @@ export function scaleAndAggregateGraph(nodes: readonly GraphNodeRecord[], edges:
     }));
     return { dNodes, dEdges, groups: [] as DiagramGroup[], notes: [] as Array<{ readonly kind: string; readonly text: string }> };
   }
-  const { keyOf, groupKind, label } = chooseGroupingKey(sortedNodes, opts);
+  const { keyOf, groupKind, label } = chooseGroupingKey(sortedNodes, opts, Boolean(groupCfg?.useSubsystems));
   const membersByGroup = new Map<string, GraphNodeRecord[]>();
   for (const n of sortedNodes) { const k = keyOf(n); const l = membersByGroup.get(k) ?? []; l.push(n); membersByGroup.set(k, l); }
   const { dNodes, groups, mappedNodeId } = buildGroupedNodes(membersByGroup, groupKind, new Set(opts.expandedGroups), opts.colorMode);

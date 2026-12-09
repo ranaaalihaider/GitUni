@@ -9,22 +9,23 @@ export interface CompiledMermaidDiagram {
 }
 
 const FLOW_MAX_NODES = 85;
-const FLOW_MAX_EDGES = 160;
+const FLOW_MAX_EDGES = 175;
 const ER_MAX_NODES = 60;
+const CLASS_MAX_NODES = 64;
 
 const GROUP_TITLES: Readonly<Record<string, string>> = {
-  presentation: "Presentation & UI Layer",
-  api: "API & Route Handlers",
-  state: "State Management",
-  logic: "Business Logic & Services",
-  data: "Data & Persistence Layer",
-  shared: "Shared Utilities & Contracts",
-  unknown: "Supporting Modules",
-  server: "Server Execution Zone",
-  client: "Client Execution Zone",
+  presentation: "1. Presentation & UI Layer",
+  state: "2. State & Hooks Layer",
+  api: "3. API & Route Handlers",
+  logic: "4. Controllers, Services & Domain Logic",
+  data: "5. Data, Repositories & ORM Layer",
+  shared: "6. Shared Utilities & Contracts",
+  unknown: "7. Supporting Modules",
+  client: "Client Execution Zone ('use client')",
+  server: "Server Execution Zone (RSC / API / DB)",
 };
 
-function cleanText(raw: string, maxLen = 36): string {
+function cleanText(raw: string, maxLen = 44): string {
   const cleaned = raw
     .replace(/[\r\n\t]+/g, " ")
     .replace(/["'`<>[\]{}()|;]/g, "")
@@ -37,6 +38,30 @@ function cleanIdentifier(raw: string, fallback: string): string {
   const stripped = raw.replace(/[^a-zA-Z0-9_]/g, "_").replace(/^_+/, "");
   if (!stripped) return fallback;
   return /^[0-9]/.test(stripped) ? `T_${stripped}` : stripped;
+}
+
+function formatMermaidClassMember(raw: string, isMethod: boolean): string {
+  const vis = /^[+\-#]/.test(raw) ? raw[0]! : "+";
+  const body = raw.replace(/^[+\-#]/, "").trim();
+  const safe = body
+    .replace(/<([^<>]+)>/g, "~$1~")
+    .replace(/[{}|;"'`[\]]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!isMethod) {
+    const [namePart, typePart] = safe.split(":").map((s) => s.trim());
+    const cleanName = cleanIdentifier(namePart ?? "field", "field").slice(0, 26);
+    const cleanType = typePart ? typePart.replace(/[^a-zA-Z0-9_~?, ]/g, "").trim().slice(0, 22) : "";
+    return cleanType ? `${vis}${cleanName} : ${cleanType}` : `${vis}${cleanName}`;
+  }
+  const parenStart = safe.indexOf("(");
+  const parenEnd = safe.lastIndexOf(")");
+  const fnName = cleanIdentifier(parenStart > 0 ? safe.slice(0, parenStart) : safe.replace(/\(\)$/, ""), "method").slice(0, 26);
+  const rawParams = parenStart > 0 && parenEnd > parenStart ? safe.slice(parenStart + 1, parenEnd) : "";
+  const cleanParams = rawParams.replace(/[^a-zA-Z0-9_:,?~ ]/g, "").trim().slice(0, 28);
+  const afterParen = parenEnd > 0 ? safe.slice(parenEnd + 1).replace(/^:\s*/, "") : "";
+  const cleanRet = afterParen.replace(/[^a-zA-Z0-9_~?]/g, "").trim().slice(0, 20);
+  return cleanRet ? `${vis}${fnName}(${cleanParams}) ${cleanRet}` : `${vis}${fnName}(${cleanParams})`;
 }
 
 function selectTopNodesAndEdges(
@@ -63,8 +88,18 @@ function selectTopNodesAndEdges(
   return { nodes: rankedNodes, edges: keptEdges, truncated: rankedNodes.length < def.nodes.length || keptEdges.length < def.edges.length };
 }
 
+const CLASS_STYLE_BY_STEREO: Readonly<Record<string, { readonly fill: string; readonly stroke: string }>> = {
+  interface: { fill: "#DCFCE7", stroke: "#16A34A" },
+  enum: { fill: "#FEF3C7", stroke: "#D97706" },
+  type: { fill: "#F3E8FF", stroke: "#7C3AED" },
+  service: { fill: "#CFFAFE", stroke: "#0891B2" },
+  repository: { fill: "#E0F2FE", stroke: "#0284C7" },
+  monolith: { fill: "#FFE4E6", stroke: "#E11D48" },
+  entity: { fill: "#FEF3C7", stroke: "#B45309" },
+};
+
 function compileClassMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
-  const { nodes, edges, truncated } = selectTopNodesAndEdges(def, 48, 120);
+  const { nodes, edges, truncated } = selectTopNodesAndEdges(def, CLASS_MAX_NODES, 150);
   const lines: string[] = ["classDiagram"];
   const idToDiagramNode: Record<string, string> = {};
   const nodeToClassId = new Map<string, string>();
@@ -79,22 +114,15 @@ function compileClassMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
 
     const stereo = String(n.attrs.stereotype ?? "class");
     const members = Array.isArray(n.attrs.members) ? (n.attrs.members as string[]).slice(0, 8) : [];
-    const methods = Array.isArray(n.attrs.methods) ? (n.attrs.methods as string[]).slice(0, 6) : [];
+    const methods = Array.isArray(n.attrs.methods) ? (n.attrs.methods as string[]).slice(0, 8) : [];
     lines.push(`  class ${cid} {`);
-    lines.push(`    <<${cleanText(stereo, 16)}>>`);
-    for (const m of members) {
-      const prefix = /^[+\-#]/.test(m) ? m[0] : "+";
-      lines.push(`    ${prefix}${cleanIdentifier(m.replace(/^[+\-#]/, ""), "prop").slice(0, 26)}`);
-    }
-    for (const fn of methods) {
-      const prefix = /^[+\-#]/.test(fn) ? fn[0] : "+";
-      lines.push(`    ${prefix}${cleanIdentifier(fn.replace(/^[+\-#]/, ""), "method").slice(0, 26)}()`);
-    }
+    lines.push(`    <<${cleanText(stereo, 18)}>>`);
+    for (const m of members) lines.push(`    ${formatMermaidClassMember(m, false)}`);
+    for (const fn of methods) lines.push(`    ${formatMermaidClassMember(fn, true)}`);
     lines.push("  }");
 
-    const fill = stereo === "interface" ? "#DCFCE7" : stereo === "enum" ? "#FEF3C7" : stereo === "type" ? "#F3E8FF" : "#DBEAFE";
-    const stroke = stereo === "interface" ? "#16A34A" : stereo === "enum" ? "#D97706" : stereo === "type" ? "#7C3AED" : "#2563EB";
-    lines.push(`  style ${cid} fill:${fill},stroke:${stroke},stroke-width:1.5px,color:#1F2328`);
+    const palette = CLASS_STYLE_BY_STEREO[stereo] ?? { fill: "#DBEAFE", stroke: "#2563EB" };
+    lines.push(`  style ${cid} fill:${palette.fill},stroke:${palette.stroke},stroke-width:1.5px,color:#1F2328`);
   });
 
   for (const e of edges) {
@@ -104,6 +132,7 @@ function compileClassMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
     if (e.kind === "extends") lines.push(`  ${tgt} <|-- ${src} : extends`);
     else if (e.kind === "implements") lines.push(`  ${tgt} <|.. ${src} : implements`);
     else if (e.kind === "composes") lines.push(`  ${src} *-- ${tgt} : composes`);
+    else if (e.kind === "queries") lines.push(`  ${src} ..> ${tgt} : queries`);
     else lines.push(`  ${src} ..> ${tgt} : uses`);
   }
 
@@ -125,7 +154,7 @@ function compileErMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
     nodeToEntity.set(n.id, eid);
     idToDiagramNode[eid] = n.id;
 
-    const rawFields = Array.isArray(n.attrs.fields) ? (n.attrs.fields as string[]).slice(0, 10) : [];
+    const rawFields = Array.isArray(n.attrs.fields) ? (n.attrs.fields as string[]).slice(0, 12) : [];
     if (rawFields.length === 0) {
       lines.push(`  ${eid}`);
     } else {
@@ -147,14 +176,8 @@ function compileErMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
     const tgt = nodeToEntity.get(e.target);
     if (!src || !tgt) continue;
     const k = e.kind.toLowerCase();
-    const rel = k === "1:1" || k === "one_to_one"
-      ? "||--||"
-      : k === "n:m" || k === "many_to_many"
-        ? "}o--o{"
-        : k === "n:1" || k === "many_to_one"
-          ? "}o--||"
-          : "||--o{";
-    lines.push(`  ${src} ${rel} ${tgt} : "${cleanText(e.kind, 16)}"`);
+    const rel = k === "1:1" || k === "one_to_one" ? "||--||" : k === "n:m" || k === "many_to_many" ? "}o--o{" : k === "n:1" || k === "many_to_one" ? "}o--||" : "||--o{";
+    lines.push(`  ${src} ${rel} ${tgt} : "${cleanText(String(e.attrs.label ?? e.kind), 22)}"`);
   }
 
   return { code: lines.join("\n"), idToDiagramNode, truncated, renderedNodes: nodes.length, renderedEdges: edges.length };
@@ -162,7 +185,7 @@ function compileErMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
 
 function resolveGroupBucket(def: DiagramDefinitionV1, node: DiagramNode): string {
   if (def.diagram_type === "layered_architecture") return String(node.attrs.layer ?? "unknown");
-  if (def.diagram_type === "server_client_boundary") return String(node.attrs.zone ?? node.attrs.execution_zone ?? "shared");
+  if (def.diagram_type === "server_client_boundary") return String(node.attrs.subzone ?? node.group ?? node.attrs.zone ?? "shared");
   if (node.group) return node.group.replace(/^dir:|^band:|^zone:/, "") || "root";
   const pathStr = String(node.attrs.path ?? node.source_ids[0] ?? "");
   const parts = pathStr.split("/").filter(Boolean);
@@ -174,9 +197,9 @@ function pickFlowClass(node: DiagramNode): string {
   if (node.diff_status === "removed") return "diffRemoved";
   if (node.diff_status === "modified") return "diffModified";
   if (node.style.badges.includes("G") || node.style.badges.includes("risk")) return "violation";
+  if (node.kind === "entity") return "data";
   const layer = String(node.attrs.layer ?? "");
   if (["presentation", "api", "logic", "state", "data", "shared"].includes(layer)) return layer;
-  if (node.kind === "entity") return "data";
   if (node.kind === "folder") return "shared";
   return "presentation";
 }
@@ -194,19 +217,14 @@ function appendFlowClassDefs(lines: string[]): void {
   lines.push("  classDef diffModified fill:#FEF3C7,stroke:#B45309,color:#78350F,stroke-width:2px");
 }
 
-function emitFlowchartEdges(
-  def: DiagramDefinitionV1,
-  edges: readonly DiagramEdge[],
-  nodeToMermaidId: ReadonlyMap<string, string>,
-  lines: string[],
-): void {
+function emitFlowchartEdges(def: DiagramDefinitionV1, edges: readonly DiagramEdge[], nodeToMermaidId: ReadonlyMap<string, string>, lines: string[]): void {
   let emittedEdgeIdx = 0;
   for (const e of edges) {
     const src = nodeToMermaidId.get(e.source);
     const tgt = nodeToMermaidId.get(e.target);
     if (!src || !tgt || src === tgt) continue;
     const arrow = e.style.dash ? "-.->" : "-->";
-    const edgeLabel = e.count > 1 ? `${cleanText(e.kind, 18)} x${e.count}` : cleanText(e.kind, 18);
+    const edgeLabel = e.count > 1 ? `${cleanText(e.kind, 22)} x${e.count}` : cleanText(e.kind, 22);
     lines.push(`  ${src} ${arrow}|"${edgeLabel}"| ${tgt}`);
     if (e.attrs.is_violation || def.diagram_type === "circular_dependency") {
       lines.push(`  linkStyle ${emittedEdgeIdx} stroke:#DC2626,stroke-width:2.5px`);
@@ -235,15 +253,16 @@ function compileFlowchartMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagr
 
   const useSubgraphs = def.diagram_type !== "folder_structure" && buckets.size > 1 && buckets.size <= 14;
   let sgIdx = 0;
-  for (const [bucket, items] of [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+  const sortedBuckets = [...buckets.entries()].sort((a, b) => (GROUP_TITLES[a[0]] ?? a[0]).localeCompare(GROUP_TITLES[b[0]] ?? b[0]));
+  for (const [bucket, items] of sortedBuckets) {
     if (useSubgraphs) {
-      const title = cleanText(GROUP_TITLES[bucket] ?? bucket, 34);
+      const title = cleanText(GROUP_TITLES[bucket] ?? bucket, 42);
       lines.push(`  subgraph SG${sgIdx}["${title}"]`);
       sgIdx += 1;
     }
     for (const { mid, node } of items) {
       const badgeStr = node.style.badges.length > 0 ? ` [${node.style.badges.join("")}]` : "";
-      const label = cleanText(`${node.label}${badgeStr}`, 34);
+      const label = cleanText(`${node.label}${badgeStr}`, 44);
       const shape = node.kind === "entity" ? `[("${label}")]` : node.kind === "group" ? `[["${label}"]]` : `("${label}")`;
       lines.push(`${useSubgraphs ? "    " : "  "}${mid}${shape}`);
     }
@@ -258,11 +277,12 @@ function compileFlowchartMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagr
 }
 
 function compileSequenceMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
-  const { nodes, edges, truncated } = selectTopNodesAndEdges(def, 22, 48);
+  const { nodes, edges, truncated } = selectTopNodesAndEdges(def, 26, 60);
   const lines: string[] = ["sequenceDiagram", "  autonumber"];
   const idToDiagramNode: Record<string, string> = {};
   const nodeToPid = new Map<string, string>();
   const rankOf = (n: DiagramNode) => {
+    if (n.kind === "entity") return 4;
     const layer = String(n.attrs.layer ?? "");
     if (layer === "presentation" || layer === "state") return 0;
     if (layer === "api") return 1;
@@ -274,7 +294,7 @@ function compileSequenceMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagra
     const pid = `P${idx}`;
     nodeToPid.set(n.id, pid);
     idToDiagramNode[pid] = n.id;
-    lines.push(`  participant ${pid} as ${cleanText(n.label, 28)}`);
+    lines.push(`  participant ${pid} as ${cleanText(n.label, 32)}`);
   });
   const edgePriority = (k: string) => (k === "api_call" || k === "server_action_call" ? 0 : k === "db_access" ? 2 : 1);
   const orderedEdges = [...edges].sort((a, b) => edgePriority(a.kind) - edgePriority(b.kind));

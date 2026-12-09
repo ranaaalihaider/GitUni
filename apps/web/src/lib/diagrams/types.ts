@@ -13,7 +13,7 @@ import type {
   GraphUnresolvedRecord,
 } from "@gituni/contracts";
 
-export const GENERATOR_VERSION = "1.3.0";
+export const GENERATOR_VERSION = "1.4.0";
 export const NODE_CAP = 150;
 export const MERMAID_MAX_NODES = 300;
 export const LAYOUT_SEED = 42;

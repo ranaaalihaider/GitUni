@@ -3,22 +3,54 @@ import { applyDeterministicLayout, filterNodesAndEdges, scaleAndAggregateGraph }
 import type { BuiltDiagramBody } from "./builders-wave1";
 import { LAYER_PALETTE, type DiagramSnapshotData, type NormalizedDiagramOptions } from "./types";
 
-const MAX_CLASS_NODES = 48;
+const MAX_CLASS_NODES = 64;
+const RICH_SYMBOL_KINDS = new Set(["class", "interface", "enum", "service_object", "repository_object"]);
+const KIND_WEIGHT: Readonly<Record<string, number>> = { class: 26, service_object: 24, repository_object: 24, module: 22, interface: 18, enum: 12, type: 11 };
 
 function baseTypeName(raw: string): string {
   return raw.split("<")[0]!.split(".").pop()!.trim();
 }
 
-function collectCandidatePool(data: DiagramSnapshotData, allowedPaths: ReadonlySet<string>): readonly CodeSymbolRecord[] {
-  const primary = data.symbols.filter(
-    (s) => allowedPaths.has(s.path) && (s.kind === "class" || s.kind === "interface" || s.kind === "enum")
-  );
-  const pool = primary.length >= 3
-    ? primary
-    : [...primary, ...data.symbols.filter((s) => allowedPaths.has(s.path) && s.kind === "type" && s.exported)];
+function synthesizeProceduralModules(data: DiagramSnapshotData, allowedPaths: ReadonlySet<string>, existingRichPaths: ReadonlySet<string>): CodeSymbolRecord[] {
+  const fnsByFile = new Map<string, CodeSymbolRecord[]>();
+  for (const s of data.symbols) {
+    const isTopFn = (s.kind === "function" && s.exported) || (s.kind === "method" && !s.parent_symbol);
+    if (!isTopFn || !allowedPaths.has(s.path) || existingRichPaths.has(s.path)) continue;
+    if (/(?:^|\/)(?:app|pages)\//.test(s.path)) continue;
+    const list = fnsByFile.get(s.path) ?? [];
+    list.push(s);
+    fnsByFile.set(s.path, list);
+  }
+  const out: CodeSymbolRecord[] = [];
+  for (const [pathStr, fns] of fnsByFile.entries()) {
+    const isMonolith = /Monolith/i.test(pathStr);
+    if (!isMonolith && fns.length < 3) continue;
+    const baseName = (pathStr.split("/").pop() ?? "Module").replace(/\.[^.]+$/, "");
+    const members = fns.slice(0, 12).map((fn) => {
+      const sig = fn.members[0];
+      return {
+        name: fn.name, kind: "method", visibility: "public",
+        paramSig: typeof sig?.paramSig === "string" ? sig.paramSig : "",
+        typeText: typeof sig?.typeText === "string" ? sig.typeText : null,
+        refTypes: Array.isArray(sig?.refTypes) ? sig.refTypes : [],
+      };
+    });
+    out.push({
+      path: pathStr, kind: isMonolith ? "monolith" : "module", name: baseName,
+      start_line: 1, end_line: 1, start_col: 0, exported: true, loc: fns.reduce((a, b) => a + b.loc, 0),
+      cc: 1, cognitive: 0, params: 0, statements: 0, max_nesting: 0, parent_symbol: null, extends_name: null, implements_names: [], members,
+    });
+  }
+  return out;
+}
 
+function collectCandidatePool(data: DiagramSnapshotData, allowedPaths: ReadonlySet<string>): readonly CodeSymbolRecord[] {
+  const rich = data.symbols.filter((s) => allowedPaths.has(s.path) && (RICH_SYMBOL_KINDS.has(s.kind) || (s.kind === "type" && s.exported)));
+  const hasExecutableModule = new Set(rich.filter((s) => s.kind === "class" || s.kind === "service_object" || s.kind === "repository_object").map((s) => s.path));
+  const syntheticModules = synthesizeProceduralModules(data, allowedPaths, hasExecutableModule);
   const seen = new Set<string>();
-  return pool.filter((s) => {
+  return [...rich, ...syntheticModules].filter((s) => {
+    if (!s.exported && s.name === "Props") return false;
     const key = `${s.path}::${s.name}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -26,88 +58,80 @@ function collectCandidatePool(data: DiagramSnapshotData, allowedPaths: ReadonlyS
   });
 }
 
-const KIND_WEIGHT: Readonly<Record<string, number>> = { class: 22, interface: 16, enum: 10, type: 5 };
-
-function computeClassFileDegree(pathsInPool: ReadonlySet<string>, edges: DiagramSnapshotData["edges"]): ReadonlyMap<string, number> {
-  const fileDegree = new Map<string, number>();
-  for (const e of edges) {
-    if (e.meta.factual_barrel_hop || e.type === "route_wraps" || e.source_id === e.target_id) continue;
-    if (!pathsInPool.has(e.source_id) || !pathsInPool.has(e.target_id)) continue;
-    fileDegree.set(e.source_id, (fileDegree.get(e.source_id) ?? 0) + 1);
-    fileDegree.set(e.target_id, (fileDegree.get(e.target_id) ?? 0) + 1);
-  }
-  return fileDegree;
-}
-
-function scoreSingleSymbol(
-  s: CodeSymbolRecord,
-  namesInPool: ReadonlySet<string>,
-  parentReferenced: ReadonlySet<string>,
-  fileDegree: ReadonlyMap<string, number>
-): number {
-  const hasInternalParent = Boolean(s.extends_name && namesInPool.has(baseTypeName(s.extends_name)));
-  const hasInternalImpl = s.implements_names.some((i) => namesInPool.has(baseTypeName(i)));
-  const extScore = hasInternalParent || hasInternalImpl ? 70 : s.extends_name ? 15 : 0;
-  return (
-    (parentReferenced.has(s.name) ? 80 : 0) +
-    extScore +
-    Math.min(35, (fileDegree.get(s.path) ?? 0) * 10) +
-    (KIND_WEIGHT[s.kind] ?? 5) +
-    (s.exported ? 8 : 0) +
-    Math.min(10, s.members.length)
-  );
-}
-
-function buildConnectivityScores(pool: readonly CodeSymbolRecord[], data: DiagramSnapshotData): ReadonlyMap<string, number> {
-  const namesInPool = new Set(pool.map((s) => s.name));
-  const fileDegree = computeClassFileDegree(new Set(pool.map((s) => s.path)), data.edges);
-  const parentReferenced = new Set<string>();
+function collectReferencedNames(pool: readonly CodeSymbolRecord[], namesInPool: ReadonlySet<string>): ReadonlySet<string> {
+  const referenced = new Set<string>();
   for (const s of pool) {
-    if (s.extends_name && namesInPool.has(baseTypeName(s.extends_name))) parentReferenced.add(baseTypeName(s.extends_name));
-    for (const impl of s.implements_names) if (namesInPool.has(baseTypeName(impl))) parentReferenced.add(baseTypeName(impl));
+    if (s.extends_name && namesInPool.has(baseTypeName(s.extends_name))) referenced.add(baseTypeName(s.extends_name));
+    for (const i of s.implements_names) if (namesInPool.has(baseTypeName(i))) referenced.add(baseTypeName(i));
+    for (const m of s.members) {
+      const refs = Array.isArray(m.refTypes) ? (m.refTypes as string[]) : [];
+      for (const r of refs) if (namesInPool.has(baseTypeName(r))) referenced.add(baseTypeName(r));
+    }
   }
+  return referenced;
+}
+
+function scorePoolSymbols(pool: readonly CodeSymbolRecord[], edges: DiagramSnapshotData["edges"]): ReadonlyMap<string, number> {
+  const namesInPool = new Set(pool.map((s) => s.name));
+  const pathsInPool = new Set(pool.map((s) => s.path));
+  const fileDeg = new Map<string, number>();
+  for (const e of edges) {
+    if (!e.meta.factual_barrel_hop && e.type !== "route_wraps" && e.source_id !== e.target_id && pathsInPool.has(e.source_id) && pathsInPool.has(e.target_id)) {
+      fileDeg.set(e.source_id, (fileDeg.get(e.source_id) ?? 0) + 1);
+      fileDeg.set(e.target_id, (fileDeg.get(e.target_id) ?? 0) + 1);
+    }
+  }
+  const referenced = collectReferencedNames(pool, namesInPool);
   const scores = new Map<string, number>();
-  for (const s of pool) scores.set(`${s.path}::${s.name}`, scoreSingleSymbol(s, namesInPool, parentReferenced, fileDegree));
+  for (const s of pool) {
+    const hasLink = Boolean((s.extends_name && namesInPool.has(baseTypeName(s.extends_name))) || s.implements_names.some((i) => namesInPool.has(baseTypeName(i))));
+    const score = (referenced.has(s.name) ? 65 : 0) + (hasLink ? 60 : 0) + Math.min(35, (fileDeg.get(s.path) ?? 0) * 8) + (KIND_WEIGHT[s.kind] ?? 10) + (s.exported ? 10 : 0) + Math.min(10, s.members.length);
+    scores.set(`${s.path}::${s.name}`, score);
+  }
   return scores;
 }
 
-function pickConnectedClassSymbols(data: DiagramSnapshotData, allowedPaths: ReadonlySet<string>): readonly CodeSymbolRecord[] {
+function pickConnectedClassSymbols(data: DiagramSnapshotData, allowedPaths: ReadonlySet<string>): { readonly chosen: readonly CodeSymbolRecord[]; readonly totalPool: number } {
   const pool = collectCandidatePool(data, allowedPaths);
-  const scores = buildConnectivityScores(pool, data);
-  const ranked = [...pool].sort(
-    (a, b) => (scores.get(`${b.path}::${b.name}`) ?? 0) - (scores.get(`${a.path}::${a.name}`) ?? 0) || a.name.localeCompare(b.name) || a.path.localeCompare(b.path)
-  );
+  const scores = scorePoolSymbols(pool, data.edges);
+  const ranked = [...pool].sort((a, b) => (scores.get(`${b.path}::${b.name}`) ?? 0) - (scores.get(`${a.path}::${a.name}`) ?? 0) || a.name.localeCompare(b.name));
   const byName = new Map<string, CodeSymbolRecord>();
   for (const s of ranked) if (!byName.has(s.name)) byName.set(s.name, s);
-
   const selected: CodeSymbolRecord[] = [];
   const chosenKeys = new Set<string>();
   const addSym = (s: CodeSymbolRecord) => {
     const k = `${s.path}::${s.name}`;
-    if (chosenKeys.has(k) || selected.length >= MAX_CLASS_NODES) return;
-    chosenKeys.add(k);
-    selected.push(s);
+    if (!chosenKeys.has(k) && selected.length < MAX_CLASS_NODES) { chosenKeys.add(k); selected.push(s); }
   };
-
   for (const s of ranked) {
     if (selected.length >= MAX_CLASS_NODES) break;
     addSym(s);
     if (s.extends_name) { const p = byName.get(baseTypeName(s.extends_name)); if (p) addSym(p); }
     for (const impl of s.implements_names) { const p = byName.get(baseTypeName(impl)); if (p) addSym(p); }
   }
-  return selected;
+  return { chosen: selected, totalPool: pool.length };
 }
 
-function buildMethodsByOwner(symbols: readonly CodeSymbolRecord[]): ReadonlyMap<string, readonly string[]> {
-  const map = new Map<string, string[]>();
-  for (const s of symbols) {
-    if (s.kind !== "method" || !s.parent_symbol) continue;
-    const key = `${s.path}::${s.parent_symbol}`;
-    const list = map.get(key) ?? [];
-    list.push(`${s.name}()`);
-    map.set(key, list);
+function formatTypedMembers(sym: CodeSymbolRecord, fallbackMethods: readonly string[]): { readonly fields: readonly string[]; readonly methods: readonly string[] } {
+  const fields: string[] = [];
+  const methods: string[] = [];
+  for (const m of sym.members) {
+    const rawName = typeof m.name === "string" ? m.name : null;
+    if (!rawName || rawName === "<computed>" || rawName === "<alias>") continue;
+    const vis = m.visibility === "private" ? "-" : m.visibility === "protected" ? "#" : "+";
+    const tText = typeof m.typeText === "string" && m.typeText ? `: ${m.typeText}` : "";
+    if (m.kind === "method") {
+      const pSig = typeof m.paramSig === "string" ? m.paramSig : "";
+      methods.push(`${vis}${rawName}(${pSig})${tText}`);
+    } else {
+      fields.push(`${vis}${rawName}${tText}`);
+    }
   }
-  return map;
+  for (const fm of fallbackMethods) {
+    const clean = fm.replace(/\(\)$/, "");
+    if (!methods.some((x) => x.slice(1).startsWith(`${clean}(`))) methods.push(`+${clean}()`);
+  }
+  return { fields: fields.slice(0, 10), methods: methods.slice(0, 10) };
 }
 
 interface EdgeCollector {
@@ -121,73 +145,82 @@ function createEdgeCollector(): EdgeCollector {
   return {
     edges,
     push(spec) {
-      if (spec.source === spec.target || edges.length >= 140) return;
+      if (spec.source === spec.target || edges.length >= 160) return;
       const key = `${spec.source}|${spec.target}|${spec.kind}`;
       if (seen.has(key)) return;
       seen.add(key);
       edges.push({
         id: `cls:${key}`, source: spec.source, target: spec.target, kind: spec.kind, weight: 1, count: 1,
         style: { color: spec.color, width: spec.kind === "uses" ? 1.5 : 2.2, dash: spec.dash, arrow: "triangle" },
-        attrs: { is_violation: false, severity: null, reason: null, evidence: [] },
-        underlying_edge_ids: [], diff_status: null,
+        attrs: { is_violation: false, severity: null, reason: null, evidence: [] }, underlying_edge_ids: [], diff_status: null,
       });
     },
   };
 }
 
-function addSymbolDirectEdges(
+const EXEC_KINDS = new Set(["class", "service_object", "repository_object", "monolith", "module"]);
+
+function primaryExecOf(syms: readonly CodeSymbolRecord[]): CodeSymbolRecord {
+  return syms.find((s) => EXEC_KINDS.has(s.kind)) ?? syms.find((s) => s.exported) ?? syms[0]!;
+}
+
+function emitDirectTypeEdges(
   chosen: readonly CodeSymbolRecord[],
   idOf: ReadonlyMap<string, string>,
   bySimpleName: ReadonlyMap<string, string>,
   col: EdgeCollector
-): void {
-  for (const s of chosen) {
-    const srcId = idOf.get(`${s.path}::${s.name}`)!;
-    if (s.extends_name) {
-      const target = bySimpleName.get(baseTypeName(s.extends_name));
-      if (target) col.push({ source: srcId, target, kind: "extends", color: "#0969DA", dash: false });
-    }
-    for (const impl of s.implements_names) {
-      const target = bySimpleName.get(baseTypeName(impl));
-      if (target) col.push({ source: srcId, target, kind: "implements", color: "#1A7F37", dash: true });
-    }
-    for (const m of s.members) {
-      const refs = Array.isArray(m.refTypes) ? (m.refTypes as string[]) : [];
-      for (const r of refs) {
-        const target = bySimpleName.get(baseTypeName(r));
-        if (target) col.push({ source: srcId, target, kind: "composes", color: "#8250DF", dash: false });
-      }
-    }
-  }
-}
-
-function addCoLocatedAndImportEdges(
-  chosen: readonly CodeSymbolRecord[],
-  idOf: ReadonlyMap<string, string>,
-  data: DiagramSnapshotData,
-  col: EdgeCollector
-): void {
+): Map<string, CodeSymbolRecord[]> {
   const byFile = new Map<string, CodeSymbolRecord[]>();
   for (const s of chosen) {
     const list = byFile.get(s.path) ?? [];
     list.push(s);
     byFile.set(s.path, list);
+    const srcId = idOf.get(`${s.path}::${s.name}`)!;
+    if (s.extends_name) { const t = bySimpleName.get(baseTypeName(s.extends_name)); if (t) col.push({ source: srcId, target: t, kind: "extends", color: "#0969DA", dash: false }); }
+    for (const impl of s.implements_names) { const t = bySimpleName.get(baseTypeName(impl)); if (t) col.push({ source: srcId, target: t, kind: "implements", color: "#1A7F37", dash: true }); }
+    for (const m of s.members) {
+      for (const r of (Array.isArray(m.refTypes) ? (m.refTypes as string[]) : [])) {
+        const t = bySimpleName.get(baseTypeName(r));
+        if (t) col.push({ source: srcId, target: t, kind: m.kind === "method" ? "uses" : "composes", color: m.kind === "method" ? "#6E7781" : "#8250DF", dash: m.kind === "method" });
+      }
+    }
   }
+  return byFile;
+}
+
+function wireSymbolAndPrismaEdges(params: {
+  readonly chosen: readonly CodeSymbolRecord[];
+  readonly idOf: ReadonlyMap<string, string>;
+  readonly bySimpleName: ReadonlyMap<string, string>;
+  readonly data: DiagramSnapshotData;
+  readonly col: EdgeCollector;
+}): DiagramNode[] {
+  const { chosen, idOf, bySimpleName, data, col } = params;
+  const byFile = emitDirectTypeEdges(chosen, idOf, bySimpleName, col);
+  const dbModelMap = new Map(data.nodes.filter((n) => n.kind === "db_model").map((n) => [n.id, n]));
+  const prismaNodes = new Map<string, DiagramNode>();
 
   for (const e of data.edges) {
     if (e.meta.factual_barrel_hop || e.type === "route_wraps") continue;
     const srcSyms = byFile.get(e.source_id);
+    if (!srcSyms) continue;
+    if (e.type === "db_access" && prismaNodes.size < 12) {
+      const dbNode = dbModelMap.get(e.target_id);
+      if (dbNode && !dbNode.label.endsWith(":client")) {
+        const pid = `prisma:${dbNode.id}`;
+        if (!prismaNodes.has(pid)) {
+          prismaNodes.set(pid, { id: pid, kind: "class", label: dbNode.label, group: "ORM / Prisma Models", position: { x: 0, y: 0 }, size: 34, style: { fill: "#9A6700", stroke: "#1F2328", shape: "rectangle", dash: false, opacity: 1, badges: ["entity"] }, attrs: { stereotype: "entity", path: dbNode.id, layer: "data", members: [], methods: [] }, source_ids: [dbNode.id], diff_status: null });
+        }
+        col.push({ source: idOf.get(`${primaryExecOf(srcSyms).path}::${primaryExecOf(srcSyms).name}`)!, target: pid, kind: "queries", color: "#9A6700", dash: true });
+      }
+      continue;
+    }
     const tgtSyms = byFile.get(e.target_id);
-    if (!srcSyms || !tgtSyms || e.source_id === e.target_id) continue;
-    const srcPrimary = srcSyms.find((s) => s.exported) ?? srcSyms[0]!;
-    const tgtPrimary = tgtSyms.find((s) => s.exported) ?? tgtSyms[0]!;
+    if (!tgtSyms || e.source_id === e.target_id) continue;
     const kind = e.type === "extends" || e.type === "implements" ? e.type : "uses";
-    col.push({
-      source: idOf.get(`${srcPrimary.path}::${srcPrimary.name}`)!,
-      target: idOf.get(`${tgtPrimary.path}::${tgtPrimary.name}`)!,
-      kind, color: kind === "uses" ? "#6E7781" : "#0969DA", dash: kind !== "extends",
-    });
+    col.push({ source: idOf.get(`${primaryExecOf(srcSyms).path}::${primaryExecOf(srcSyms).name}`)!, target: idOf.get(`${primaryExecOf(tgtSyms).path}::${primaryExecOf(tgtSyms).name}`)!, kind, color: kind === "uses" ? "#6E7781" : "#0969DA", dash: kind !== "extends" });
   }
+  return [...prismaNodes.values()];
 }
 
 function buildFallbackFileClassDiagram(data: DiagramSnapshotData, opts: NormalizedDiagramOptions): BuiltDiagramBody {
@@ -196,72 +229,45 @@ function buildFallbackFileClassDiagram(data: DiagramSnapshotData, opts: Normaliz
   for (const e of linkEdges) { touched.add(e.source_id); touched.add(e.target_id); }
   const { nodes, edges, notes } = filterNodesAndEdges(data.nodes.filter((n) => touched.has(n.id)), linkEdges, { ...opts, detailLevel: "file", showTypeOnly: true });
   const scaled = scaleAndAggregateGraph(nodes, edges, { ...opts, detailLevel: "file" });
-  const classNodes = scaled.dNodes.map((n) => ({
-    ...n, kind: "class" as const, style: { ...n.style, shape: "rectangle" as const },
-    attrs: { ...n.attrs, stereotype: "class", path: n.id, members: [], methods: [] },
-  }));
-  return {
-    nodes: applyDeterministicLayout(classNodes, scaled.dEdges, "hierarchical"),
-    edges: scaled.dEdges, groups: [], panels: [], unresolved: [], notes,
-    layoutEngine: "dot", layoutDirection: "TB", totalNodes: classNodes.length, totalEdges: scaled.dEdges.length, estimatedReasons: [],
-  };
-}
-
-function extractMemberLists(
-  sym: CodeSymbolRecord,
-  fallbackMethods: readonly string[]
-): { readonly fields: readonly string[]; readonly methods: readonly string[] } {
-  const fields: string[] = [];
-  const methods: string[] = [];
-  for (const m of sym.members) {
-    const rawName = typeof m.name === "string" ? m.name : null;
-    if (!rawName || rawName === "<computed>") continue;
-    const vis = m.visibility === "private" ? "-" : m.visibility === "protected" ? "#" : "+";
-    if (m.kind === "method") methods.push(`${vis}${rawName}`);
-    else fields.push(`${vis}${rawName}`);
-  }
-  for (const fm of fallbackMethods) {
-    const clean = fm.replace(/\(\)$/, "");
-    if (!methods.some((x) => x.endsWith(clean))) methods.push(`+${clean}`);
-  }
-  return { fields: fields.slice(0, 10), methods: methods.slice(0, 8) };
+  const classNodes = scaled.dNodes.map((n) => ({ ...n, kind: "class" as const, style: { ...n.style, shape: "rectangle" as const }, attrs: { ...n.attrs, stereotype: "class", path: n.id, members: [], methods: [] } }));
+  return { nodes: applyDeterministicLayout(classNodes, scaled.dEdges, "hierarchical"), edges: scaled.dEdges, groups: [], panels: [], unresolved: [], notes, layoutEngine: "dot", layoutDirection: "TB", totalNodes: classNodes.length, totalEdges: scaled.dEdges.length, estimatedReasons: [] };
 }
 
 export function buildRichClassDiagram(data: DiagramSnapshotData, opts: NormalizedDiagramOptions): BuiltDiagramBody {
   const fileNodes = data.nodes.filter((n) => n.kind === "file" && (opts.showTests || (!n.is_test && !n.is_config)));
   const fileMap = new Map<string, GraphNodeRecord>(fileNodes.map((n) => [n.id, n]));
-  const chosen = pickConnectedClassSymbols(data, new Set(fileMap.keys()));
+  const { chosen, totalPool } = pickConnectedClassSymbols(data, new Set(fileMap.keys()));
   if (chosen.length === 0) return buildFallbackFileClassDiagram(data, opts);
 
-  const methodsByOwner = buildMethodsByOwner(data.symbols);
+  const methodsByOwner = new Map<string, string[]>();
+  for (const s of data.symbols) {
+    if (s.kind === "method" && s.parent_symbol) { const k = `${s.path}::${s.parent_symbol}`; const l = methodsByOwner.get(k) ?? []; l.push(`${s.name}()`); methodsByOwner.set(k, l); }
+  }
   const idOf = new Map<string, string>();
   const bySimpleName = new Map<string, string>();
-  const rawNodes: DiagramNode[] = chosen.map((s) => {
+  const symNodes: DiagramNode[] = chosen.map((s) => {
     const nid = `sym:${s.path}::${s.name}`;
     idOf.set(`${s.path}::${s.name}`, nid);
     if (!bySimpleName.has(s.name)) bySimpleName.set(s.name, nid);
     const file = fileMap.get(s.path);
     const layer = file?.layer ?? "unknown";
-    const fill = s.kind === "class" ? "#0969DA" : s.kind === "interface" ? "#1A7F37" : s.kind === "enum" ? "#9A6700" : (LAYER_PALETTE[layer] ?? "#6E7781");
-    const { fields, methods } = extractMemberLists(s, methodsByOwner.get(`${s.path}::${s.name}`) ?? []);
+    const stereo = s.kind === "service_object" ? "service" : s.kind === "repository_object" ? "repository" : s.kind;
+    const fill = s.kind === "class" || s.kind === "service_object" ? "#0969DA" : s.kind === "repository_object" ? "#0E7490" : s.kind === "interface" ? "#1A7F37" : s.kind === "enum" || s.kind === "monolith" ? "#9A6700" : (LAYER_PALETTE[layer] ?? "#6E7781");
+    const { fields, methods } = formatTypedMembers(s, methodsByOwner.get(`${s.path}::${s.name}`) ?? []);
     return {
       id: nid, kind: "class", label: s.name, group: file?.folder || null, position: { x: 0, y: 0 }, size: 36,
-      style: { fill, stroke: "#1F2328", shape: "rectangle", dash: s.kind === "interface" || s.kind === "type", opacity: 1, badges: [s.kind] },
-      attrs: { stereotype: s.kind, path: s.path, layer, members: fields, methods, extends_name: s.extends_name, implements_names: s.implements_names },
+      style: { fill, stroke: "#1F2328", shape: "rectangle", dash: s.kind === "interface" || s.kind === "type", opacity: 1, badges: [stereo] },
+      attrs: { stereotype: stereo, path: s.path, layer, members: fields, methods, extends_name: s.extends_name, implements_names: s.implements_names },
       source_ids: [s.path], diff_status: null,
     };
   });
 
   const col = createEdgeCollector();
-  addSymbolDirectEdges(chosen, idOf, bySimpleName, col);
-  addCoLocatedAndImportEdges(chosen, idOf, data, col);
-  const totalEligible = data.symbols.filter((s) => fileMap.has(s.path) && (s.kind === "class" || s.kind === "interface" || s.kind === "enum")).length;
-  const notes = totalEligible > MAX_CLASS_NODES
-    ? [{ kind: "scope", text: `Showing top ${chosen.length} connected classes/interfaces out of ${totalEligible}.` }]
-    : [];
+  const prismaEntityNodes = wireSymbolAndPrismaEdges({ chosen, idOf, bySimpleName, data, col });
+  const allNodes = [...symNodes, ...prismaEntityNodes];
+  const notes = totalPool > chosen.length ? [{ kind: "scope", text: `Showing top ${chosen.length} classes, services, interfaces & types out of ${totalPool} (+ ${prismaEntityNodes.length} ORM entities).` }] : [];
   return {
-    nodes: applyDeterministicLayout(rawNodes, col.edges, "hierarchical"),
-    edges: col.edges, groups: [], panels: [], unresolved: [], notes,
-    layoutEngine: "dot", layoutDirection: "TB", totalNodes: Math.max(totalEligible, chosen.length), totalEdges: col.edges.length, estimatedReasons: [],
+    nodes: applyDeterministicLayout(allNodes, col.edges, "hierarchical"), edges: col.edges, groups: [], panels: [], unresolved: [], notes,
+    layoutEngine: "dot", layoutDirection: "TB", totalNodes: Math.max(totalPool, allNodes.length), totalEdges: col.edges.length, estimatedReasons: [],
   };
 }

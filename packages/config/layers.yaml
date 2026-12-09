@@ -1,6 +1,6 @@
-# GitUni Editable Layer Assignment Rules (v1.0.0)
+# GitUni Editable Layer Assignment Rules (v1.1.0)
 # Priority order: content (0.90) -> role (0.70) -> folder (0.50)
-version: "1.0.0"
+version: "1.1.0"
 
 confidence:
   content: 0.90
@@ -28,6 +28,9 @@ role_to_layer:
 
 folder_to_layer:
   components: presentation
+  views: presentation
+  presenters: presentation
+  ui: presentation
   app: presentation
   pages: presentation
   hooks: state
@@ -37,16 +40,27 @@ folder_to_layer:
   contexts: state
   providers: state
   services: logic
+  controllers: logic
+  mvc: logic
   features: logic
+  modules: logic
   domain: logic
-  lib: logic
   usecases: logic
+  actions: logic
+  validators: logic
+  lib: logic
   repositories: data
+  models: data
+  entities: data
+  dal: data
+  dao: data
   db: data
   prisma: data
   database: data
   drizzle: data
   types: shared
+  contracts: shared
   utils: shared
+  common: shared
   constants: shared
   helpers: shared

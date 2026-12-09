@@ -11,8 +11,9 @@ export interface DiagramAvailability {
 function hasClassOrInterfaceEvidence(data: DiagramSnapshotData): boolean {
   if (data.edges.some((e) => e.type === "extends" || e.type === "implements")) return true;
   const nonTestPaths = new Set(data.nodes.filter((n) => n.kind === "file" && !n.is_test && !n.is_config).map((n) => n.id));
+  const richKinds = new Set(["class", "interface", "enum", "service_object", "repository_object"]);
   return data.symbols.some(
-    (s) => nonTestPaths.has(s.path) && (s.kind === "class" || s.kind === "interface" || s.kind === "enum" || (s.kind === "type" && s.exported))
+    (s) => nonTestPaths.has(s.path) && (richKinds.has(s.kind) || (s.kind === "type" && s.exported))
   );
 }
 

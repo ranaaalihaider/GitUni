@@ -12,7 +12,7 @@ import { extractDatabaseSchemas, type ExtractedSchemaResult } from "../schema/ex
 import { buildSemanticExportIndex, isInferredTypeOnlyImport } from "./semantic.ts";
 import { buildDependencyGraph, type BuiltDependencyGraph } from "../graph/build-graph.ts";
 
-export const EXTRACTOR_VERSION = "1.0.0";
+export const EXTRACTOR_VERSION = "1.1.0";
 
 export class StaticAnalysisError extends Error {
   readonly code: string;

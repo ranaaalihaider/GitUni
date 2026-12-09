@@ -21,6 +21,7 @@ export interface ExtractedRelationships {
 interface ImportAcc {
   readonly bindings: Map<string, LocalBinding>;
   readonly importedPackages: Set<string>;
+  readonly runtimePackages: Set<string>;
   readonly auxNodes: Map<string, AuxiliaryNodeSpec>;
   readonly edges: RawRelationshipEdge[];
   readonly unresolved: RawUnresolvedItem[];
@@ -28,6 +29,7 @@ interface ImportAcc {
 
 function recordExternalImport(filePath: string, imp: RawImportItem, pkgName: string, acc: ImportAcc): void {
   acc.importedPackages.add(pkgName);
+  if (!imp.syntaxTypeOnly) acc.runtimePackages.add(pkgName);
   const pkgId = `pkg:${pkgName}`;
   if (!acc.auxNodes.has(pkgId)) acc.auxNodes.set(pkgId, { id: pkgId, kind: "external_package", label: pkgName });
   acc.edges.push({ sourceId: filePath, targetId: pkgId, type: "external_use", isTypeOnly: imp.syntaxTypeOnly, isDynamic: imp.kind === "dynamic", viaBarrel: false, evidence: { file: filePath, line: imp.line } });
@@ -107,10 +109,11 @@ export function extractAllRelationships(bundles: readonly ParsedFileBundle[], di
     if (b.parseStatus === "skipped") continue;
     const bindings = new Map<string, LocalBinding>();
     const importedPackages = new Set<string>();
+    const runtimePackages = new Set<string>();
     const env = { fileSet, discovery, barrelIndex, isTypeOnlyCheck: (names: readonly string[], target: string) => isInferredTypeOnlyImport(names, target, semantic) };
-    for (const imp of b.imports) processSingleImport(b, imp, env, { bindings, importedPackages, auxNodes, edges, unresolved });
+    for (const imp of b.imports) processSingleImport(b, imp, env, { bindings, importedPackages, runtimePackages, auxNodes, edges, unresolved });
     bindingsByFile.set(b.file.path, bindings);
-    fileMetaByPath.set(b.file.path, { path: b.file.path, ...detectFileSignals(b.sourceFile, importedPackages), executionZone: "unknown" });
+    fileMetaByPath.set(b.file.path, { path: b.file.path, ...detectFileSignals(b.sourceFile, importedPackages, runtimePackages), executionZone: "unknown" });
   }
 
   const serverActionFiles = new Set(bundles.filter((b) => b.directive === "use server").map((b) => b.file.path));

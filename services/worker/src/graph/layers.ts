@@ -14,6 +14,29 @@ interface LayerSignal {
   readonly reason: string;
 }
 
+function detectArchitecturalPatternSignal(filePath: string): LayerSignal | null {
+  const stem = filePath.replace(/\.[^.]+$/, "");
+  if (/(?:ViewPresenter|Presenter)$/i.test(stem) || /(?:^|\/)presenters\//i.test(stem)) {
+    return { layer: "logic", reason: "pattern: MVC view presenter" };
+  }
+  if (/Controller$/i.test(stem) || /(?:^|\/)controllers\//i.test(stem)) {
+    return { layer: "logic", reason: "pattern: MVC controller" };
+  }
+  if (/Monolith$/i.test(stem)) {
+    return { layer: "logic", reason: "pattern: procedural monolith (mixed logic + DB)" };
+  }
+  if (/(?:Repository|Dao|Dal)$/i.test(stem) || /(?:^|\/)(?:repositories|dal|dao)\//i.test(stem)) {
+    return { layer: "data", reason: "pattern: data repository" };
+  }
+  if (/Model$/i.test(stem) && /(?:^|\/)(?:mvc|models|entities|db|data)\//i.test(stem)) {
+    return { layer: "data", reason: "pattern: domain/MVC data model" };
+  }
+  if (/Service$/i.test(stem) || /(?:^|\/)services\//i.test(stem)) {
+    return { layer: "logic", reason: "pattern: business service" };
+  }
+  return null;
+}
+
 function detectContentSignal(file: Omit<FileMetricRecord, "snapshot_id">, meta: FileGraphMeta | undefined): LayerSignal | null {
   if (file.role === "route_handler" || file.role === "server_action" || file.role === "middleware") {
     return { layer: "api", reason: `content: Next.js ${file.role}` };
@@ -23,9 +46,14 @@ function detectContentSignal(file: Omit<FileMetricRecord, "snapshot_id">, meta: 
     return { layer: "presentation", reason: meta?.hasJsx ? "content: renders JSX UI" : "content: defines React component" };
   }
   if (meta?.definesContext) return { layer: "state", reason: "content: defines React Context" };
-  if (meta?.usesDirectDbClient || meta?.exportsDbClient) return { layer: "data", reason: "content: imports or exports DB client" };
   if (file.role === "hook") return { layer: "state", reason: "content: exports custom React hook" };
   if (file.role === "type_definition") return { layer: "shared", reason: "content: pure TypeScript type definitions" };
+  if (meta?.exportsDbClient) return { layer: "data", reason: "content: exports database client instance" };
+  const patternHit = detectArchitecturalPatternSignal(file.path);
+  if (patternHit) return patternHit;
+  if (meta?.usesDirectDbClient && file.role !== "util") {
+    return { layer: "data", reason: "content: direct ORM/DB client access" };
+  }
   return null;
 }
 

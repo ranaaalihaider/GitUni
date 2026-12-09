@@ -198,4 +198,35 @@ describe("Module 5 Automatic Diagram Generation & Visualization", () => {
     expect(instDef.status).toBe("available");
     expect(instDef.nodes.some((n) => n.label.includes("(I="))).toBe(true);
   });
+
+  it("TC-M5-U-09: deduplicates Prisma+SQL ER entities, traces multi-hop API flow, and includes service objects/types/ORM entities in Class UML", () => {
+    const data = makeRichSnapshot({
+      schemaEntities: [
+        { id: "sql1", orm: "sql", name: "Booking", kind: "table", source_path: "prisma/migration.sql", start_line: 1 },
+        { id: "pr1", orm: "prisma", name: "Booking", kind: "model", source_path: "prisma/schema.prisma", start_line: 1 },
+        { id: "enum1", orm: "prisma", name: "BookingStatus", kind: "enum", source_path: "prisma/schema.prisma", start_line: 20 },
+      ],
+      schemaFields: [{ entity_id: "pr1", name: "id", data_type: "String", is_pk: true, is_nullable: false, is_unique: true, is_list: false }],
+      symbols: [
+        { path: "src/services/userService.ts", kind: "service_object", name: "userService", start_line: 1, end_line: 20, start_col: 0, exported: true, loc: 20, cc: 2, cognitive: 1, params: 0, statements: 0, max_nesting: 0, parent_symbol: null, extends_name: null, implements_names: [], members: [{ name: "listUsers", kind: "method", visibility: "public", paramSig: "filter: UserFilter", typeText: "Promise<User[]>", refTypes: ["UserFilter"] }] },
+        { path: "src/models/Base.ts", kind: "type", name: "UserFilter", start_line: 1, end_line: 6, start_col: 0, exported: true, loc: 6, cc: 1, cognitive: 0, params: 0, statements: 0, max_nesting: 0, parent_symbol: null, extends_name: null, implements_names: [], members: [{ name: "active", kind: "field", visibility: "public", typeText: "boolean", refTypes: [] }] },
+      ],
+    });
+    const erDef = generateDiagramDefinition({ diagramType: "er", headData: data }).definition;
+    expect(erDef.nodes).toHaveLength(1);
+    expect(erDef.nodes[0]?.label).toContain("Booking");
+
+    const flowDef = generateDiagramDefinition({ diagramType: "api_data_flow", headData: data }).definition;
+    expect(flowDef.nodes.some((n) => n.id === "src/services/userService.ts")).toBe(true);
+    expect(flowDef.edges.some((e) => e.source === "src/app/api/users/route.ts" && e.target === "src/services/userService.ts")).toBe(true);
+
+    const clsDef = generateDiagramDefinition({ diagramType: "class", headData: data }).definition;
+    expect(clsDef.nodes.some((n) => n.label === "userService")).toBe(true);
+    expect(clsDef.nodes.some((n) => n.label === "UserFilter")).toBe(true);
+    expect(clsDef.nodes.some((n) => n.id === "prisma:db:prisma:User")).toBe(true);
+    const clsMmd = compileGitDiagramMermaid(clsDef);
+    expect(clsMmd.code).toContain("<<service>>");
+    expect(clsMmd.code).toContain("<<type>>");
+    expect(clsMmd.code).toContain("userService ..> User : queries");
+  });
 });

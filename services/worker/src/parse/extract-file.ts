@@ -79,9 +79,14 @@ function detectEntryPointAndRole(ctx: {
   if (ctx.directive === "use server") return { isEntryPoint: true, role: "server_action" };
   if (ctx.hasHook && !ctx.hasComponent) return { isEntryPoint: false, role: "hook" };
   if (ctx.hasComponent) return { isEntryPoint: false, role: "component" };
-  if (ctx.onlyTypes) return { isEntryPoint: false, role: "type_definition" };
-  if (/(^|\/)(services|domain|features|lib|repositories|usecases)\/|\.(service|repository)\./i.test(ctx.file.path)) return { isEntryPoint: false, role: "service" };
-  if (/(^|\/)(utils|helpers|constants)\//i.test(ctx.file.path)) return { isEntryPoint: false, role: "util" };
+  if (ctx.onlyTypes || /(?:Types|Contracts|Dtos?)$/i.test(base)) return { isEntryPoint: false, role: "type_definition" };
+  if (/(^|\/)(services|controllers|mvc|domain|features|modules|repositories|models|usecases)\/|(?:Service|Controller|Presenter|Repository|Model|UseCase|Monolith)$/i.test(ctx.file.path.replace(/\.[^.]+$/, ""))) {
+    return { isEntryPoint: false, role: "service" };
+  }
+  if (/(^|\/)(utils|helpers|common|shared|constants)\/|(?:Helper|Helpers|Util|Utils)$/i.test(ctx.file.path.replace(/\.[^.]+$/, ""))) {
+    return { isEntryPoint: false, role: "util" };
+  }
+  if (/(^|\/)lib\//i.test(ctx.file.path)) return { isEntryPoint: false, role: "service" };
   return { isEntryPoint: false, role: "other" };
 }
 
