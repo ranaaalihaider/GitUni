@@ -37,7 +37,15 @@ export interface DiagramCategoryItem {
   readonly title: string;
   readonly count: string;
   readonly codes: readonly string[];
-  readonly description: string;
+}
+
+export interface JudgingRuleReference {
+  readonly metric: string;
+  readonly category: string;
+  readonly healthyRange: string;
+  readonly poorThreshold: string;
+  readonly weight: string;
+  readonly reference: string;
 }
 
 export const SAMPLE_REPOS: readonly string[] = [
@@ -49,7 +57,7 @@ export const SAMPLE_REPOS: readonly string[] = [
 export const HERO_SLIDES: readonly HeroSlideMeta[] = [
   {
     id: "extraction",
-    shortLabel: "01 · AST Extraction",
+    shortLabel: "AST Extraction",
     badge: "01 · AST Static Engine",
     title: "Code Extraction & Metric Analysis",
     headline: "Extract architecture & metrics without running code",
@@ -59,7 +67,7 @@ export const HERO_SLIDES: readonly HeroSlideMeta[] = [
   },
   {
     id: "diagrams",
-    shortLabel: "02 · 17 Diagrams",
+    shortLabel: "17 Diagrams",
     badge: "02 · 17 Visual Blueprints",
     title: "17 Architecture Diagrams Generated",
     headline: "Generate 17 auto-fit diagrams in one click",
@@ -69,7 +77,7 @@ export const HERO_SLIDES: readonly HeroSlideMeta[] = [
   },
   {
     id: "graph",
-    shortLabel: "03 · Dependency Graph",
+    shortLabel: "Dependency Graph",
     badge: "03 · Tarjan SCC Engine",
     title: "Typed Dependency Graph & Violations",
     headline: "Expose hidden cycles & layer violations live",
@@ -79,7 +87,7 @@ export const HERO_SLIDES: readonly HeroSlideMeta[] = [
   },
   {
     id: "scorecard",
-    shortLabel: "04 · Quality Scorecard",
+    shortLabel: "Quality Scorecard",
     badge: "04 · 1–100 Scorecard + AI",
     title: "Weighted Scorecard & Executive Summary",
     headline: "Score every commit Good, Average, or Bad",
@@ -94,107 +102,131 @@ export const PIPELINE_STEPS: readonly PipelineStepItem[] = [
     step: "01",
     title: "Commit-Locked Clone",
     badge: "Immutable SHA",
-    description: "Connect any public or OAuth GitHub repo. Results and diagrams are persisted per commit SHA for instant reloads.",
+    description: "Clones the exact commit SHA and persists all artifacts in PostgreSQL for 0 ms repeat loads.",
   },
   {
     step: "02",
-    title: "AST & Complexity Scan",
+    title: "AST & Metric Extraction",
     badge: "Zero Execution",
-    description: "Parses every TypeScript/TSX file to compute Cyclomatic, Cognitive, Maintainability Index, duplication, and strictness.",
+    description: "Parses TypeScript/TSX ASTs to compute LOC, CC, Cognitive, MI, duplication, and strictness.",
   },
   {
     step: "03",
-    title: "Typed Graph & 17 Diagrams",
-    badge: "Auto-Fit Engine",
-    description: "Builds an attributed module graph with Tarjan SCC cycle detection and renders 17 focused Mermaid & graph views.",
+    title: "Graph & 17 Diagrams",
+    badge: "Tarjan SCC",
+    description: "Builds runtime/type-only dependency edges, flags violations, and generates 17 auto-fit diagrams.",
   },
   {
     step: "04",
-    title: "1–100 Scorecard & Wiki",
-    badge: "Evidence-Backed",
-    description: "Weights 10 peer-reviewed metrics into Good, Average, or Bad with an AI summary and interactive DeepWiki.",
+    title: "Scorecard & DeepWiki",
+    badge: "1–100 + AI",
+    description: "Evaluates 10 weighted rules into Good/Average/Bad with an executive AI summary and Wiki.",
   },
 ];
 
 export const DIAGRAM_CATEGORIES: readonly DiagramCategoryItem[] = [
   {
     title: "Structure & Routing",
-    count: "4 diagrams",
+    count: "4",
     codes: ["DG-01 System Context", "DG-02 Folder Tree", "DG-04 Route Structure", "DG-08 Component Tree"],
-    description: "Next.js App/Pages route hierarchy, layouts, loading/error boundaries, and module directories.",
   },
   {
     title: "Dependencies & Coupling",
-    count: "5 diagrams",
-    codes: ["DG-03 Dependency Graph", "DG-06 Circular SCC", "DG-10 Module Cohesion", "DG-14 External Packages", "DG-17 Coupling & Instability"],
-    description: "Runtime vs type-only edges, Tarjan cycle rings, afferent/efferent instability, and npm package hotspots.",
+    count: "5",
+    codes: ["DG-03 Dependency Graph", "DG-06 Circular SCC", "DG-10 Cohesion", "DG-14 External Packages", "DG-17 Instability"],
   },
   {
     title: "Architecture & Flows",
-    count: "5 diagrams",
-    codes: ["DG-09 Layered Architecture", "DG-11 Server/Client Boundary", "DG-12 API & Data Flow", "DG-13 API Request Sequence", "DG-15 React State & Hooks"],
-    description: "Clean Architecture layer enforcement, RSC vs Client crossings, and end-to-end API sequence flows.",
+    count: "5",
+    codes: ["DG-09 Layered", "DG-11 RSC/Client Boundary", "DG-12 API Data Flow", "DG-13 API Sequence", "DG-15 React Hooks"],
   },
   {
     title: "Code & Data Models",
-    count: "3 diagrams",
-    codes: ["DG-05 Class & Interface UML", "DG-07 Database ER Model", "DG-16 TypeScript Contracts"],
-    description: "True AST class/interface inheritance, Prisma/Drizzle/SQL ER crow's-foot relations, and shared types.",
+    count: "3",
+    codes: ["DG-05 Class & Interface UML", "DG-07 Database ER", "DG-16 TypeScript Contracts"],
   },
 ];
 
-export const LANDING_METRICS_ROW_1: readonly MetricCardItem[] = [
+export const JUDGING_RULE_REFERENCES: readonly JudgingRuleReference[] = [
   {
-    title: "Layer Violations",
-    tag: "16% weight",
-    tagTone: "primary",
-    sampleValue: "0.0%",
-    description: "Percentage of dependency edges violating Clean Architecture direction rules.",
+    metric: "Architectural Layer Violations",
+    category: "Architecture",
+    healthyRange: "0% violating edges",
+    poorThreshold: "≥ 15% violating edges",
+    weight: "16%",
+    reference: "Robert C. Martin — Clean Architecture (2017)",
   },
   {
-    title: "Cyclomatic Complexity",
-    tag: "NIST ≤ 5.0",
-    tagTone: "primary",
-    sampleValue: "3.28 avg",
-    description: "Linearly independent execution paths per function or method.",
+    metric: "Circular Dependency Ratio",
+    category: "Coupling",
+    healthyRange: "0% files in cycles",
+    poorThreshold: "≥ 15% files in cycles",
+    weight: "14%",
+    reference: "Robert C. Martin — Acyclic Dependencies Principle / Tarjan (1972) SCC",
   },
   {
-    title: "Cognitive Complexity",
-    tag: "Sonar ≤ 6.0",
-    tagTone: "primary",
-    sampleValue: "2.52 avg",
-    description: "Weighted nesting depth and control-flow breaks affecting readability.",
+    metric: "Cyclomatic Complexity (Avg CC)",
+    category: "Complexity",
+    healthyRange: "≤ 5.0 avg (unit ≤ 10)",
+    poorThreshold: "≥ 15.0 avg CC",
+    weight: "13%",
+    reference: "Thomas J. McCabe (1976) / NIST SP 500-235",
   },
   {
-    title: "Circular Dependencies",
-    tag: "Tarjan SCC",
-    tagTone: "secondary",
-    sampleValue: "0 cycles",
-    description: "Strongly connected runtime import cycles across modules and features.",
-  },
-];
-
-export const LANDING_METRICS_ROW_2: readonly MetricCardItem[] = [
-  {
-    title: "Structural Modularity",
-    tag: "Newman Q ≥ 0.35",
-    tagTone: "primary",
-    sampleValue: "Q = 0.44",
-    description: "Community structure quality measuring clean separation between feature clusters.",
+    metric: "Cognitive Complexity (Avg)",
+    category: "Complexity",
+    healthyRange: "≤ 6.0 avg (unit ≤ 15)",
+    poorThreshold: "≥ 18.0 avg",
+    weight: "12%",
+    reference: "G. Ann Campbell — SonarSource Rule S3776 (2018)",
   },
   {
-    title: "Maintainability Index",
-    tag: "VS ≥ 65",
-    tagTone: "secondary",
-    sampleValue: "71.8 / 100",
-    description: "Composite Halstead volume, cyclomatic complexity, and lines-of-code health.",
+    metric: "Maintainability Index (Avg MI)",
+    category: "Maintainability",
+    healthyRange: "≥ 65 / 100",
+    poorThreshold: "≤ 20 / 100",
+    weight: "11%",
+    reference: "Oman & Hagemeister (1992) / Microsoft VS Code Metrics",
   },
   {
-    title: "Technical Debt & Hygiene",
-    tag: "SQALE A",
-    tagTone: "secondary",
-    sampleValue: "2.1% debt",
-    description: "Duplication ratio, oversized God modules (>300 LOC), and TypeScript strictness.",
+    metric: "Structural Modularity (Q)",
+    category: "Modularity",
+    healthyRange: "Q ≥ 0.35 (0.30–0.70)",
+    poorThreshold: "Q ≤ 0.05",
+    weight: "10%",
+    reference: "Newman & Girvan (2004) — Network Modularity Q",
+  },
+  {
+    metric: "Technical Debt Ratio",
+    category: "Maintainability",
+    healthyRange: "≤ 5.0% (Grade A)",
+    poorThreshold: "≥ 25.0% (Grade D/E)",
+    weight: "8%",
+    reference: "Jean-Louis Letouzey (2012) — SQALE Method / SonarQube",
+  },
+  {
+    metric: "Code Duplication Ratio",
+    category: "Duplication",
+    healthyRange: "≤ 3.0% duplicated lines",
+    poorThreshold: "≥ 15.0% duplicated lines",
+    weight: "7%",
+    reference: "SonarQube 'Sonar way' Quality Gate Standard",
+  },
+  {
+    metric: "File Size & God-Module Hygiene",
+    category: "Modularity",
+    healthyRange: "≤ 5% files > 300 LOC, 0 God",
+    poorThreshold: "≥ 30% oversized files",
+    weight: "5%",
+    reference: "Software Improvement Group — Building Maintainable Software (O'Reilly, 2016)",
+  },
+  {
+    metric: "TypeScript Safety Hygiene",
+    category: "Type Safety",
+    healthyRange: "strict: true & ≤ 2 any/KLOC",
+    poorThreshold: "strict: false & ≥ 25 any/KLOC",
+    weight: "4%",
+    reference: "TypeScript Strict Compiler Spec & @typescript-eslint",
   },
 ];
 
