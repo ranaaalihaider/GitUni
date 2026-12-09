@@ -103,7 +103,7 @@ function MermaidToolbar(props: {
   readonly copied: boolean;
   readonly onZoomIn: () => void;
   readonly onZoomOut: () => void;
-  readonly onReset: () => void;
+  readonly onFitCenter: () => void;
   readonly onToggleCode: () => void;
   readonly onCopy: () => void;
 }) {
@@ -112,7 +112,9 @@ function MermaidToolbar(props: {
       <Button size="sm" variant="ghost" aria-label="Zoom out" onClick={props.onZoomOut}><ZoomOut className="w-4 h-4" /></Button>
       <span className="font-mono text-label-sm text-on-surface-variant px-1.5 tabular-nums">{Math.round(props.zoom * 100)}%</span>
       <Button size="sm" variant="ghost" aria-label="Zoom in" onClick={props.onZoomIn}><ZoomIn className="w-4 h-4" /></Button>
-      <Button size="sm" variant="ghost" aria-label="Reset view" onClick={props.onReset}><Maximize2 className="w-4 h-4" /></Button>
+      <Button size="sm" variant="ghost" aria-label="Auto fit and center diagram" title="Auto fit & center diagram" onClick={props.onFitCenter}>
+        <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />Fit
+      </Button>
       <span className="w-px h-5 bg-outline-variant/70 mx-0.5" aria-hidden="true" />
       <Button size="sm" variant={props.showCode ? "secondary" : "ghost"} onClick={props.onToggleCode}>
         <Code2 className="w-3.5 h-3.5" aria-hidden="true" />Code
@@ -152,17 +154,47 @@ function useMermaidRender(
   return { hostRef, svgMarkup, renderError };
 }
 
-function usePanZoom(resetKey: string) {
+function measureSvgNaturalSize(svgEl: SVGSVGElement): { readonly w: number; readonly h: number } {
+  const vb = svgEl.viewBox?.baseVal;
+  if (vb && vb.width > 0 && vb.height > 0) return { w: vb.width, h: vb.height };
+  const wAttr = Number.parseFloat(svgEl.getAttribute("width") ?? "");
+  const hAttr = Number.parseFloat(svgEl.getAttribute("height") ?? "");
+  if (Number.isFinite(wAttr) && wAttr > 0 && Number.isFinite(hAttr) && hAttr > 0) return { w: wAttr, h: hAttr };
+  const rect = svgEl.getBoundingClientRect();
+  return { w: Math.max(1, rect.width), h: Math.max(1, rect.height) };
+}
+
+function usePanZoom(
+  viewportRef: React.RefObject<HTMLDivElement | null>,
+  hostRef: React.RefObject<HTMLDivElement | null>,
+  svgMarkup: string,
+) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const dragOrigin = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
 
-  useEffect(() => { setZoom(1); setPan({ x: 0, y: 0 }); }, [resetKey]);
+  const fitCenter = () => {
+    const vp = viewportRef.current;
+    const svgEl = hostRef.current?.querySelector("svg");
+    if (!vp || !svgEl) { setZoom(1); setPan({ x: 0, y: 0 }); return; }
+    const { w, h } = measureSvgNaturalSize(svgEl);
+    const availW = Math.max(200, vp.clientWidth - 64);
+    const availH = Math.max(200, vp.clientHeight - 96);
+    const scale = Math.max(0.15, Math.min(1.15, Math.min(availW / w, availH / h)));
+    setZoom(Number(scale.toFixed(2)));
+    setPan({ x: 0, y: 12 });
+  };
+
+  useEffect(() => {
+    if (!svgMarkup) return;
+    const raf = window.requestAnimationFrame(() => { fitCenter(); });
+    return () => window.cancelAnimationFrame(raf);
+  }, [svgMarkup]);
 
   const handlers = {
     onWheel: (e: React.WheelEvent<HTMLDivElement>) => {
-      if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(0.25, Math.min(3, z * (e.deltaY < 0 ? 1.1 : 0.9)))); }
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(0.15, Math.min(3, Number((z * (e.deltaY < 0 ? 1.1 : 0.9)).toFixed(2))))); }
     },
     onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => { setDragging(true); dragOrigin.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }; },
     onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => { if (dragging) setPan({ x: dragOrigin.current.panX + (e.clientX - dragOrigin.current.x), y: dragOrigin.current.panY + (e.clientY - dragOrigin.current.y) }); },
@@ -170,7 +202,7 @@ function usePanZoom(resetKey: string) {
     onMouseLeave: () => setDragging(false),
   };
 
-  return { zoom, pan, dragging, handlers, zoomIn: () => setZoom((z) => Math.min(3, Number((z * 1.2).toFixed(2)))), zoomOut: () => setZoom((z) => Math.max(0.25, Number((z * 0.82).toFixed(2)))), reset: () => { setZoom(1); setPan({ x: 0, y: 0 }); } };
+  return { zoom, pan, dragging, handlers, zoomIn: () => setZoom((z) => Math.min(3, Number((z * 1.2).toFixed(2)))), zoomOut: () => setZoom((z) => Math.max(0.15, Number((z * 0.82).toFixed(2)))), fitCenter };
 }
 
 export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagramCanvasProps>(function MermaidDiagramCanvas(
@@ -179,9 +211,10 @@ export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagr
 ) {
   const [showCode, setShowCode] = useState(false);
   const [copied, setCopied] = useState(false);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const compiled = useMemo(() => compileGitDiagramMermaid(definition), [definition]);
   const { hostRef, svgMarkup, renderError } = useMermaidRender(compiled.code, compiled.idToDiagramNode, definition, onSelectNode);
-  const vp = usePanZoom(compiled.code);
+  const vp = usePanZoom(viewportRef, hostRef, svgMarkup);
 
   useImperativeHandle(ref, () => ({
     exportSvgString: () => svgMarkup || null,
@@ -201,19 +234,20 @@ export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagr
     <div className="space-y-3">
       {renderError ? <Alert tone="error">Mermaid render error: {renderError}</Alert> : null}
       <div
+        ref={viewportRef}
         {...vp.handlers}
-        className={`relative rounded-2xl border border-outline-variant/90 bg-surface-container-lowest bg-[radial-gradient(#D0D7DE_1px,transparent_1px)] [background-size:20px_20px] shadow-elevated overflow-hidden min-h-[580px] select-none ${vp.dragging ? "cursor-grabbing" : "cursor-grab"}`}
+        className={`relative rounded-xl border border-outline-variant bg-surface-container-lowest bg-[radial-gradient(#D0D7DE_1px,transparent_1px)] [background-size:20px_20px] shadow-card overflow-hidden h-[620px] select-none ${vp.dragging ? "cursor-grabbing" : "cursor-grab"}`}
       >
         <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap items-center gap-2">
           <Badge tone="secondary">Mermaid Engine (GitDiagram style)</Badge>
           {compiled.truncated ? <Badge tone="warning">Top {compiled.renderedNodes} nodes shown</Badge> : null}
           <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-surface-container-lowest/90 border border-outline-variant/80 text-label-sm text-on-surface-variant">
-            Drag to pan · Click box to inspect code
+            Drag to pan · Ctrl+Scroll to zoom · Click box to inspect
           </span>
         </div>
-        <MermaidToolbar zoom={vp.zoom} showCode={showCode} copied={copied} onZoomIn={vp.zoomIn} onZoomOut={vp.zoomOut} onReset={vp.reset} onToggleCode={() => setShowCode((v) => !v)} onCopy={handleCopy} />
-        <div className="w-full h-[580px] overflow-auto flex items-start justify-center p-14">
-          <div ref={hostRef} style={{ transform: `translate(${vp.pan.x}px, ${vp.pan.y}px) scale(${vp.zoom})`, transformOrigin: "top center" }} className="transition-transform duration-75" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
+        <MermaidToolbar zoom={vp.zoom} showCode={showCode} copied={copied} onZoomIn={vp.zoomIn} onZoomOut={vp.zoomOut} onFitCenter={vp.fitCenter} onToggleCode={() => setShowCode((v) => !v)} onCopy={handleCopy} />
+        <div className="w-full h-full flex items-center justify-center overflow-hidden">
+          <div ref={hostRef} style={{ transform: `translate(${vp.pan.x}px, ${vp.pan.y}px) scale(${vp.zoom})`, transformOrigin: "center center" }} className="transition-transform duration-100 shrink-0" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
         </div>
       </div>
       {showCode ? <pre className="p-4 rounded-xl bg-inverse-surface text-inverse-on-surface font-mono text-mono-sm overflow-x-auto max-h-80 shadow-card">{compiled.code}</pre> : null}
