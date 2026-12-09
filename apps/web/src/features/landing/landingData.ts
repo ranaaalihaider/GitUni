@@ -20,7 +20,10 @@ export interface HeroSlideMeta {
   readonly shortLabel: string;
   readonly badge: string;
   readonly title: string;
+  readonly headline: string;
+  readonly description: string;
   readonly caption: string;
+  readonly highlights: readonly string[];
 }
 
 export interface PipelineStepItem {
@@ -47,30 +50,42 @@ export const HERO_SLIDES: readonly HeroSlideMeta[] = [
   {
     id: "extraction",
     shortLabel: "01 · AST Extraction",
-    badge: "Static Parser",
+    badge: "01 · AST Static Engine",
     title: "Code Extraction & Metric Analysis",
+    headline: "Extract architecture & metrics without running code",
+    description: "GitUni statically parses every Next.js and TypeScript file via the TypeScript Compiler AST to measure complexity, cohesion, fan-in/out, and strict type hygiene per commit.",
     caption: "TypeScript Compiler AST extracts complexity, cohesion, fan-in/out, and layer roles without executing code.",
+    highlights: ["Zero code execution", "Commit-SHA cached", "Deterministic AST"],
   },
   {
     id: "diagrams",
     shortLabel: "02 · 17 Diagrams",
-    badge: "Auto-Fit Mermaid",
+    badge: "02 · 17 Visual Blueprints",
     title: "17 Architecture Diagrams Generated",
+    headline: "Generate 17 auto-fit diagrams in one click",
+    description: "Explore Layered Architecture, Server/Client Boundaries, Class UML, Database ER, API Request Sequences, and Route Trees — auto-fitted and cached per commit.",
     caption: "Layered, Server/Client Boundary, Sequence, ER, Class UML, and Route trees cached per commit SHA.",
+    highlights: ["Mermaid + Graph mode", "Auto-fit & center", "SVG / PNG / DOT export"],
   },
   {
     id: "graph",
     shortLabel: "03 · Dependency Graph",
-    badge: "Tarjan SCC Engine",
+    badge: "03 · Tarjan SCC Engine",
     title: "Typed Dependency Graph & Violations",
+    headline: "Expose hidden cycles & layer violations live",
+    description: "Inspect attributed module graphs that separate runtime and type-only imports, pinpoint Tarjan SCC circular cycles, and flag illegal cross-layer imports instantly.",
     caption: "Detects circular SCCs, God modules, Hub files, and illegal cross-layer imports in real time.",
+    highlights: ["Tarjan SCC cycles", "Clean Architecture rules", "Hub & God detection"],
   },
   {
     id: "scorecard",
     shortLabel: "04 · Quality Scorecard",
-    badge: "1–100 + AI Summary",
+    badge: "04 · 1–100 Scorecard + AI",
     title: "Weighted Scorecard & Executive Summary",
+    headline: "Score every commit Good, Average, or Bad",
+    description: "Weights 10 peer-reviewed metrics into an explainable 1–100 grade with a commit-cached 3-part AI executive summary highlighting your highest-impact refactors.",
     caption: "10 evidence-backed metrics scored 1–100 with a saved 3-part AI breakdown per commit.",
+    highlights: ["10 weighted metrics", "Saved per commit SHA", "3-part AI summary"],
   },
 ];
 
