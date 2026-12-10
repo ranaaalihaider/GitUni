@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FolderGit2 } from "lucide-react";
 import { Alert } from "@/components/ui/Primitives";
 import { SnapshotSelector } from "@/components/shell/SnapshotSelector";
 import { AnalysisTabsNav } from "@/features/analysis/AnalysisTabsNav";
@@ -11,28 +11,43 @@ import { CompareCommitTrigger } from "@/features/analysis/CompareCommitTrigger";
 
 function AnalysisCompactBar({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
   const { snapshot, repository, siblingSnapshots, findingCount, secretFindingCount } = ctx;
-  const repoName = repository.full_name.split("/").pop() ?? repository.full_name;
+  const [owner, ...rest] = repository.full_name.split("/");
+  const repoName = rest.join("/") || repository.full_name;
   return (
-    <div className="pb-3 border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-3 min-w-0">
-        <Link href="/repositories" title="Back to Repositories" className="inline-flex items-center gap-1 text-on-surface-variant hover:text-primary font-mono text-xs transition-colors">
-          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-        </Link>
-        <Link href={`/repositories/${repository.id}`} className="font-mono text-sm font-bold text-on-surface hover:text-primary truncate max-w-[200px]">
-          {repoName}
-        </Link>
-        <QualityGradeBadge badge={ctx.qualityBadge} />
-        <span className="hidden md:inline text-outline-variant">|</span>
+    <section className="rounded-xl border border-outline-variant bg-surface-container-lowest shadow-card">
+      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <Link
+            href="/repositories"
+            title="Back to Repositories"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/40 font-mono text-xs transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Repos</span>
+          </Link>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+              <FolderGit2 className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <Link href={`/repositories/${repository.id}`} className="font-mono text-sm font-bold text-on-surface hover:text-primary truncate max-w-[260px] transition-colors">
+              {rest.length > 0 ? <span className="text-on-surface-variant font-normal">{owner}/</span> : null}
+              {repoName}
+            </Link>
+          </div>
+          <QualityGradeBadge badge={ctx.qualityBadge} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <CompareCommitTrigger repositoryId={repository.id} currentCommitSha={snapshot.commit_sha} currentBranch={snapshot.branch} siblingSnapshots={siblingSnapshots} />
+          <div className="w-60 sm:w-64">
+            <SnapshotSelector repositoryName={repository.full_name} snapshots={siblingSnapshots} selectedId={snapshot.id} baseHref="/analyses" />
+          </div>
+          <DeleteCommitAnalysisButton analysisId={snapshot.id} commitSha={snapshot.commit_sha} redirectTo={`/repositories/${repository.id}`} variant="icon" />
+        </div>
+      </div>
+      <div className="px-4 py-2.5 bg-surface/75 border-t border-outline-variant/85 rounded-b-xl">
         <AnalysisTabsNav snapshotId={snapshot.id} findingCount={findingCount} secretFindingCount={secretFindingCount} />
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <CompareCommitTrigger repositoryId={repository.id} currentCommitSha={snapshot.commit_sha} currentBranch={snapshot.branch} siblingSnapshots={siblingSnapshots} />
-        <div className="w-48">
-          <SnapshotSelector repositoryName={repository.full_name} snapshots={siblingSnapshots} selectedId={snapshot.id} baseHref="/analyses" />
-        </div>
-        <DeleteCommitAnalysisButton analysisId={snapshot.id} commitSha={snapshot.commit_sha} redirectTo={`/repositories/${repository.id}`} variant="icon" />
-      </div>
-    </div>
+    </section>
   );
 }
 

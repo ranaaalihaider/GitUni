@@ -105,40 +105,41 @@ function CollapsibleSidebar(props: {
   readonly pathname: string;
   readonly items: readonly NavItem[];
   readonly expanded: boolean;
-  readonly onToggle: () => void;
+  readonly pinned: boolean;
+  readonly onHoverChange: (hovered: boolean) => void;
+  readonly onTogglePin: () => void;
 }) {
-  const { pathname, items, expanded, onToggle } = props;
+  const { pathname, items, expanded, pinned, onHoverChange, onTogglePin } = props;
   return (
     <aside
       aria-label="Primary sidebar"
-      className={`hidden md:flex shrink-0 bg-header border-r border-outline-variant py-4 flex-col justify-between sticky top-0 h-screen transition-[width] duration-200 ${
+      onMouseEnter={() => onHoverChange(true)}
+      onMouseLeave={() => onHoverChange(false)}
+      className={`hidden md:flex shrink-0 bg-header border-r border-outline-variant py-3.5 flex-col justify-between sticky top-0 h-screen transition-[width] duration-200 ${
         expanded ? "w-52 items-stretch" : "w-14 items-center"
       }`}
     >
-      <div className={`flex flex-col gap-5 ${expanded ? "items-stretch" : "items-center"}`}>
-        <div className={`flex items-center ${expanded ? "justify-between px-3" : "justify-center"}`}>
+      <div className={`flex flex-col gap-4 ${expanded ? "items-stretch" : "items-center"}`}>
+        <div className={`flex ${expanded ? "flex-row items-center justify-between px-3" : "flex-col items-center gap-2.5"}`}>
           <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center gap-2.5 rounded-lg transition-transform hover:scale-[1.02]">
-            <BrandMark size={34} />
+            <BrandMark size={32} />
             {expanded ? <span className="font-headline text-base font-bold text-on-header tracking-tight">GitUni</span> : null}
           </Link>
-          {expanded ? (
-            <button type="button" onClick={onToggle} title="Collapse sidebar" aria-label="Collapse sidebar" className="p-1.5 rounded-md text-on-header/70 hover:text-on-header hover:bg-header-subtle transition-colors">
-              <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={onTogglePin}
+            title={pinned ? "Close sidebar" : "Pin sidebar open"}
+            aria-label={pinned ? "Close sidebar" : "Pin sidebar open"}
+            className="w-8 h-8 rounded-md flex items-center justify-center text-on-header/75 hover:text-on-header hover:bg-header-subtle transition-colors"
+          >
+            {pinned ? <PanelLeftClose className="w-4 h-4" aria-hidden="true" /> : <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />}
+          </button>
         </div>
         <SidebarNavLinks pathname={pathname} items={items} expanded={expanded} />
       </div>
-      <div className={`flex flex-col gap-2.5 ${expanded ? "px-3" : "items-center"}`}>
-        {!expanded ? (
-          <button type="button" onClick={onToggle} title="Expand sidebar" aria-label="Expand sidebar" className="w-9 h-9 rounded-md flex items-center justify-center text-on-header/70 hover:text-on-header hover:bg-header-subtle transition-colors">
-            <PanelLeftOpen className="w-[18px] h-[18px]" aria-hidden="true" />
-          </button>
-        ) : null}
-        <span className={`font-mono text-[10px] text-on-header/50 select-none ${expanded ? "px-1" : ""}`}>
-          {expanded ? "GitUni · v2.1" : "v2"}
-        </span>
-      </div>
+      <span className={`font-mono text-[10px] text-on-header/50 select-none ${expanded ? "px-3.5" : ""}`}>
+        {expanded ? "GitUni · v2.1" : "v2"}
+      </span>
     </aside>
   );
 }
@@ -181,16 +182,19 @@ function TopCommandBar({ user, pathname, mobileOpen, onToggleMobile }: { readonl
 export function AppShell({ user, latestSnapshotId, children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(false);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
   const navItems = buildNavItems(latestSnapshotId);
+  const sidebarExpanded = sidebarPinned || sidebarHovered;
 
   useEffect(() => {
-    try { if (window.localStorage.getItem("gituni:sidebar-open") === "1") setSidebarOpen(true); } catch { /* ignore */ }
+    try { if (window.localStorage.getItem("gituni:sidebar-open") === "1") setSidebarPinned(true); } catch { /* ignore */ }
   }, []);
 
-  function toggleSidebar() {
-    setSidebarOpen((prev) => {
+  function toggleSidebarPin() {
+    setSidebarPinned((prev) => {
       const next = !prev;
+      if (!next) setSidebarHovered(false);
       try { window.localStorage.setItem("gituni:sidebar-open", next ? "1" : "0"); } catch { /* ignore */ }
       return next;
     });
@@ -198,7 +202,7 @@ export function AppShell({ user, latestSnapshotId, children }: AppShellProps) {
 
   return (
     <div className="min-h-screen flex bg-app-canvas text-on-surface">
-      <CollapsibleSidebar pathname={pathname} items={navItems} expanded={sidebarOpen} onToggle={toggleSidebar} />
+      <CollapsibleSidebar pathname={pathname} items={navItems} expanded={sidebarExpanded} pinned={sidebarPinned} onHoverChange={setSidebarHovered} onTogglePin={toggleSidebarPin} />
       <div className="flex-1 flex flex-col min-w-0">
         <TopCommandBar user={user} pathname={pathname} mobileOpen={mobileOpen} onToggleMobile={() => setMobileOpen((p) => !p)} />
         {mobileOpen ? (
