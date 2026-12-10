@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, KeyRound } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Alert } from "@/components/ui/Primitives";
 import { SnapshotSelector } from "@/components/shell/SnapshotSelector";
 import { AnalysisTabsNav } from "@/features/analysis/AnalysisTabsNav";
@@ -22,18 +22,8 @@ function AnalysisCompactBar({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
           {repoName}
         </Link>
         <QualityGradeBadge badge={ctx.qualityBadge} />
-        {secretFindingCount > 0 ? (
-          <Link
-            href={`/analyses/${snapshot.id}/findings?category=security_secret`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error text-on-error text-label-sm font-semibold shadow-sm hover:opacity-90 transition-opacity"
-            title="Exposed API keys, credentials, or committed .env variables detected"
-          >
-            <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-            {secretFindingCount} {secretFindingCount === 1 ? "Secret Exposed" : "Secrets Exposed"}
-          </Link>
-        ) : null}
         <span className="hidden md:inline text-outline-variant">|</span>
-        <AnalysisTabsNav snapshotId={snapshot.id} findingCount={findingCount} />
+        <AnalysisTabsNav snapshotId={snapshot.id} findingCount={findingCount} secretFindingCount={secretFindingCount} />
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <CompareCommitTrigger repositoryId={repository.id} currentCommitSha={snapshot.commit_sha} currentBranch={snapshot.branch} siblingSnapshots={siblingSnapshots} />
