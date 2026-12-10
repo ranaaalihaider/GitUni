@@ -1,9 +1,12 @@
 import crypto from "node:crypto";
+import dns from "node:dns";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import dotenv from "dotenv";
 import pg from "pg";
+
+dns.setDefaultResultOrder("ipv4first");
 import { retrieveCommitArchive, RetrievalError, sweepStaleWorkDirs } from "./retrieval/archive.ts";
 import { analyzeLocalDirectory, StaticAnalysisError } from "./analysis/run-static-analysis.ts";
 import { GraphIntegrityError } from "./graph/validate-and-export.ts";
@@ -107,6 +110,8 @@ async function runWorkerLoop() {
     ssl: { rejectUnauthorized: false },
     keepAlive: true,
     idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 20_000,
+    query_timeout: 60_000,
   });
   pool.on("error", (err) => {
     console.warn("[gituni-worker] idle pool socket reset:", err.message);
