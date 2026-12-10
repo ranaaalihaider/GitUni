@@ -218,14 +218,10 @@ export function buildTypeSymbol(filePath: string, node: ts.InterfaceDeclaration 
   };
 }
 
-export function buildObjectModuleSymbol(filePath: string, decl: ts.VariableDeclaration, sf: ts.SourceFile): CodeSymbolRecord | null {
-  if (!ts.isIdentifier(decl.name) || !decl.initializer || !isExportedAstNode(decl)) return null;
-  const unwrapped = unwrapExpression(decl.initializer);
-  if (!ts.isObjectLiteralExpression(unwrapped)) return null;
-  const objName = decl.name.text;
+function extractObjectLiteralMethods(objLit: ts.ObjectLiteralExpression, sf: ts.SourceFile): { readonly members: ReadonlyArray<Record<string, unknown>>; readonly methodCount: number } {
   const members: Array<Record<string, unknown>> = [];
   let methodCount = 0;
-  for (const prop of unwrapped.properties) {
+  for (const prop of objLit.properties) {
     if (ts.isMethodDeclaration(prop) && prop.name && ts.isIdentifier(prop.name)) {
       methodCount += 1;
       const { paramSig, refTypes: pRefs } = formatCallableParams(prop.parameters, sf);
@@ -236,6 +232,15 @@ export function buildObjectModuleSymbol(filePath: string, decl: ts.VariableDecla
       members.push({ name: prop.name.text, kind: "method", visibility: "public", paramSig, typeText: compactTypeText(prop.initializer.type, sf), refTypes: [...new Set([...pRefs, ...collectAstRefTypes(prop.initializer.type, sf)])] });
     }
   }
+  return { members: members.slice(0, 20), methodCount };
+}
+
+export function buildObjectModuleSymbol(filePath: string, decl: ts.VariableDeclaration, sf: ts.SourceFile): CodeSymbolRecord | null {
+  if (!ts.isIdentifier(decl.name) || !decl.initializer || !isExportedAstNode(decl)) return null;
+  const unwrapped = unwrapExpression(decl.initializer);
+  if (!ts.isObjectLiteralExpression(unwrapped)) return null;
+  const objName = decl.name.text;
+  const { members, methodCount } = extractObjectLiteralMethods(unwrapped, sf);
   if (methodCount === 0 && !/(?:Service|Repository|Repo|Controller|Presenter|Store|Manager|Client|Adapter)$/i.test(objName)) return null;
   const start = sf.getLineAndCharacterOfPosition(decl.getStart(sf));
   const end = sf.getLineAndCharacterOfPosition(decl.getEnd());
@@ -243,6 +248,22 @@ export function buildObjectModuleSymbol(filePath: string, decl: ts.VariableDecla
   return {
     path: filePath, kind, name: objName, start_line: start.line + 1, end_line: end.line + 1, start_col: start.character,
     exported: true, loc: end.line - start.line + 1, cc: Math.max(1, methodCount), cognitive: 0, params: 0, statements: 0,
-    max_nesting: 0, parent_symbol: null, extends_name: null, implements_names: [], members: members.slice(0, 20),
+    max_nesting: 0, parent_symbol: null, extends_name: null, implements_names: [], members,
+  };
+}
+
+export function buildDefaultObjectModuleSymbol(filePath: string, node: ts.ExportAssignment, sf: ts.SourceFile): CodeSymbolRecord | null {
+  const unwrapped = unwrapExpression(node.expression);
+  if (!ts.isObjectLiteralExpression(unwrapped)) return null;
+  const { members, methodCount } = extractObjectLiteralMethods(unwrapped, sf);
+  if (methodCount < 2) return null;
+  const objName = (filePath.split("/").pop() ?? "Module").replace(/\.[^.]+$/, "");
+  const start = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+  const end = sf.getLineAndCharacterOfPosition(node.getEnd());
+  const kind = /(?:Repository|Repo|Dao|Dal)$/i.test(objName) ? "repository_object" : "service_object";
+  return {
+    path: filePath, kind, name: objName, start_line: start.line + 1, end_line: end.line + 1, start_col: start.character,
+    exported: true, loc: end.line - start.line + 1, cc: Math.max(1, methodCount), cognitive: 0, params: 0, statements: 0,
+    max_nesting: 0, parent_symbol: null, extends_name: null, implements_names: [], members,
   };
 }

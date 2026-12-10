@@ -121,8 +121,8 @@ export function buildCircularDependencyDiagram(data: DiagramSnapshotData, opts: 
   return { nodes, edges, groups: [], panels, unresolved: [], notes: [], layoutEngine: "circo", layoutDirection: "CIRCULAR", totalNodes: nodes.length, totalEdges: edges.length, estimatedReasons: [] };
 }
 
-function classifyBoundaryTier(raw: GraphNodeRecord | undefined): { readonly zone: string; readonly tierLabel: string } {
-  if (!raw || raw.kind === "db_model") return { zone: "server", tierLabel: "5. Database & Prisma Models" };
+function classifyBoundaryTier(raw: GraphNodeRecord | undefined, dbLabel: string): { readonly zone: string; readonly tierLabel: string } {
+  if (!raw || raw.kind === "db_model") return { zone: "server", tierLabel: `5. ${dbLabel} Models` };
   if (raw.execution_zone === "client" || raw.directive === "use client") return { zone: "client", tierLabel: "1. Client Components ('use client')" };
   if (raw.execution_zone === "shared") return { zone: "shared", tierLabel: "2. Shared / Isomorphic Modules" };
   if (raw.role === "page" || raw.role === "layout") return { zone: "server", tierLabel: "3. RSC Server Pages & Layouts" };
@@ -133,6 +133,7 @@ function classifyBoundaryTier(raw: GraphNodeRecord | undefined): { readonly zone
 export function buildServerClientBoundary(data: DiagramSnapshotData, opts: NormalizedDiagramOptions): BuiltDiagramBody {
   const candidates = data.nodes.filter((n) => n.kind === "file" || n.kind === "db_model");
   const { nodes, edges, notes } = filterNodesAndEdges(candidates, data.edges, opts);
+  const sig = collectArchitecturalSignals(data.nodes, data.edges, data.symbols);
   const rawMap = new Map(nodes.map((n) => [n.id, n]));
   const effectiveDetail = nodes.length <= 90 ? "file" : opts.detailLevel;
   const scaled = scaleAndAggregateGraph(nodes, edges, { ...opts, detailLevel: effectiveDetail });
@@ -141,7 +142,7 @@ export function buildServerClientBoundary(data: DiagramSnapshotData, opts: Norma
     .filter((g) => g.member_count > 0);
   const zonedNodes = scaled.dNodes.map((n) => {
     const primaryRaw = rawMap.get(n.source_ids[0] ?? n.id);
-    const { zone, tierLabel } = classifyBoundaryTier(primaryRaw);
+    const { zone, tierLabel } = classifyBoundaryTier(primaryRaw, sig.dbStackLabel);
     return { ...n, group: tierLabel, attrs: { ...n.attrs, zone, execution_zone: zone, subzone: tierLabel } };
   });
   return {
@@ -198,11 +199,11 @@ function collectMultiHopApiFlow(data: DiagramSnapshotData): { readonly touchedId
   return { touchedIds: touched, keptEdges };
 }
 
-function resolveFlowStageGroup(raw: GraphNodeRecord | undefined): string {
-  if (!raw || raw.kind === "db_model") return "5. PostgreSQL / ORM Models";
-  if (raw.exports_db_client || raw.layer === "data") return "4. Repositories & Prisma Client";
+function resolveFlowStageGroup(raw: GraphNodeRecord | undefined, dbLabel: string): string {
+  if (!raw || raw.kind === "db_model") return `5. ${dbLabel} Models`;
+  if (raw.exports_db_client || raw.layer === "data") return `4. Repositories & ${dbLabel} Client`;
   if (raw.role === "route_handler" || raw.role === "server_action" || raw.role === "middleware") return "2. API Routes & Actions";
-  if (raw.layer === "presentation" || raw.layer === "state") return "1. Client UI & RSC Pages";
+  if (raw.layer === "presentation" || raw.layer === "state") return "1. Client UI & Pages";
   return "3. Controllers, Services & Domain";
 }
 
@@ -219,7 +220,7 @@ export function buildApiDataFlow(data: DiagramSnapshotData, opts: NormalizedDiag
     const tags = raw ? detectNodePatternTags(raw, sig) : [];
     const parts = [...(verbs && verbs.length > 0 ? [verbs.join(",")] : []), ...tags];
     const tagStr = parts.length > 0 ? ` [${parts.join(" · ")}]` : "";
-    return { ...dn, label: `${dn.label}${tagStr}`, group: resolveFlowStageGroup(raw) };
+    return { ...dn, label: `${dn.label}${tagStr}`, group: resolveFlowStageGroup(raw, sig.dbStackLabel) };
   });
   const apiUnresolved = data.unresolved.filter((u) => u.kind === "api_call_unmatched" || u.kind === "api_call_ambiguous");
   return {

@@ -14,25 +14,25 @@ interface LayerSignal {
   readonly reason: string;
 }
 
-function detectArchitecturalPatternSignal(filePath: string): LayerSignal | null {
-  const stem = filePath.replace(/\.[^.]+$/, "");
+function detectArchitecturalPatternSignal(file: Omit<FileMetricRecord, "snapshot_id">, meta: FileGraphMeta | undefined): LayerSignal | null {
+  const stem = file.path.replace(/\.[^.]+$/, "");
   if (/(?:ViewPresenter|Presenter)$/i.test(stem) || /(?:^|\/)presenters\//i.test(stem)) {
-    return { layer: "logic", reason: "pattern: MVC view presenter" };
+    return { layer: "logic", reason: "pattern: view presenter" };
   }
   if (/Controller$/i.test(stem) || /(?:^|\/)controllers\//i.test(stem)) {
-    return { layer: "logic", reason: "pattern: MVC controller" };
+    return { layer: "logic", reason: "pattern: controller" };
   }
-  if (/Monolith$/i.test(stem)) {
-    return { layer: "logic", reason: "pattern: procedural monolith (mixed logic + DB)" };
-  }
-  if (/(?:Repository|Dao|Dal)$/i.test(stem) || /(?:^|\/)(?:repositories|dal|dao)\//i.test(stem)) {
+  if (/(?:Repository|Dao|Dal)$/i.test(stem) || /(?:^|\/)(?:repositories|dal|dao|adapters\/db)\//i.test(stem)) {
     return { layer: "data", reason: "pattern: data repository" };
   }
   if (/Model$/i.test(stem) && /(?:^|\/)(?:mvc|models|entities|db|data)\//i.test(stem)) {
-    return { layer: "data", reason: "pattern: domain/MVC data model" };
+    return { layer: "data", reason: "pattern: domain/ORM data model" };
   }
-  if (/Service$/i.test(stem) || /(?:^|\/)services\//i.test(stem)) {
-    return { layer: "logic", reason: "pattern: business service" };
+  if (/(?:Service|UseCase|Interactor)$/i.test(stem) || /(?:^|\/)(?:services|usecases|application)\//i.test(stem)) {
+    return { layer: "logic", reason: "pattern: business service / use case" };
+  }
+  if (/Monolith$/i.test(stem) || (file.loc >= 220 && file.function_count >= 5 && Boolean(meta?.usesDirectDbClient))) {
+    return { layer: "logic", reason: "pattern: mixed-layer procedural module (logic + DB)" };
   }
   return null;
 }
@@ -49,7 +49,7 @@ function detectContentSignal(file: Omit<FileMetricRecord, "snapshot_id">, meta: 
   if (file.role === "hook") return { layer: "state", reason: "content: exports custom React hook" };
   if (file.role === "type_definition") return { layer: "shared", reason: "content: pure TypeScript type definitions" };
   if (meta?.exportsDbClient) return { layer: "data", reason: "content: exports database client instance" };
-  const patternHit = detectArchitecturalPatternSignal(file.path);
+  const patternHit = detectArchitecturalPatternSignal(file, meta);
   if (patternHit) return patternHit;
   if (meta?.usesDirectDbClient && file.role !== "util") {
     return { layer: "data", reason: "content: direct ORM/DB client access" };

@@ -2,6 +2,7 @@ import ts from "typescript";
 import type { CodeSymbolRecord } from "@gituni/contracts";
 import { computeHalsteadMetrics, computeLocMetrics, computeMaintainabilityIndex } from "./loc-and-halstead.ts";
 import {
+  buildDefaultObjectModuleSymbol,
   buildObjectModuleSymbol,
   buildTypeSymbol,
   collectAstRefTypes,
@@ -230,6 +231,10 @@ export function analyzeFileAst(filePath: string, sourceFile: ts.SourceFile, sour
     if (ts.isVariableDeclaration(node)) {
       const objSym = buildObjectModuleSymbol(filePath, node, sourceFile);
       if (objSym) symbols.push(objSym);
+    }
+    if (ts.isExportAssignment(node)) {
+      const defSym = buildDefaultObjectModuleSymbol(filePath, node, sourceFile);
+      if (defSym) symbols.push(defSym);
     }
     if (isFunctionLike(node)) {
       const f = buildFunctionSymbol(filePath, node, sourceFile, currentClass);

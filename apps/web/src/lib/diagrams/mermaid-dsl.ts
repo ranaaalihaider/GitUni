@@ -217,7 +217,7 @@ function formatFlowEdgeCaption(def: DiagramDefinitionV1, e: DiagramEdge): string
     if (e.kind === "renders") base = "RSC → Client";
     else if (e.kind === "api_call") base = "fetch() API";
     else if (e.kind === "server_action_call") base = "Server Action";
-    else if (e.kind === "db_access") base = "Prisma/DB";
+    else if (e.kind === "db_access") base = "DB Query";
   }
   const violTag = e.attrs.is_violation && e.attrs.severity ? " · VIOLATION" : "";
   const countSuffix = e.count > 1 ? ` x${e.count}` : "";
