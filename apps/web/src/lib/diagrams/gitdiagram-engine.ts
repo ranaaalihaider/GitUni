@@ -1,7 +1,8 @@
 import type { DiagramSnapshotData } from "./types";
 import { collectArchitecturalSignals, disambiguatedFileLabel } from "./arch-patterns";
+import { buildRepoArchitectureDigest, ensureGitDiagramCompleteness } from "./gitdiagram-digest";
 
-export const GITDIAGRAM_ENGINE_VERSION = "2.0.0";
+export const GITDIAGRAM_ENGINE_VERSION = "2.1.0";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 
 export interface GitDiagramResult {
@@ -15,33 +16,6 @@ export interface GitDiagramResult {
 function cleanLabel(raw: string, maxLen = 40): string {
   const s = raw.replace(/[\r\n\t]+/g, " ").replace(/["'`<>[\]{}()|;]/g, "").replace(/\s+/g, " ").trim();
   return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s || "Module";
-}
-
-function buildRepoArchitectureDigest(data: DiagramSnapshotData): string {
-  const sig = collectArchitecturalSignals(data.nodes, data.edges, data.symbols);
-  const files = data.nodes.filter((n) => n.kind === "file" && !n.is_test && !n.is_config);
-  const fileLines = files.slice(0, 75).map((f) => {
-    const verbs = sig.routeVerbsByPath.get(f.id);
-    const vStr = verbs?.length ? ` [${verbs.join(",")}]` : "";
-    return `- ${f.path} (role=${f.role}, layer=${f.layer}, zone=${f.execution_zone}, loc=${f.loc}${vStr})`;
-  });
-  const callPairs = new Set(data.edges.filter((e) => e.type === "calls" || e.type === "renders" || e.type === "api_call").map((e) => `${e.source_id}|${e.target_id}`));
-  const edgeLines = data.edges
-    .filter((e) => !e.meta.factual_barrel_hop && !e.is_type_only && e.type !== "external_use" && e.type !== "route_wraps")
-    .filter((e) => !(e.type === "imports_runtime" && callPairs.has(`${e.source_id}|${e.target_id}`)))
-    .slice(0, 85)
-    .map((e) => `- ${e.source_id} --[${e.type}${e.is_violation ? ` !${e.violation_type}` : ""}]--> ${e.target_id}`);
-  const dbModels = data.schemaEntities.filter((e) => e.kind.toLowerCase() !== "enum").map((e) => `${e.orm}:${e.name}`).slice(0, 20);
-  const pkgs = data.nodes.filter((n) => n.kind === "external_package").map((n) => n.label).slice(0, 20);
-
-  return [
-    `Repository: ${data.repository.full_name} (${data.branch} @ ${data.commitSha.slice(0, 7)})`,
-    `ORM/DB Stack: ${sig.dbStackLabel}`,
-    `Files (${files.length}):`, ...fileLines,
-    `Key Runtime Flows:`, ...edgeLines,
-    `Database Models: ${dbModels.join(", ") || "None"}`,
-    `External Packages: ${pkgs.join(", ") || "None"}`,
-  ].join("\n");
 }
 
 function appendCleanFallbackEdges(edges: DiagramSnapshotData["edges"], fileToId: ReadonlyMap<string, string>, lines: string[]): void {
@@ -145,16 +119,17 @@ const SYSTEM_PROMPT = [
   "Diagram Design Rules (match gitdiagram.com quality):",
   "1. Put 1-2 user/actor circles at the very top when relevant, e.g. `User((\"User\"))`.",
   "2. Organize components into 4 clean, broad subgraphs: `User Interface`, `API Routes`, `Domain Modules`, and `Data and Shared` (NEVER create 1-file subgraphs).",
-  "3. Give each box a clear human-readable name with its filename in brackets: `EventsPage[\"Events Page<br/>[page.tsx]\"]:::frontend`, `EventHub[\"Event Hub<br/>[eventHub.ts]\"]:::service`, `DB[(\"PostgreSQL Database<br/>[schema.prisma]\")]:::database`.",
-  "4. Consolidate repetitive CRUD routes if there are many (e.g. `Venue Sponsor APIs<br/>[route.ts]`), and show a single consolidated Database cylinder node rather than 8 separate table boxes.",
-  "5. Use concise semantic verbs on arrows: `uses`, `renders`, `fetches`, `posts to`, `calls`, `queries` (NEVER duplicate edges or emit `imports_runtime`).",
-  "6. Include these pastel classDefs at the bottom and apply them to every node:",
+  "3. Completeness is mandatory: include EVERY page listed under `Pages & Layouts` (including root `page.tsx`/`index.tsx`), EVERY `api_call` edge from UI components to API routes, and EVERY server-side Page -> Domain/Prisma call in `Key Runtime Flows`.",
+  "4. Give each box a clear human-readable name with its filename in brackets: `Dashboard[\"Executive Dashboard<br/>[src/app/page.tsx]\"]:::frontend`, `EventHub[\"Event Hub<br/>[src/modules/eventHub.ts]\"]:::service`, `DB[(\"PostgreSQL Database<br/>[schema.prisma]\")]:::database`.",
+  "5. Show a single consolidated Database cylinder node. For `Database Access Flows`, connect callers to Prisma/DB with accurate labels (e.g. `queries Organizer, Venue`) and NEVER invent links to models a file does not access.",
+  "6. Label arrows with concise semantic verbs (`uses`, `renders`, `fetches`, `posts to`, `calls`, `queries`) and NEVER duplicate edges or emit raw `imports_runtime`.",
+  "7. Include these pastel classDefs at the bottom and apply them to every node:",
   "   classDef frontend fill:#DBEAFE,stroke:#3B82F6,color:#1E3A8A,stroke-width:1.5px",
   "   classDef api fill:#FEF3C7,stroke:#F59E0B,color:#78350F,stroke-width:1.5px",
   "   classDef service fill:#DCFCE7,stroke:#22C55E,color:#14532D,stroke-width:1.5px",
   "   classDef data fill:#FFE4E6,stroke:#F43F5E,color:#881337,stroke-width:1.5px",
   "   classDef database fill:#FECDD3,stroke:#E11D48,color:#881337,stroke-width:2px",
-  "7. Use ONLY real files and flows from the repository digest. NEVER emit `click` directives. Keep Mermaid syntax 100% valid.",
+  "8. Use ONLY real files and flows from the repository digest. Map EVERY file-backed node ID in `<node_paths>`. NEVER emit `click` directives. Keep Mermaid syntax 100% valid.",
 ].join("\n");
 
 function parseSafeNodePaths(rawJson: string | null, validFiles: Set<string>): Record<string, string> {
@@ -206,7 +181,8 @@ export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshot
 
     const explanation = extractTag(content, "explanation") ?? `Interactive system architecture blueprint for ${data.repository.full_name}.`;
     const safePaths = parseSafeNodePaths(extractTag(content, "node_paths"), validFiles);
-    return { mermaidCode: cleanMermaid, explanation, nodePaths: safePaths, model };
+    const verified = ensureGitDiagramCompleteness(cleanMermaid, safePaths, data);
+    return { mermaidCode: verified.mermaidCode, explanation, nodePaths: verified.nodePaths, model };
   } catch {
     return buildDeterministicGitDiagram(data);
   }
