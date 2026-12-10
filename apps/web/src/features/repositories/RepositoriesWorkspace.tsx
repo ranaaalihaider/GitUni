@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, Lock } from "lucide-react";
+import { Archive, ArrowUpRight, Lock } from "lucide-react";
 import type { GitHubConnectionPublic } from "@gituni/contracts";
 import { Badge } from "@/components/ui/Primitives";
 import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
@@ -20,19 +20,27 @@ export interface RepositoriesWorkspaceProps {
 
 function RowActions({ repoId, archived, jobId, onToggleArchive }: { readonly repoId: string; readonly archived: boolean; readonly jobId: string | null; readonly onToggleArchive: () => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs shrink-0">
+    <div className="flex flex-wrap items-center gap-2 font-mono text-xs shrink-0">
       {jobId ? (
-        <>
-          <Link href={`/analyses/${jobId}/metrics`} className="px-2 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:border-primary/60 transition-colors">Metrics</Link>
-          <Link href={`/analyses/${jobId}/findings`} className="px-2 py-1 rounded border border-warning/35 bg-warning-container/70 text-on-warning-container hover:bg-warning-container transition-colors">Findings</Link>
-          <Link href={`/analyses/${jobId}/graph`} className="px-2 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:border-primary/60 transition-colors">Graph</Link>
-          <Link href={`/analyses/${jobId}/diagrams`} className="px-2 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:border-primary/60 transition-colors">Diagrams 18</Link>
-        </>
+        <Link
+          href={`/analyses/${jobId}/metrics`}
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary text-on-primary font-semibold hover:brightness-105 shadow-btn-primary transition-all"
+        >
+          <span>Open Analysis</span>
+          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+        </Link>
       ) : null}
-      <Link href={`/repositories/${repoId}`} className="ml-1 px-3 py-1 rounded bg-primary text-on-primary font-semibold hover:brightness-105 shadow-btn-primary transition-all">
+      <Link
+        href={`/repositories/${repoId}`}
+        className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+          jobId
+            ? "border border-outline-variant bg-surface text-on-surface hover:border-primary/60"
+            : "bg-primary text-on-primary hover:brightness-105 shadow-btn-primary"
+        }`}
+      >
         Manage
       </Link>
-      <button type="button" aria-label={archived ? "Restore repository" : "Archive repository"} title={archived ? "Restore repository" : "Archive repository"} onClick={onToggleArchive} className="p-1.5 rounded border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/50 transition-colors">
+      <button type="button" aria-label={archived ? "Restore repository" : "Archive repository"} title={archived ? "Restore repository" : "Archive repository"} onClick={onToggleArchive} className="p-1.5 rounded-lg border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/50 transition-colors">
         <Archive className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
     </div>
