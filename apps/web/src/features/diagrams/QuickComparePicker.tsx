@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { GitCompareArrows } from "lucide-react";
 import { Alert, Card } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
+import { formatCommitOptionLabel } from "@/lib/repositories/commit-format";
 
 export interface ComparableRepoItem {
   readonly id: string;
   readonly fullName: string;
   readonly defaultBranch: string;
-  readonly commits: ReadonlyArray<{ readonly commitSha: string; readonly branch: string; readonly completedAt: string }>;
+  readonly commits: ReadonlyArray<{ readonly commitSha: string; readonly commitMessage?: string | null; readonly branch: string; readonly completedAt: string }>;
 }
 
 function PickerSelectRow(props: {
@@ -35,13 +36,13 @@ function PickerSelectRow(props: {
       <label className="space-y-1 text-label-sm text-on-surface-variant">
         <span>Commit 1 (Base)</span>
         <select value={props.baseSha} onChange={(e) => props.onBaseSha(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest font-mono text-mono-sm text-on-surface">
-          {props.activeRepo?.commits.map((c) => <option key={c.commitSha} value={c.commitSha}>{c.branch} @ {c.commitSha.slice(0, 7)} ({c.completedAt.slice(0, 10)})</option>)}
+          {props.activeRepo?.commits.map((c) => <option key={c.commitSha} value={c.commitSha} title={c.commitMessage ?? undefined}>{formatCommitOptionLabel({ branch: c.branch, sha: c.commitSha, message: c.commitMessage, dateIso: c.completedAt, maxLen: 36 })}</option>)}
         </select>
       </label>
       <label className="space-y-1 text-label-sm text-on-surface-variant">
         <span>Commit 2 (Head)</span>
         <select value={props.headSha} onChange={(e) => props.onHeadSha(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest font-mono text-mono-sm text-on-surface">
-          {props.activeRepo?.commits.map((c) => <option key={c.commitSha} value={c.commitSha}>{c.branch} @ {c.commitSha.slice(0, 7)} ({c.completedAt.slice(0, 10)})</option>)}
+          {props.activeRepo?.commits.map((c) => <option key={c.commitSha} value={c.commitSha} title={c.commitMessage ?? undefined}>{formatCommitOptionLabel({ branch: c.branch, sha: c.commitSha, message: c.commitMessage, dateIso: c.completedAt, maxLen: 36 })}</option>)}
         </select>
       </label>
       <Button variant="primary" disabled={props.busy} onClick={props.onSubmit} className="h-9">

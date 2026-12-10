@@ -48,7 +48,7 @@ function RowActions({ repoId, archived, jobId, onToggleArchive }: { readonly rep
 }
 
 function RepositoryRow({ item, onToggleArchive }: { readonly item: RepositoryWithLatestJob; readonly onToggleArchive: (id: string, archive: boolean) => void }) {
-  const { repository: r, latestJob, qualityBadge } = item;
+  const { repository: r, latestJob, latestCommitMessage, qualityBadge } = item;
   const completedJobId = latestJob?.status === "completed" ? latestJob.id : null;
   const metaParts = [
     completedJobId ? "snapshot ready" : latestJob?.status ?? "not analyzed",
@@ -70,7 +70,14 @@ function RepositoryRow({ item, onToggleArchive }: { readonly item: RepositoryWit
         {r.validation_status === "rejected" && r.validation_message ? (
           <p className="font-mono text-xs text-error mt-0.5">{r.validation_message}</p>
         ) : (
-          <p className="font-mono text-xs text-on-surface-variant mt-0.5 truncate">{metaParts.join(" · ")}</p>
+          <>
+            <p className="font-mono text-xs text-on-surface-variant mt-0.5 truncate">{metaParts.join(" · ")}</p>
+            {latestCommitMessage ? (
+              <p className="text-xs text-on-surface-variant/90 mt-0.5 truncate" title={latestCommitMessage}>
+                “{latestCommitMessage}”
+              </p>
+            ) : null}
+          </>
         )}
       </div>
       <div className="shrink-0">

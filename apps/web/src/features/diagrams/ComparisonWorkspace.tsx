@@ -18,6 +18,8 @@ export interface ComparisonWorkspaceProps {
   readonly headSnapshotId: string;
   readonly baseSha: string;
   readonly headSha: string;
+  readonly baseCommitMessage?: string | null;
+  readonly headCommitMessage?: string | null;
   readonly availabilities: readonly DiagramAvailability[];
   readonly baseNodes: readonly GraphNodeRecord[];
   readonly baseEdges: readonly GraphEdgeRecord[];
@@ -91,53 +93,64 @@ function useComparisonDiff(comparisonId: string) {
   return { diff, diffError };
 }
 
+function ComparisonHeaderBar(props: {
+  readonly repositoryId: string;
+  readonly repositoryName: string;
+  readonly baseSha: string;
+  readonly headSha: string;
+  readonly baseMsg?: string | null;
+  readonly headMsg?: string | null;
+  readonly viewMode: CompareViewMode;
+  readonly onViewMode: (m: CompareViewMode) => void;
+  readonly onSwap: () => void;
+}) {
+  const pairMsg = props.baseMsg || props.headMsg ? `${props.baseMsg ?? props.baseSha.slice(0, 7)} → ${props.headMsg ?? props.headSha.slice(0, 7)}` : null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-1 min-w-0">
+        <h1 className="font-title text-headline-md text-on-surface">Compare Commits: {props.repositoryName}</h1>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-mono-sm text-on-surface-variant">
+          <Badge tone="neutral">Commit 1 · {props.baseSha.slice(0, 7)}</Badge><span>→</span><Badge tone="secondary">Commit 2 · {props.headSha.slice(0, 7)}</Badge>
+        </div>
+        {pairMsg ? <p className="text-xs text-on-surface-variant truncate max-w-2xl" title={pairMsg}>{pairMsg}</p> : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex items-center rounded-xl bg-surface p-1 border border-outline-variant shadow-sm" role="tablist" aria-label="Comparison view mode">
+          <button type="button" role="tab" aria-selected={props.viewMode === "side-by-side"} onClick={() => props.onViewMode("side-by-side")} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md font-medium transition-colors ${props.viewMode === "side-by-side" ? "bg-primary text-on-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}>
+            <Columns2 className="w-4 h-4" aria-hidden="true" />Side-by-Side
+          </button>
+          <button type="button" role="tab" aria-selected={props.viewMode === "overlay"} onClick={() => props.onViewMode("overlay")} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md font-medium transition-colors ${props.viewMode === "overlay" ? "bg-primary text-on-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}>
+            <Layers className="w-4 h-4" aria-hidden="true" />Overlay Diff
+          </button>
+        </div>
+        <Button size="sm" variant="outline" onClick={props.onSwap}><ArrowLeftRight className="w-4 h-4" aria-hidden="true" />Swap commits</Button>
+        <Link href={`/repositories/${props.repositoryId}`} className="text-label-md text-secondary hover:underline px-1">Back to repo</Link>
+      </div>
+    </div>
+  );
+}
+
 export function ComparisonWorkspace(props: ComparisonWorkspaceProps) {
   const [swapped, setSwapped] = useState(false);
   const [viewMode, setViewMode] = useState<CompareViewMode>("side-by-side");
   const { diff, diffError } = useComparisonDiff(props.comparisonId);
 
-  const activeBaseId = swapped ? props.headSnapshotId : props.baseSnapshotId;
-  const activeHeadId = swapped ? props.baseSnapshotId : props.headSnapshotId;
-  const activeBaseSha = swapped ? props.headSha : props.baseSha;
-  const activeHeadSha = swapped ? props.baseSha : props.headSha;
-  const activeBaseNodes = swapped ? props.headNodes : props.baseNodes;
-  const activeBaseEdges = swapped ? props.headEdges : props.baseEdges;
-  const activeHeadNodes = swapped ? props.baseNodes : props.headNodes;
-  const activeHeadEdges = swapped ? props.baseEdges : props.headEdges;
+  const active = swapped
+    ? { baseId: props.headSnapshotId, headId: props.baseSnapshotId, baseSha: props.headSha, headSha: props.baseSha, baseMsg: props.headCommitMessage, headMsg: props.baseCommitMessage, baseNodes: props.headNodes, baseEdges: props.headEdges, headNodes: props.baseNodes, headEdges: props.baseEdges }
+    : { baseId: props.baseSnapshotId, headId: props.headSnapshotId, baseSha: props.baseSha, headSha: props.headSha, baseMsg: props.baseCommitMessage, headMsg: props.headCommitMessage, baseNodes: props.baseNodes, baseEdges: props.baseEdges, headNodes: props.headNodes, headEdges: props.headEdges };
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="font-title text-headline-md text-on-surface">Compare Commits: {props.repositoryName}</h1>
-          <div className="flex items-center gap-2 font-mono text-mono-sm text-on-surface-variant">
-            <Badge tone="neutral">Commit 1 · {activeBaseSha.slice(0, 7)}</Badge><span>→</span><Badge tone="secondary">Commit 2 · {activeHeadSha.slice(0, 7)}</Badge>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-xl bg-surface p-1 border border-outline-variant shadow-sm" role="tablist" aria-label="Comparison view mode">
-            <button type="button" role="tab" aria-selected={viewMode === "side-by-side"} onClick={() => setViewMode("side-by-side")} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md font-medium transition-colors ${viewMode === "side-by-side" ? "bg-primary text-on-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}>
-              <Columns2 className="w-4 h-4" aria-hidden="true" />Side-by-Side
-            </button>
-            <button type="button" role="tab" aria-selected={viewMode === "overlay"} onClick={() => setViewMode("overlay")} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md font-medium transition-colors ${viewMode === "overlay" ? "bg-primary text-on-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}>
-              <Layers className="w-4 h-4" aria-hidden="true" />Overlay Diff
-            </button>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => setSwapped((s) => !s)}><ArrowLeftRight className="w-4 h-4" aria-hidden="true" />Swap commits</Button>
-          <Link href={`/repositories/${props.repositoryId}`} className="text-label-md text-secondary hover:underline px-1">Back to repo</Link>
-        </div>
-      </div>
-
+      <ComparisonHeaderBar repositoryId={props.repositoryId} repositoryName={props.repositoryName} baseSha={active.baseSha} headSha={active.headSha} baseMsg={active.baseMsg} headMsg={active.headMsg} viewMode={viewMode} onViewMode={setViewMode} onSwap={() => setSwapped((s) => !s)} />
       {diffError ? <Alert tone="warning">{diffError}</Alert> : null}
       {diff && !diff.compatible ? <Alert tone="warning"><strong>Extractor/config mismatch ({diff.incompatibleReason}):</strong> Side-by-Side still works; reanalyze the older commit for strict Overlay Diff compatibility.</Alert> : null}
       {diff && diff.compatible ? <ComparisonSummaryStrip diff={diff} /> : null}
-
       {viewMode === "side-by-side" ? (
-        <ComparisonSideBySideView baseSnapshotId={activeBaseId} headSnapshotId={activeHeadId} baseSha={activeBaseSha} headSha={activeHeadSha} availabilities={props.availabilities} baseNodes={activeBaseNodes} baseEdges={activeBaseEdges} headNodes={activeHeadNodes} headEdges={activeHeadEdges} />
+        <ComparisonSideBySideView baseSnapshotId={active.baseId} headSnapshotId={active.headId} baseSha={active.baseSha} headSha={active.headSha} availabilities={props.availabilities} baseNodes={active.baseNodes} baseEdges={active.baseEdges} headNodes={active.headNodes} headEdges={active.headEdges} />
       ) : (
         <div className="space-y-3">
-          <OverlayColorLegend baseSha={activeBaseSha} headSha={activeHeadSha} />
-          <DiagramsWorkspace analysisSnapshotId={activeHeadId} compareSnapshotId={activeBaseId} availabilities={props.availabilities} graphNodes={activeHeadNodes} graphEdges={activeHeadEdges} />
+          <OverlayColorLegend baseSha={active.baseSha} headSha={active.headSha} />
+          <DiagramsWorkspace analysisSnapshotId={active.headId} compareSnapshotId={active.baseId} availabilities={props.availabilities} graphNodes={active.headNodes} graphEdges={active.headEdges} />
         </div>
       )}
     </div>

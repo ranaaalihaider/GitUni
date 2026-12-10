@@ -24,6 +24,7 @@ export interface RepositoryDetailWorkspaceProps {
   readonly initialJobs: readonly AnalysisJobRecord[];
   readonly comparisons: readonly CommitComparisonRecord[];
   readonly qualityByJobId?: Readonly<Record<string, QualityBadgeSummary>>;
+  readonly commitMessagesBySha?: Readonly<Record<string, string>>;
 }
 
 function BranchCommitCard(props: {
@@ -74,7 +75,7 @@ function JobQuickLinks({ jobId }: { readonly jobId: string }) {
   );
 }
 
-function JobHistoryCard({ jobs, qualityByJobId, onRetry }: { readonly jobs: readonly AnalysisJobRecord[]; readonly qualityByJobId?: Readonly<Record<string, QualityBadgeSummary>>; readonly onRetry: (id: string) => void }) {
+function JobHistoryCard({ jobs, qualityByJobId, commitMessagesBySha, onRetry }: { readonly jobs: readonly AnalysisJobRecord[]; readonly qualityByJobId?: Readonly<Record<string, QualityBadgeSummary>>; readonly commitMessagesBySha?: Readonly<Record<string, string>>; readonly onRetry: (id: string) => void }) {
   return (
     <Card className="p-6 space-y-4">
       <h2 className="font-title text-title-lg text-on-surface">Analysis history ({jobs.length})</h2>
@@ -82,24 +83,28 @@ function JobHistoryCard({ jobs, qualityByJobId, onRetry }: { readonly jobs: read
         <p className="text-body-md text-on-surface-variant">No analysis jobs queued yet.</p>
       ) : (
         <ul className="divide-y divide-outline-variant">
-          {jobs.map((j) => (
-            <li key={j.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <JobStatusBadge status={j.status} stage={j.stage} progress={j.progress} />
-                  {qualityByJobId?.[j.id] ? <QualityGradeBadge badge={qualityByJobId[j.id]!} /> : null}
-                  <span className="font-mono text-mono-sm text-on-surface">{j.branch} @ {j.commit_sha.slice(0, 7)}</span>
-                  <Badge tone="neutral">{j.trigger}</Badge>
+          {jobs.map((j) => {
+            const msg = commitMessagesBySha?.[j.commit_sha];
+            return (
+              <li key={j.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <JobStatusBadge status={j.status} stage={j.stage} progress={j.progress} />
+                    {qualityByJobId?.[j.id] ? <QualityGradeBadge badge={qualityByJobId[j.id]!} /> : null}
+                    <span className="font-mono text-mono-sm text-on-surface">{j.branch} @ {j.commit_sha.slice(0, 7)}</span>
+                    <Badge tone="neutral">{j.trigger}</Badge>
+                  </div>
+                  {msg ? <p className="text-xs text-on-surface-variant truncate max-w-2xl" title={msg}>{msg}</p> : null}
+                  {j.failure_message ? <p className="text-body-sm text-error">{j.failure_message}</p> : null}
                 </div>
-                {j.failure_message ? <p className="text-body-sm text-error">{j.failure_message}</p> : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {j.status === "completed" ? <JobQuickLinks jobId={j.id} /> : null}
-                {j.status === "failed" && j.is_retriable ? <Button size="sm" variant="outline" onClick={() => onRetry(j.id)}>Retry</Button> : null}
-                <DeleteCommitAnalysisButton analysisId={j.id} commitSha={j.commit_sha} variant="icon" />
-              </div>
-            </li>
-          ))}
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {j.status === "completed" ? <JobQuickLinks jobId={j.id} /> : null}
+                  {j.status === "failed" && j.is_retriable ? <Button size="sm" variant="outline" onClick={() => onRetry(j.id)}>Retry</Button> : null}
+                  <DeleteCommitAnalysisButton analysisId={j.id} commitSha={j.commit_sha} variant="icon" />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>
@@ -201,7 +206,32 @@ function useRepositoryActions(repository: RepositoryRecord) {
   return { branches, branch, setBranch, commits, selectedSha, setSelectedSha, baseSha, setBaseSha, headSha, setHeadSha, busy, feedback, loadBranchesAndCommits, runAnalysis, handleCompare, handleRetry, handleDelete };
 }
 
-export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons, qualityByJobId }: RepositoryDetailWorkspaceProps) {
+function QueuedComparisonsCard({ comparisons, commitMessagesBySha }: { readonly comparisons: readonly CommitComparisonRecord[]; readonly commitMessagesBySha?: Readonly<Record<string, string>> }) {
+  if (comparisons.length === 0) return null;
+  return (
+    <Card className="p-6 space-y-2">
+      <h2 className="font-title text-title-lg text-on-surface">Queued commit comparisons ({comparisons.length})</h2>
+      {comparisons.map((c) => {
+        const baseMsg = commitMessagesBySha?.[c.base_commit_sha];
+        const headMsg = commitMessagesBySha?.[c.head_commit_sha];
+        const pairTitle = `${baseMsg ?? c.base_commit_sha.slice(0, 7)} → ${headMsg ?? c.head_commit_sha.slice(0, 7)}`;
+        return (
+          <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-outline-variant/60 last:border-0">
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-mono-sm text-on-surface-variant flex items-center gap-2">
+                {c.base_commit_sha.slice(0, 7)} → {c.head_commit_sha.slice(0, 7)} <Badge tone={c.status === "ready" ? "success" : "neutral"}>{c.status}</Badge>
+              </p>
+              {baseMsg || headMsg ? <p className="text-xs text-on-surface-variant truncate max-w-2xl" title={pairTitle}>{pairTitle}</p> : null}
+            </div>
+            <Link href={`/compare/${c.id}`} className="text-label-md text-secondary hover:underline shrink-0">Open comparison</Link>
+          </div>
+        );
+      })}
+    </Card>
+  );
+}
+
+export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons, qualityByJobId, commitMessagesBySha }: RepositoryDetailWorkspaceProps) {
   const { jobs } = useRealtimeRepositoryJobs(repository.id, initialJobs);
   const actions = useRepositoryActions(repository);
   const latestCompleted = jobs.find((j) => j.status === "completed");
@@ -223,23 +253,9 @@ export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons
       </div>
       {actions.feedback ? <Alert tone={actions.feedback.tone}>{actions.feedback.text}</Alert> : null}
       <BranchCommitCard branches={actions.branches} branch={actions.branch} commits={actions.commits} selectedSha={actions.selectedSha} busy={actions.busy} onLoad={actions.loadBranchesAndCommits} onBranchChange={actions.setBranch} onShaChange={actions.setSelectedSha} onAnalyze={actions.runAnalysis} />
-      <JobHistoryCard jobs={jobs} qualityByJobId={qualityByJobId} onRetry={actions.handleRetry} />
+      <JobHistoryCard jobs={jobs} qualityByJobId={qualityByJobId} commitMessagesBySha={commitMessagesBySha} onRetry={actions.handleRetry} />
       <TwoCommitCompareCard commits={actions.commits} baseSha={actions.baseSha} headSha={actions.headSha} onBaseChange={actions.setBaseSha} onHeadChange={actions.setHeadSha} onCompare={actions.handleCompare} loading={actions.busy} />
-      {comparisons.length > 0 ? (
-        <Card className="p-6 space-y-2">
-          <h2 className="font-title text-title-lg text-on-surface">Queued commit comparisons ({comparisons.length})</h2>
-          {comparisons.map((c) => (
-            <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-outline-variant/60 last:border-0">
-              <p className="font-mono text-mono-sm text-on-surface-variant flex items-center gap-2">
-                {c.base_commit_sha.slice(0, 7)} → {c.head_commit_sha.slice(0, 7)} <Badge tone={c.status === "ready" ? "success" : "neutral"}>{c.status}</Badge>
-              </p>
-              <Link href={`/compare/${c.id}`} className="text-label-md text-secondary hover:underline">
-                Open comparison
-              </Link>
-            </div>
-          ))}
-        </Card>
-      ) : null}
+      <QueuedComparisonsCard comparisons={comparisons} commitMessagesBySha={commitMessagesBySha} />
     </div>
   );
 }

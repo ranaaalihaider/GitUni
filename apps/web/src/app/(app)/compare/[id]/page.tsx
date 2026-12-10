@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceSupabaseClient } from "@/lib/supabase/admin";
 import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
 import { listAllDiagramAvailabilities } from "@/lib/diagrams/availability";
+import { getCommitMessagesForRepo } from "@/lib/repositories/commit-messages";
 import { ComparisonWorkspace } from "@/features/diagrams/ComparisonWorkspace";
 
 async function resolveMissingSnapshots(cmp: {
@@ -67,7 +68,12 @@ export default async function CompareDetailPage({ params }: { readonly params: P
   if (!baseId || !headId) {
     return <WaitingComparisonCard baseSha={String(cmp.base_commit_sha)} headSha={String(cmp.head_commit_sha)} repoId={String(cmp.repository_id)} />;
   }
-  const [baseData, headData] = await Promise.all([loadDiagramSnapshotData(baseId), loadDiagramSnapshotData(headId)]);
+  const [owner = "", ...nameParts] = repoName.split("/");
+  const [baseData, headData, commitMessages] = await Promise.all([
+    loadDiagramSnapshotData(baseId),
+    loadDiagramSnapshotData(headId),
+    getCommitMessagesForRepo(String(cmp.repository_id), [String(cmp.base_commit_sha), String(cmp.head_commit_sha)], { owner, name: nameParts.join("/") }),
+  ]);
   if (!baseData || !headData) return <Card className="p-8 text-center text-body-md text-on-surface-variant">Graph snapshot data is not available for this comparison pair yet.</Card>;
 
   return (
@@ -75,6 +81,8 @@ export default async function CompareDetailPage({ params }: { readonly params: P
       comparisonId={String(cmp.id)} repositoryId={String(cmp.repository_id)} repositoryName={repoName}
       baseSnapshotId={baseId} headSnapshotId={headId}
       baseSha={String(cmp.base_commit_sha)} headSha={String(cmp.head_commit_sha)}
+      baseCommitMessage={commitMessages[String(cmp.base_commit_sha)] ?? null}
+      headCommitMessage={commitMessages[String(cmp.head_commit_sha)] ?? null}
       availabilities={listAllDiagramAvailabilities(headData)}
       baseNodes={baseData.nodes} baseEdges={baseData.edges}
       headNodes={headData.nodes} headEdges={headData.edges}

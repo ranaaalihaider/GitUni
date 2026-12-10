@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FolderGit2 } from "lucide-react";
+import { ArrowLeft, FolderGit2, GitCommit } from "lucide-react";
 import { Alert } from "@/components/ui/Primitives";
 import { SnapshotSelector } from "@/components/shell/SnapshotSelector";
 import { AnalysisTabsNav } from "@/features/analysis/AnalysisTabsNav";
@@ -38,12 +38,20 @@ function AnalysisCompactBar({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <CompareCommitTrigger repositoryId={repository.id} currentCommitSha={snapshot.commit_sha} currentBranch={snapshot.branch} siblingSnapshots={siblingSnapshots} />
-          <div className="w-60 sm:w-64">
+          <div className="w-64 sm:w-80">
             <SnapshotSelector repositoryName={repository.full_name} snapshots={siblingSnapshots} selectedId={snapshot.id} baseHref="/analyses" />
           </div>
           <DeleteCommitAnalysisButton analysisId={snapshot.id} commitSha={snapshot.commit_sha} redirectTo={`/repositories/${repository.id}`} variant="icon" />
         </div>
       </div>
+      {ctx.commitMessage ? (
+        <div className="px-4 pb-2.5 -mt-1 flex items-center gap-1.5 text-xs text-on-surface-variant min-w-0">
+          <GitCommit className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+          <span className="font-mono font-semibold text-on-surface shrink-0">{snapshot.commit_sha.slice(0, 7)}</span>
+          <span className="text-outline shrink-0">·</span>
+          <p className="truncate text-on-surface-variant" title={ctx.commitMessage}>{ctx.commitMessage}</p>
+        </div>
+      ) : null}
       <div className="px-4 py-2.5 bg-surface/75 border-t border-outline-variant/85 rounded-b-xl">
         <AnalysisTabsNav snapshotId={snapshot.id} findingCount={findingCount} secretFindingCount={secretFindingCount} />
       </div>

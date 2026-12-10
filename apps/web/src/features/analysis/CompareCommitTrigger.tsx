@@ -13,6 +13,7 @@ export interface CompareCommitTriggerProps {
   readonly siblingSnapshots: ReadonlyArray<{
     readonly id: string;
     readonly commitSha: string;
+    readonly commitMessage?: string | null;
     readonly branch: string;
     readonly createdAt: string;
   }>;
@@ -28,7 +29,7 @@ function SiblingCommitPopover(props: {
   readonly onPick: (baseSha: string, branch: string) => void;
 }) {
   return (
-    <div className="absolute right-0 mt-2 w-72 rounded-xl border border-outline-variant bg-surface-container-lowest shadow-elevated p-3 z-40 space-y-2">
+    <div className="absolute right-0 mt-2 w-80 rounded-xl border border-outline-variant bg-surface-container-lowest shadow-elevated p-3 z-40 space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-label-md font-semibold text-on-surface">Compare with {props.currentCommitSha.slice(0, 7)}</span>
         <button type="button" onClick={props.onClose} className="text-label-sm text-on-surface-variant hover:text-on-surface">Close</button>
@@ -45,9 +46,12 @@ function SiblingCommitPopover(props: {
         <ul className="divide-y divide-outline-variant max-h-56 overflow-y-auto">
           {props.commits.map((s) => (
             <li key={s.id} className="py-1.5">
-              <button type="button" disabled={props.busySha !== null} onClick={() => props.onPick(s.commitSha, s.branch)} className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-surface flex items-center justify-between gap-2 text-body-sm transition-colors">
-                <span className="font-mono text-mono-sm text-on-surface">{s.branch} @ {s.commitSha.slice(0, 7)}</span>
-                <span className="text-label-sm text-secondary font-medium">{props.busySha === s.commitSha ? "Opening…" : "Compare →"}</span>
+              <button type="button" disabled={props.busySha !== null} onClick={() => props.onPick(s.commitSha, s.branch)} title={s.commitMessage ?? undefined} className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-surface flex items-center justify-between gap-2 text-body-sm transition-colors">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-mono text-mono-sm text-on-surface">{s.branch} @ {s.commitSha.slice(0, 7)}</span>
+                  {s.commitMessage ? <span className="block text-xs text-on-surface-variant truncate">{s.commitMessage}</span> : null}
+                </span>
+                <span className="text-label-sm text-secondary font-medium shrink-0">{props.busySha === s.commitSha ? "Opening…" : "Compare →"}</span>
               </button>
             </li>
           ))}

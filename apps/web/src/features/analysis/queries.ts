@@ -9,6 +9,7 @@ import type {
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { fetchAllPaged } from "@/lib/supabase/paginate";
 import { getOrCreateQualityBadgeForSnapshot } from "@/features/quality/service";
+import { getCommitMessagesForRepo } from "@/lib/repositories/commit-messages";
 
 export interface SnapshotHeaderContext {
   readonly snapshot: AnalysisSnapshotRecord;
@@ -18,9 +19,11 @@ export interface SnapshotHeaderContext {
     readonly html_url: string;
     readonly is_private: boolean;
   };
+  readonly commitMessage: string | null;
   readonly siblingSnapshots: ReadonlyArray<{
     readonly id: string;
     readonly commitSha: string;
+    readonly commitMessage: string | null;
     readonly branch: string;
     readonly createdAt: string;
   }>;
@@ -42,37 +45,29 @@ export async function getSnapshotHeaderContext(idOrJobId: string): Promise<Snaps
   if (!snap) return null;
 
   const [repoRes, siblingsRes, findingsCountRes, secretCountRes, qualityBadge] = await Promise.all([
-    supabase
-      .from("repositories")
-      .select("id, full_name, html_url, is_private")
-      .eq("id", snap.repository_id)
-      .single(),
-    supabase
-      .from("analysis_snapshots")
-      .select("id, commit_sha, branch, completed_at")
-      .eq("repository_id", snap.repository_id)
-      .order("completed_at", { ascending: false })
-      .limit(20),
-    supabase
-      .from("findings")
-      .select("id", { count: "exact", head: true })
-      .eq("snapshot_id", snap.id)
-      .neq("severity", "info"),
-    supabase
-      .from("findings")
-      .select("id", { count: "exact", head: true })
-      .eq("snapshot_id", snap.id)
-      .eq("category", "security_secret"),
+    supabase.from("repositories").select("id, full_name, html_url, is_private").eq("id", snap.repository_id).single(),
+    supabase.from("analysis_snapshots").select("id, commit_sha, branch, completed_at").eq("repository_id", snap.repository_id).order("completed_at", { ascending: false }).limit(20),
+    supabase.from("findings").select("id", { count: "exact", head: true }).eq("snapshot_id", snap.id).neq("severity", "info"),
+    supabase.from("findings").select("id", { count: "exact", head: true }).eq("snapshot_id", snap.id).eq("category", "security_secret"),
     getOrCreateQualityBadgeForSnapshot(snap),
   ]);
-
   if (!repoRes.data) return null;
+
+  const siblingRows = siblingsRes.data ?? [];
+  const [owner = "", ...nameParts] = String(repoRes.data.full_name).split("/");
+  const commitMessages = await getCommitMessagesForRepo(
+    snap.repository_id,
+    [snap.commit_sha, ...siblingRows.map((s) => String(s.commit_sha))],
+    { owner, name: nameParts.join("/"), branch: snap.branch },
+  );
   return {
     snapshot: snap,
     repository: repoRes.data,
-    siblingSnapshots: (siblingsRes.data ?? []).map((s) => ({
+    commitMessage: commitMessages[snap.commit_sha] ?? null,
+    siblingSnapshots: siblingRows.map((s) => ({
       id: String(s.id),
       commitSha: String(s.commit_sha),
+      commitMessage: commitMessages[String(s.commit_sha)] ?? null,
       branch: String(s.branch),
       createdAt: String(s.completed_at),
     })),
