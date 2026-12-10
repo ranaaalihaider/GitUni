@@ -63,34 +63,50 @@ function formatTieredFiles(files: readonly GraphNodeRecord[], routeVerbs: Readon
   return out;
 }
 
-export function buildRepoArchitectureDigest(data: DiagramSnapshotData): string {
-  const sig = collectArchitecturalSignals(data.nodes, data.edges, data.symbols);
-  const files = data.nodes.filter((n) => n.kind === "file" && !n.is_test && !n.is_config);
-  const roleById = new Map(files.map((f) => [f.id, f.role]));
+function formatCompactFlows(data: DiagramSnapshotData, roleById: ReadonlyMap<string, string>): string[] {
   const callPairs = new Set(
     data.edges
       .filter((e) => e.type === "calls" || e.type === "renders" || e.type === "api_call")
       .map((e) => `${e.source_id}|${e.target_id}`),
   );
-  const codeEdges = data.edges
+  const bySource = new Map<string, Map<string, Set<string>>>();
+  const sorted = data.edges
     .filter((e) => !e.meta.factual_barrel_hop && !e.is_type_only && e.type !== "external_use" && e.type !== "route_wraps" && e.type !== "db_access")
     .filter((e) => !(e.type === "imports_runtime" && callPairs.has(`${e.source_id}|${e.target_id}`)))
     .sort((a, b) => edgePriority(a, roleById) - edgePriority(b, roleById))
-    .slice(0, 140)
-    .map((e) => `- ${e.source_id} --[${e.type}${e.is_violation ? ` !${e.violation_type}` : ""}]--> ${e.target_id}`);
+    .slice(0, 140);
 
+  for (const e of sorted) {
+    const kind = `${e.type}${e.is_violation ? "!" : ""}`;
+    const m = bySource.get(e.source_id) ?? new Map<string, Set<string>>();
+    const s = m.get(kind) ?? new Set<string>();
+    s.add(e.target_id);
+    m.set(kind, s);
+    bySource.set(e.source_id, m);
+  }
+  return Array.from(bySource.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([src, groups]) => {
+      const parts = Array.from(groups.entries()).map(([k, tgts]) => `${k}: ${Array.from(tgts).join(", ")}`);
+      return `- ${src} -> ${parts.join(" ; ")}`;
+    });
+}
+
+export function buildRepoArchitectureDigest(data: DiagramSnapshotData): string {
+  const sig = collectArchitecturalSignals(data.nodes, data.edges, data.symbols);
+  const files = data.nodes.filter((n) => n.kind === "file" && !n.is_test && !n.is_config);
+  const roleById = new Map(files.map((f) => [f.id, f.role]));
+  const flowLines = formatCompactFlows(data, roleById);
   const dbLines = collapseDbAccessEdges(data.edges);
-  const dbModels = data.schemaEntities.filter((e) => e.kind.toLowerCase() !== "enum").map((e) => `${e.orm}:${e.name}`).slice(0, 24);
-  const pkgs = data.nodes.filter((n) => n.kind === "external_package").map((n) => n.label).slice(0, 20);
+  const dbModels = data.schemaEntities.filter((e) => e.kind.toLowerCase() !== "enum").map((e) => e.name).slice(0, 24);
 
   return [
     `Repository: ${data.repository.full_name} (${data.branch} @ ${data.commitSha.slice(0, 7)})`,
     `ORM/DB Stack: ${sig.dbStackLabel}`,
     ...formatTieredFiles(files, sig.routeVerbsByPath),
-    `Key Runtime Flows (${codeEdges.length}):`, ...codeEdges,
+    `Key Runtime Flows (${flowLines.length} sources):`, ...flowLines,
     `Database Access Flows (${dbLines.length}):`, ...dbLines,
     `Database Models: ${dbModels.join(", ") || "None"}`,
-    `External Packages: ${pkgs.join(", ") || "None"}`,
   ].join("\n");
 }
 

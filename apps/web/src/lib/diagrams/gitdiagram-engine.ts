@@ -94,6 +94,7 @@ function sanitizeMermaidOutput(raw: string): string | null {
     .replace(/```\s*$/i, "")
     .split(/\r?\n/)
     .filter((l) => !/^\s*click\s+/i.test(l))
+    .map((l) => l.replace(/(\s)--\|([^|]+)\|(\s)/g, "$1-->|$2|$3"))
     .join("\n")
     .trim();
   const normalized = stripped.replace(/^graph\s+(TD|TB|LR|RL)/i, "flowchart $1");
@@ -162,7 +163,7 @@ export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshot
         model,
         temperature: 0.2,
         reasoning_effort: "low",
-        max_completion_tokens: 6000,
+        max_completion_tokens: 4000,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: digest },
