@@ -215,8 +215,10 @@ export function buildApiDataFlow(data: DiagramSnapshotData, opts: NormalizedDiag
   const scaled = scaleAndAggregateGraph(nodes, edges, { ...opts, detailLevel: "file" });
   const enriched = scaled.dNodes.map((dn) => {
     const raw = rawMap.get(dn.id);
+    const verbs = sig.routeVerbsByPath.get(dn.id);
     const tags = raw ? detectNodePatternTags(raw, sig) : [];
-    const tagStr = tags.length > 0 ? ` [${tags.join("·")}]` : "";
+    const parts = [...(verbs && verbs.length > 0 ? [verbs.join(",")] : []), ...tags];
+    const tagStr = parts.length > 0 ? ` [${parts.join(" · ")}]` : "";
     return { ...dn, label: `${dn.label}${tagStr}`, group: resolveFlowStageGroup(raw) };
   });
   const apiUnresolved = data.unresolved.filter((u) => u.kind === "api_call_unmatched" || u.kind === "api_call_ambiguous");

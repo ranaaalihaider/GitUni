@@ -27,11 +27,7 @@ const GROUP_TITLES: Readonly<Record<string, string>> = {
 };
 
 function cleanText(raw: string, maxLen = 44): string {
-  const cleaned = raw
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/["'`<>[\]{}()|;]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const cleaned = raw.replace(/[\r\n\t]+/g, " ").replace(/["'`<>[\]{}()|;]/g, "").replace(/\s+/g, " ").trim();
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1)}…` : cleaned || "node";
 }
 
@@ -43,25 +39,18 @@ function cleanIdentifier(raw: string, fallback: string): string {
 
 function formatMermaidClassMember(raw: string, isMethod: boolean): string {
   const vis = /^[+\-#]/.test(raw) ? raw[0]! : "+";
-  const body = raw.replace(/^[+\-#]/, "").trim();
-  const safe = body
-    .replace(/<([^<>]+)>/g, "~$1~")
-    .replace(/[{}|;"'`[\]]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const safe = raw.replace(/^[+\-#]/, "").trim().replace(/<([^<>]+)>/g, "~$1~").replace(/[{}|;"'`[\]]/g, "").replace(/\s+/g, " ").trim();
   if (!isMethod) {
     const [namePart, typePart] = safe.split(":").map((s) => s.trim());
     const cleanName = cleanIdentifier(namePart ?? "field", "field").slice(0, 26);
     const cleanType = typePart ? typePart.replace(/[^a-zA-Z0-9_~?, ]/g, "").trim().slice(0, 22) : "";
     return cleanType ? `${vis}${cleanName} : ${cleanType}` : `${vis}${cleanName}`;
   }
-  const parenStart = safe.indexOf("(");
-  const parenEnd = safe.lastIndexOf(")");
-  const fnName = cleanIdentifier(parenStart > 0 ? safe.slice(0, parenStart) : safe.replace(/\(\)$/, ""), "method").slice(0, 26);
-  const rawParams = parenStart > 0 && parenEnd > parenStart ? safe.slice(parenStart + 1, parenEnd) : "";
-  const cleanParams = rawParams.replace(/[^a-zA-Z0-9_:,?~ ]/g, "").trim().slice(0, 28);
-  const afterParen = parenEnd > 0 ? safe.slice(parenEnd + 1).replace(/^:\s*/, "") : "";
-  const cleanRet = afterParen.replace(/[^a-zA-Z0-9_~?]/g, "").trim().slice(0, 20);
+  const pStart = safe.indexOf("(");
+  const pEnd = safe.lastIndexOf(")");
+  const fnName = cleanIdentifier(pStart > 0 ? safe.slice(0, pStart) : safe.replace(/\(\)$/, ""), "method").slice(0, 26);
+  const cleanParams = (pStart > 0 && pEnd > pStart ? safe.slice(pStart + 1, pEnd) : "").replace(/[^a-zA-Z0-9_:,?~ ]/g, "").trim().slice(0, 34);
+  const cleanRet = (pEnd > 0 ? safe.slice(pEnd + 1).replace(/^:\s*/, "") : "").replace(/[^a-zA-Z0-9_~?]/g, "").trim().slice(0, 28);
   return cleanRet ? `${vis}${fnName}(${cleanParams}) ${cleanRet}` : `${vis}${fnName}(${cleanParams})`;
 }
 
@@ -114,8 +103,8 @@ function compileClassMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
     idToDiagramNode[cid] = n.id;
 
     const stereo = String(n.attrs.stereotype ?? "class");
-    const members = Array.isArray(n.attrs.members) ? (n.attrs.members as string[]).slice(0, 8) : [];
-    const methods = Array.isArray(n.attrs.methods) ? (n.attrs.methods as string[]).slice(0, 8) : [];
+    const members = Array.isArray(n.attrs.members) ? (n.attrs.members as string[]).slice(0, 14) : [];
+    const methods = Array.isArray(n.attrs.methods) ? (n.attrs.methods as string[]).slice(0, 12) : [];
     lines.push(`  class ${cid} {`);
     lines.push(`    <<${cleanText(stereo, 18)}>>`);
     for (const m of members) lines.push(`    ${formatMermaidClassMember(m, false)}`);
@@ -222,6 +211,19 @@ function appendFlowClassDefs(lines: string[]): void {
   lines.push("  classDef diffModified fill:#FEF3C7,stroke:#B45309,color:#78350F,stroke-width:2px");
 }
 
+function formatFlowEdgeCaption(def: DiagramDefinitionV1, e: DiagramEdge): string {
+  let base = e.kind;
+  if (def.diagram_type === "server_client_boundary") {
+    if (e.kind === "renders") base = "RSC → Client";
+    else if (e.kind === "api_call") base = "fetch() API";
+    else if (e.kind === "server_action_call") base = "Server Action";
+    else if (e.kind === "db_access") base = "Prisma/DB";
+  }
+  const violTag = e.attrs.is_violation && e.attrs.severity ? " · VIOLATION" : "";
+  const countSuffix = e.count > 1 ? ` x${e.count}` : "";
+  return cleanText(`${base}${countSuffix}${violTag}`, 30);
+}
+
 function emitFlowchartEdges(def: DiagramDefinitionV1, edges: readonly DiagramEdge[], nodeToMermaidId: ReadonlyMap<string, string>, lines: string[]): DiagramEdge[] {
   const emitted: DiagramEdge[] = [];
   for (const e of edges) {
@@ -229,7 +231,7 @@ function emitFlowchartEdges(def: DiagramDefinitionV1, edges: readonly DiagramEdg
     const tgt = nodeToMermaidId.get(e.target);
     if (!src || !tgt || src === tgt) continue;
     const arrow = e.style.dash ? "-.->" : "-->";
-    const edgeLabel = e.count > 1 ? `${cleanText(e.kind, 22)} x${e.count}` : cleanText(e.kind, 22);
+    const edgeLabel = formatFlowEdgeCaption(def, e);
     lines.push(`  ${src} ${arrow}|"${edgeLabel}"| ${tgt}`);
     if (e.attrs.is_violation || def.diagram_type === "circular_dependency") {
       lines.push(`  linkStyle ${emitted.length} stroke:#DC2626,stroke-width:2.5px`);

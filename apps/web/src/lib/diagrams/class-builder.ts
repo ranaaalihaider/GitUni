@@ -131,7 +131,7 @@ function formatTypedMembers(sym: CodeSymbolRecord, fallbackMethods: readonly str
     const clean = fm.replace(/\(\)$/, "");
     if (!methods.some((x) => x.slice(1).startsWith(`${clean}(`))) methods.push(`+${clean}()`);
   }
-  return { fields: fields.slice(0, 10), methods: methods.slice(0, 10) };
+  return { fields: fields.slice(0, 14), methods: methods.slice(0, 12) };
 }
 
 interface EdgeCollector {
@@ -265,8 +265,18 @@ export function buildRichClassDiagram(data: DiagramSnapshotData, opts: Normalize
 
   const col = createEdgeCollector();
   const prismaEntityNodes = wireSymbolAndPrismaEdges({ chosen, idOf, bySimpleName, data, col });
-  const allNodes = [...symNodes, ...prismaEntityNodes];
-  const notes = totalPool > chosen.length ? [{ kind: "scope", text: `Showing top ${chosen.length} classes, services, interfaces & types out of ${totalPool} (+ ${prismaEntityNodes.length} ORM entities).` }] : [];
+  const existingNames = new Set([...chosen.map((s) => s.name.toLowerCase()), ...prismaEntityNodes.map((n) => n.label.toLowerCase())]);
+  const schemaEnumNodes: DiagramNode[] = data.schemaEntities
+    .filter((e) => e.kind.toLowerCase() === "enum" && !existingNames.has(e.name.toLowerCase()))
+    .slice(0, 10)
+    .map((e) => ({
+      id: `enum:${e.id}`, kind: "class", label: e.name, group: "ORM / Schema Enums", position: { x: 0, y: 0 }, size: 30,
+      style: { fill: "#FEF3C7", stroke: "#D97706", shape: "rectangle", dash: false, opacity: 1, badges: ["enum"] },
+      attrs: { stereotype: "enum", path: e.source_path, layer: "shared", members: data.schemaFields.filter((f) => f.entity_id === e.id).map((f) => `+${f.name}`), methods: [] },
+      source_ids: [e.id], diff_status: null,
+    }));
+  const allNodes = [...symNodes, ...prismaEntityNodes, ...schemaEnumNodes];
+  const notes = totalPool > chosen.length ? [{ kind: "scope", text: `Showing top ${chosen.length} classes, services, interfaces & types out of ${totalPool} (+ ${prismaEntityNodes.length} ORM entities, ${schemaEnumNodes.length} enums).` }] : [];
   return {
     nodes: applyDeterministicLayout(allNodes, col.edges, "hierarchical"), edges: col.edges, groups: [], panels: [], unresolved: [], notes,
     layoutEngine: "dot", layoutDirection: "TB", totalNodes: Math.max(totalPool, allNodes.length), totalEdges: col.edges.length, estimatedReasons: [],
