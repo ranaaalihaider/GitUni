@@ -136,8 +136,8 @@ function scanEntropyLiteralsOnLine(file: string, lineNum: number, lineText: stri
   }
 }
 
-function unwrapFallbackString(expr: ts.Expression): string | null {
-  if (ts.isStringLiteralLike(expr)) return expr.text;
+function unwrapFallbackString(expr: ts.Expression): { readonly text: string; readonly pos: number } | null {
+  if (ts.isStringLiteralLike(expr)) return { text: expr.text, pos: expr.getStart() };
   if (ts.isAsExpression(expr) || ts.isParenthesizedExpression(expr)) return unwrapFallbackString(expr.expression);
   if (ts.isBinaryExpression(expr) && (expr.operatorToken.kind === ts.SyntaxKind.BarBarToken || expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)) {
     return unwrapFallbackString(expr.right);
@@ -148,17 +148,17 @@ function unwrapFallbackString(expr: ts.Expression): string | null {
 function extractSensitiveBinding(node: ts.Node): { readonly name: string; readonly value: string; readonly pos: number } | null {
   if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
     const val = unwrapFallbackString(node.initializer);
-    if (val !== null) return { name: node.name.text, value: val, pos: node.getStart() };
+    if (val) return { name: node.name.text, value: val.text, pos: val.pos };
   }
   if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))) {
     const val = unwrapFallbackString(node.initializer);
-    if (val !== null) return { name: node.name.text, value: val, pos: node.getStart() };
+    if (val) return { name: node.name.text, value: val.text, pos: val.pos };
   }
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
     const val = unwrapFallbackString(node.right);
-    if (val !== null) {
+    if (val) {
       const leftText = node.left.getText();
-      return { name: leftText.split(".").pop() ?? leftText, value: val, pos: node.getStart() };
+      return { name: leftText.split(".").pop() ?? leftText, value: val.text, pos: val.pos };
     }
   }
   return null;

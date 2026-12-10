@@ -17,6 +17,7 @@ const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs)$/i;
 const WHITELISTED_CONFIG =
   /(^|\/)(package\.json|tsconfig(\.[^/]+)?\.json|jsconfig\.json|next\.config\.[^/]+|pnpm-workspace\.yaml|[^/]+\.prisma|drizzle\.config\.[^/]+|[^/]+\.entity\.ts)$/i;
 const MIGRATION_SQL = /(^|\/)(migrations|drizzle|supabase)\/.*\.sql$/i;
+const ENV_FILES = /(^|\/)\.env(\.[a-z0-9_-]+)?$/i;
 
 export const MAX_ARCHIVE_BYTES = 150 * 1024 * 1024;
 export const MAX_EXTRACTED_BYTES = 100 * 1024 * 1024;
@@ -56,7 +57,8 @@ export function evaluateTarEntry(entry: {
   const allowed =
     SOURCE_EXT.test(relPath) ||
     WHITELISTED_CONFIG.test(relPath) ||
-    MIGRATION_SQL.test(relPath);
+    MIGRATION_SQL.test(relPath) ||
+    ENV_FILES.test(relPath);
   if (!allowed) {
     return { extract: false, relativePath: null, skipReason: "unsupported_ext" };
   }
