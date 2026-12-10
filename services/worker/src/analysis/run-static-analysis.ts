@@ -11,6 +11,7 @@ import { evaluateCodeSmells } from "../smells/rules.ts";
 import { extractDatabaseSchemas, type ExtractedSchemaResult } from "../schema/extract-schema.ts";
 import { buildSemanticExportIndex, isInferredTypeOnlyImport } from "./semantic.ts";
 import { buildDependencyGraph, type BuiltDependencyGraph } from "../graph/build-graph.ts";
+import { scanRepositorySecrets } from "../security/scan-secrets.ts";
 
 export const EXTRACTOR_VERSION = "1.1.0";
 
@@ -191,7 +192,8 @@ export function analyzeLocalDirectory(repoRoot: string): StaticAnalysisOutput {
     bundles, discovery, fileMetrics, symbols, m3Findings: smells.findings,
     schema, repoMetrics, extractorVersion: EXTRACTOR_VERSION, m3ConfigHash: config.configHash,
   });
-  const allFindings = [...smells.findings, ...dependencyGraph.findings];
+  const secretFindings = scanRepositorySecrets(repoRoot, bundles);
+  const allFindings = [...secretFindings, ...smells.findings, ...dependencyGraph.findings];
   const combinedConfigHash = `${config.configHash.slice(0, 32)}${dependencyGraph.configHashPart.slice(0, 32)}`;
 
   return {

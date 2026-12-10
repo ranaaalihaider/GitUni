@@ -25,29 +25,23 @@ export interface SnapshotHeaderContext {
     readonly createdAt: string;
   }>;
   readonly findingCount: number;
+  readonly secretFindingCount: number;
   readonly qualityBadge: QualityBadgeSummary;
+}
+
+async function resolveSnapshotRow(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>, idOrJobId: string): Promise<AnalysisSnapshotRecord | null> {
+  const { data: byId } = await supabase.from("analysis_snapshots").select("*").eq("id", idOrJobId).maybeSingle();
+  if (byId) return byId as AnalysisSnapshotRecord;
+  const { data: byJob } = await supabase.from("analysis_snapshots").select("*").eq("job_id", idOrJobId).maybeSingle();
+  return (byJob as AnalysisSnapshotRecord | null) ?? null;
 }
 
 export async function getSnapshotHeaderContext(idOrJobId: string): Promise<SnapshotHeaderContext | null> {
   const supabase = await createServerSupabaseClient();
-  const { data: byId } = await supabase
-    .from("analysis_snapshots")
-    .select("*")
-    .eq("id", idOrJobId)
-    .maybeSingle();
-
-  let snap = byId as AnalysisSnapshotRecord | null;
-  if (!snap) {
-    const { data: byJob } = await supabase
-      .from("analysis_snapshots")
-      .select("*")
-      .eq("job_id", idOrJobId)
-      .maybeSingle();
-    snap = byJob as AnalysisSnapshotRecord | null;
-  }
+  const snap = await resolveSnapshotRow(supabase, idOrJobId);
   if (!snap) return null;
 
-  const [repoRes, siblingsRes, findingsCountRes, qualityBadge] = await Promise.all([
+  const [repoRes, siblingsRes, findingsCountRes, secretCountRes, qualityBadge] = await Promise.all([
     supabase
       .from("repositories")
       .select("id, full_name, html_url, is_private")
@@ -64,6 +58,11 @@ export async function getSnapshotHeaderContext(idOrJobId: string): Promise<Snaps
       .select("id", { count: "exact", head: true })
       .eq("snapshot_id", snap.id)
       .neq("severity", "info"),
+    supabase
+      .from("findings")
+      .select("id", { count: "exact", head: true })
+      .eq("snapshot_id", snap.id)
+      .eq("category", "security_secret"),
     getOrCreateQualityBadgeForSnapshot(snap),
   ]);
 
@@ -78,6 +77,7 @@ export async function getSnapshotHeaderContext(idOrJobId: string): Promise<Snaps
       createdAt: String(s.completed_at),
     })),
     findingCount: findingsCountRes.count ?? 0,
+    secretFindingCount: secretCountRes.count ?? 0,
     qualityBadge,
   };
 }

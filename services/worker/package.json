@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node --experimental-strip-types src/index.ts",
     "analyze-batch": "node --experimental-strip-types src/cli/analyze-batch.ts",
-    "test": "node --test src/__tests__/module3.test.ts src/__tests__/module4.test.ts",
+    "test": "node --test src/__tests__/module3.test.ts src/__tests__/module4.test.ts src/__tests__/secret-scanner.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

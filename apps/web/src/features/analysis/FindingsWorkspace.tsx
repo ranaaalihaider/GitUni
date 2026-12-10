@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertCircle, AlertTriangle, Code2, Info, Search, ShieldAlert } from "lucide-react";
+import { AlertCircle, AlertTriangle, Code2, Info, KeyRound, Search, ShieldAlert } from "lucide-react";
 import type { FindingRecord, FindingSeverity } from "@gituni/contracts";
 import { Badge, Card, type BadgeTone } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
@@ -16,16 +16,29 @@ function severityTone(sev: FindingSeverity): BadgeTone {
   return "neutral";
 }
 
+const SECRET_LAYER_LABELS: Readonly<Record<string, string>> = {
+  provider_signature: "Provider Signature",
+  connection_string: "Connection String / URI",
+  committed_env_file: "Committed .env File",
+  shannon_entropy: "High Entropy",
+  ast_contextual: "AST Hardcoded Assignment",
+};
+
 function FindingCard({ finding, onOpenEvidence }: { readonly finding: FindingRecord; readonly onOpenEvidence: (req: EvidenceRequest) => void }) {
   const metric = finding.evidence.metric as { value?: number; threshold?: number; source?: string } | undefined;
+  const redacted = typeof finding.evidence.redacted_preview === "string" ? finding.evidence.redacted_preview : null;
+  const layer = typeof finding.evidence.detection_layer === "string" ? SECRET_LAYER_LABELS[finding.evidence.detection_layer] ?? finding.evidence.detection_layer : null;
+  const isSecret = finding.category === "security_secret";
   return (
-    <Card className="p-4 space-y-2">
+    <Card className={`p-4 space-y-2 ${isSecret ? "border-l-4 border-l-error" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={severityTone(finding.severity)}>{finding.severity}</Badge>
             <span className="font-mono text-label-sm text-on-surface-variant">{finding.rule_id}</span>
-            <Badge tone="neutral">{finding.category}</Badge>
+            <Badge tone={isSecret ? "error" : "neutral"}>{isSecret ? "Secrets & Credentials" : finding.category}</Badge>
+            {layer ? <Badge tone="secondary">{layer}</Badge> : null}
+            {redacted ? <Badge tone="neutral" mono>{redacted}</Badge> : null}
             {finding.estimated ? <Badge tone="warning">≈ Estimated</Badge> : null}
           </div>
           <h3 className="font-title text-title-sm text-on-surface">{finding.title}</h3>
@@ -124,13 +137,38 @@ function SeveritySummaryGrid(props: {
   );
 }
 
-export function FindingsWorkspace({ snapshotId, findings }: { readonly snapshotId: string; readonly findings: readonly FindingRecord[] }) {
+function SecretsAlertBanner(props: { readonly count: number; readonly active: boolean; readonly onToggle: () => void }) {
+  if (props.count === 0) return null;
+  return (
+    <Card className="p-4 border-error/60 bg-error/5 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-start gap-3 min-w-0 flex-1">
+        <span className="w-9 h-9 rounded-lg bg-error text-on-error flex items-center justify-center shrink-0">
+          <KeyRound className="w-4 h-4" aria-hidden="true" />
+        </span>
+        <div className="space-y-0.5 min-w-0">
+          <h2 className="font-title text-title-sm text-error">
+            {props.count} Exposed {props.count === 1 ? "Secret or Credential" : "Secrets / Credentials"} Detected
+          </h2>
+          <p className="text-body-sm text-on-surface-variant">
+            Detected via local 5-layer scanning (provider signatures, connection strings, committed .env files, Shannon entropy, and AST assignment context). Raw secret values are redacted and never stored. Rotate exposed keys immediately and add <code className="font-mono">.env*</code> to <code className="font-mono">.gitignore</code>.
+          </p>
+        </div>
+      </div>
+      <Button size="sm" variant={props.active ? "outline" : "primary"} onClick={props.onToggle}>
+        {props.active ? "Show All Findings" : `Show Exposed Secrets (${props.count})`}
+      </Button>
+    </Card>
+  );
+}
+
+export function FindingsWorkspace({ snapshotId, findings, initialCategory = "all" }: { readonly snapshotId: string; readonly findings: readonly FindingRecord[]; readonly initialCategory?: string }) {
   const [query, setQuery] = useState("");
   const [severity, setSeverity] = useState("all");
-  const [category, setCategory] = useState("all");
+  const [category, setCategory] = useState(initialCategory);
   const [showInfo, setShowInfo] = useState(false);
   const [evidence, setEvidence] = useState<EvidenceRequest | null>(null);
 
+  const secretCount = useMemo(() => findings.filter((f) => f.category === "security_secret").length, [findings]);
   const categories = useMemo(() => [...new Set(findings.map((f) => f.category))].sort(), [findings]);
   const infoCount = useMemo(() => findings.filter((f) => f.severity === "info").length, [findings]);
   const visible = useMemo(() => {
@@ -142,6 +180,7 @@ export function FindingsWorkspace({ snapshotId, findings }: { readonly snapshotI
 
   return (
     <div className="space-y-5">
+      <SecretsAlertBanner count={secretCount} active={category === "security_secret"} onToggle={() => setCategory((c) => (c === "security_secret" ? "all" : "security_secret"))} />
       <SeveritySummaryGrid findings={findings} active={severity} onSelect={setSeverity} />
       <FindingsFilterBar query={query} onQuery={setQuery} severity={severity} onSeverity={setSeverity} category={category} onCategory={setCategory} showInfo={showInfo} onShowInfo={setShowInfo} categories={categories} infoCount={infoCount} shownCount={visible.length} />
       {visible.length === 0 ? (
