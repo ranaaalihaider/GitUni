@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceSupabaseClient } from "@/lib/supabase/admin";
 import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
 import { generateGitDiagramSystemArchitecture, GITDIAGRAM_ENGINE_VERSION, type GitDiagramEdgeMeta } from "@/lib/diagrams/gitdiagram-engine";
+import { generateGitDiagramComparisonOverlay } from "@/lib/diagrams/gitdiagram-overlay";
 
 function unpackStoredPayload(raw: unknown): { nodePaths: Record<string, string>; edgeEvidence: GitDiagramEdgeMeta[] } {
   if (raw && typeof raw === "object" && "__nodes" in raw) {
@@ -24,9 +25,17 @@ async function resolveOwnedSnapshotId(id: string): Promise<string | null> {
   return snap ? String(snap.id) : null;
 }
 
-async function handleGitDiagramRequest(id: string, forceRegenerate: boolean) {
+async function handleGitDiagramRequest(id: string, forceRegenerate: boolean, compareId?: string | null) {
   const snapshotId = await resolveOwnedSnapshotId(id);
   if (!snapshotId) return NextResponse.json({ code: "NOT_FOUND", message: "Snapshot not found or unauthorized." }, { status: 404 });
+
+  if (compareId) {
+    const baseSnapshotId = await resolveOwnedSnapshotId(compareId);
+    if (!baseSnapshotId) return NextResponse.json({ code: "NOT_FOUND", message: "Base snapshot not found." }, { status: 404 });
+    const [baseData, headData] = await Promise.all([loadDiagramSnapshotData(baseSnapshotId), loadDiagramSnapshotData(snapshotId)]);
+    if (!baseData || !headData) return NextResponse.json({ code: "NOT_FOUND", message: "Comparison graph data unavailable." }, { status: 404 });
+    return NextResponse.json({ ...generateGitDiagramComparisonOverlay(baseData, headData), cached: false });
+  }
 
   const admin = createServiceSupabaseClient();
   if (!forceRegenerate) {
@@ -68,13 +77,14 @@ async function handleGitDiagramRequest(id: string, forceRegenerate: boolean) {
   return NextResponse.json({ ...result, cached: false });
 }
 
-export async function GET(_request: NextRequest, context: { readonly params: Promise<{ readonly id: string }> }) {
+export async function GET(request: NextRequest, context: { readonly params: Promise<{ readonly id: string }> }) {
   const { id } = await context.params;
-  return handleGitDiagramRequest(id, false);
+  const compareId = request.nextUrl.searchParams.get("compareId");
+  return handleGitDiagramRequest(id, false, compareId);
 }
 
 export async function POST(request: NextRequest, context: { readonly params: Promise<{ readonly id: string }> }) {
   const { id } = await context.params;
-  const body = (await request.json().catch(() => ({}))) as { regenerate?: boolean };
-  return handleGitDiagramRequest(id, Boolean(body.regenerate));
+  const body = (await request.json().catch(() => ({}))) as { regenerate?: boolean; compareId?: string | null };
+  return handleGitDiagramRequest(id, Boolean(body.regenerate), body.compareId);
 }

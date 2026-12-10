@@ -2,22 +2,59 @@ import Link from "next/link";
 import { EmptyState } from "@/components/shell/PageState";
 import { Badge, Card } from "@/components/ui/Primitives";
 import { listUserComparisons } from "@/features/repositories/queries";
+import { getVerifiedUser } from "@/lib/supabase/server";
+import { QuickComparePicker, type ComparableRepoItem } from "@/features/diagrams/QuickComparePicker";
+
+async function listComparableRepos(): Promise<ComparableRepoItem[]> {
+  const { supabase, user } = await getVerifiedUser();
+  if (!user) return [];
+  const { data: repos } = await supabase
+    .from("repositories")
+    .select("id, full_name, default_branch")
+    .is("archived_at", null)
+    .eq("validation_status", "accepted")
+    .order("updated_at", { ascending: false });
+  if (!repos?.length) return [];
+
+  const { data: snaps } = await supabase
+    .from("analysis_snapshots")
+    .select("repository_id, commit_sha, branch, completed_at")
+    .in("repository_id", repos.map((r) => r.id))
+    .order("completed_at", { ascending: false });
+
+  const byRepo = new Map<string, Array<{ commitSha: string; branch: string; completedAt: string }>>();
+  for (const s of snaps ?? []) {
+    const rid = String(s.repository_id);
+    const list = byRepo.get(rid) ?? [];
+    if (!list.some((x) => x.commitSha === s.commit_sha)) {
+      list.push({ commitSha: String(s.commit_sha), branch: String(s.branch), completedAt: String(s.completed_at ?? "") });
+    }
+    byRepo.set(rid, list);
+  }
+  return repos.map((r) => ({
+    id: String(r.id),
+    fullName: String(r.full_name),
+    defaultBranch: String(r.default_branch ?? "main"),
+    commits: byRepo.get(String(r.id)) ?? [],
+  }));
+}
 
 export default async function ComparePage() {
-  const comparisons = await listUserComparisons();
+  const [comparisons, comparableRepos] = await Promise.all([listUserComparisons(), listComparableRepos()]);
 
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="font-headline text-headline-md text-on-surface">Commit Comparisons</h1>
         <p className="font-body text-body-md text-on-surface-variant">
-          Compare architecture diagrams, layer violations, cycles, and static metrics across any two analyzed commits.
+          Compare architecture diagrams side-by-side or with Green/Red Overlay Diff across any two analyzed commits.
         </p>
       </div>
+      <QuickComparePicker repos={comparableRepos} />
       {comparisons.length === 0 ? (
         <EmptyState
-          title="No commit comparisons queued yet"
-          description="Open any imported repository to choose two commits and queue a comparison pair."
+          title="No commit comparisons saved yet"
+          description="Select two analyzed commits above or open any imported repository to analyze a second commit."
           actionLabel="Go to Repositories"
           actionHref="/repositories"
         />

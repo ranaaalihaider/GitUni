@@ -67,15 +67,17 @@ export default async function CompareDetailPage({ params }: { readonly params: P
   if (!baseId || !headId) {
     return <WaitingComparisonCard baseSha={String(cmp.base_commit_sha)} headSha={String(cmp.head_commit_sha)} repoId={String(cmp.repository_id)} />;
   }
-  const headData = await loadDiagramSnapshotData(headId);
-  if (!headData) return <Card className="p-8 text-center text-body-md text-on-surface-variant">Graph snapshot data is not available for this comparison pair yet.</Card>;
+  const [baseData, headData] = await Promise.all([loadDiagramSnapshotData(baseId), loadDiagramSnapshotData(headId)]);
+  if (!baseData || !headData) return <Card className="p-8 text-center text-body-md text-on-surface-variant">Graph snapshot data is not available for this comparison pair yet.</Card>;
 
   return (
     <ComparisonWorkspace
       comparisonId={String(cmp.id)} repositoryId={String(cmp.repository_id)} repositoryName={repoName}
       baseSnapshotId={baseId} headSnapshotId={headId}
       baseSha={String(cmp.base_commit_sha)} headSha={String(cmp.head_commit_sha)}
-      availabilities={listAllDiagramAvailabilities(headData)} headNodes={headData.nodes} headEdges={headData.edges}
+      availabilities={listAllDiagramAvailabilities(headData)}
+      baseNodes={baseData.nodes} baseEdges={baseData.edges}
+      headNodes={headData.nodes} headEdges={headData.edges}
     />
   );
 }

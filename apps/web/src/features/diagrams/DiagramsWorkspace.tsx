@@ -250,7 +250,7 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
     <div className="space-y-3">
       <DiagramControlsBar snapshotId={analysisSnapshotId} availabilities={availabilities} activeType={activeChoice} onSelectType={(t) => { setActiveChoice(t); setFocusNodeId(null); setPathTargetId(null); }} rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={activeChoice === "gitdiagram_system" ? null : diagramId} canExport={activeChoice === "gitdiagram_system" || (definition?.status === "available" && definition.result === "has_content")} onExportSvg={handleExportSvg} onExportPng={() => { void handleExportPng(); }} />
       {activeChoice === "gitdiagram_system" ? (
-        <GitDiagramCanvas ref={gitDiagramRef} snapshotId={analysisSnapshotId} onOpenFile={(path) => setEvidence({ path, startLine: 1, endLine: 60, title: path })} onSelectEdge={(e) => setInspectedEdge(gitDiagramEdgeToRecord(e))} />
+        <GitDiagramCanvas ref={gitDiagramRef} snapshotId={analysisSnapshotId} compareSnapshotId={compareSnapshotId} onOpenFile={(path) => setEvidence({ path, startLine: 1, endLine: 60, title: path })} onSelectEdge={(e) => setInspectedEdge(gitDiagramEdgeToRecord(e))} />
       ) : (
         <>
           {activeChoice === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}

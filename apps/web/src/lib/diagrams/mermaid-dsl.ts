@@ -169,6 +169,7 @@ function pickFlowClass(node: DiagramNode): string {
   if (node.diff_status === "added") return "diffAdded";
   if (node.diff_status === "removed") return "diffRemoved";
   if (node.diff_status === "modified") return "diffModified";
+  if (node.diff_status === "unchanged") return "diffUnchanged";
   if (node.style.badges.includes("G") || node.style.badges.includes("risk")) return "violation";
   if (node.kind === "entity") return "data";
   const layer = String(node.attrs.layer ?? "");
@@ -185,9 +186,10 @@ function appendFlowClassDefs(lines: string[]): void {
   lines.push("  classDef data fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:1.5px");
   lines.push("  classDef shared fill:#F1F5F9,stroke:#64748B,color:#1E293B,stroke-width:1.5px");
   lines.push("  classDef violation fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D,stroke-width:2.5px");
-  lines.push("  classDef diffAdded fill:#DCFCE7,stroke:#15803D,color:#14532D,stroke-width:2.5px");
-  lines.push("  classDef diffRemoved fill:#FEE2E2,stroke:#B91C1C,color:#7F1D1D,stroke-dasharray:5 3");
-  lines.push("  classDef diffModified fill:#FEF3C7,stroke:#B45309,color:#78350F,stroke-width:2px");
+  lines.push("  classDef diffAdded fill:#DCFCE7,stroke:#16A34A,color:#14532D,stroke-width:2.5px");
+  lines.push("  classDef diffRemoved fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D,stroke-width:2.5px,stroke-dasharray:5 3");
+  lines.push("  classDef diffModified fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px");
+  lines.push("  classDef diffUnchanged fill:#F8FAFC,stroke:#CBD5E1,color:#64748B,stroke-width:1px");
 }
 
 function formatFlowEdgeCaption(def: DiagramDefinitionV1, e: DiagramEdge): string {
@@ -198,9 +200,19 @@ function formatFlowEdgeCaption(def: DiagramDefinitionV1, e: DiagramEdge): string
     else if (e.kind === "server_action_call") base = "Server Action";
     else if (e.kind === "db_access") base = "DB Query";
   }
+  const diffPrefix = e.diff_status === "added" ? "+ " : e.diff_status === "removed" ? "− " : e.diff_status === "modified" ? "~ " : "";
   const violTag = e.attrs.is_violation && e.attrs.severity ? " · VIOLATION" : "";
   const countSuffix = e.count > 1 ? ` x${e.count}` : "";
-  return cleanText(`${base}${countSuffix}${violTag}`, 30);
+  return cleanText(`${diffPrefix}${base}${countSuffix}${violTag}`, 32);
+}
+
+function resolveFlowLinkStyle(def: DiagramDefinitionV1, e: DiagramEdge): string | null {
+  if (e.diff_status === "added") return "stroke:#16A34A,stroke-width:3px";
+  if (e.diff_status === "removed") return "stroke:#DC2626,stroke-width:3px,stroke-dasharray:6 4";
+  if (e.diff_status === "modified") return "stroke:#D97706,stroke-width:2.5px";
+  if (e.diff_status === "unchanged") return "stroke:#94A3B8,stroke-width:1.2px";
+  if (e.attrs.is_violation || def.diagram_type === "circular_dependency") return "stroke:#DC2626,stroke-width:2.5px";
+  return null;
 }
 
 function emitFlowchartEdges(def: DiagramDefinitionV1, edges: readonly DiagramEdge[], nodeToMermaidId: ReadonlyMap<string, string>, lines: string[]): DiagramEdge[] {
@@ -209,12 +221,11 @@ function emitFlowchartEdges(def: DiagramDefinitionV1, edges: readonly DiagramEdg
     const src = nodeToMermaidId.get(e.source);
     const tgt = nodeToMermaidId.get(e.target);
     if (!src || !tgt || src === tgt) continue;
-    const arrow = e.style.dash ? "-.->" : "-->";
+    const arrow = e.diff_status === "removed" || e.style.dash ? "-.->" : "-->";
     const edgeLabel = formatFlowEdgeCaption(def, e);
     lines.push(`  ${src} ${arrow}|"${edgeLabel}"| ${tgt}`);
-    if (e.attrs.is_violation || def.diagram_type === "circular_dependency") {
-      lines.push(`  linkStyle ${emitted.length} stroke:#DC2626,stroke-width:2.5px`);
-    }
+    const linkCss = resolveFlowLinkStyle(def, e);
+    if (linkCss) lines.push(`  linkStyle ${emitted.length} ${linkCss}`);
     emitted.push(e);
   }
   return emitted;

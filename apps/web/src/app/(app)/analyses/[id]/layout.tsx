@@ -7,6 +7,7 @@ import { AnalysisTabsNav } from "@/features/analysis/AnalysisTabsNav";
 import { getSnapshotHeaderContext, type SnapshotHeaderContext } from "@/features/analysis/queries";
 import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 import { DeleteCommitAnalysisButton } from "@/features/analysis/DeleteCommitAnalysisButton";
+import { CompareCommitTrigger } from "@/features/analysis/CompareCommitTrigger";
 
 function AnalysisCompactBar({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
   const { snapshot, repository, siblingSnapshots, findingCount } = ctx;
@@ -25,6 +26,7 @@ function AnalysisCompactBar({ ctx }: { readonly ctx: SnapshotHeaderContext }) {
         <AnalysisTabsNav snapshotId={snapshot.id} findingCount={findingCount} />
       </div>
       <div className="flex items-center gap-2 shrink-0">
+        <CompareCommitTrigger repositoryId={repository.id} currentCommitSha={snapshot.commit_sha} currentBranch={snapshot.branch} siblingSnapshots={siblingSnapshots} />
         <div className="w-48">
           <SnapshotSelector repositoryName={repository.full_name} snapshots={siblingSnapshots} selectedId={snapshot.id} baseHref="/analyses" />
         </div>

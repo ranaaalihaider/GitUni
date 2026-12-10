@@ -13,7 +13,7 @@ import type {
   GraphUnresolvedRecord,
 } from "@gituni/contracts";
 
-export const GENERATOR_VERSION = "1.4.4";
+export const GENERATOR_VERSION = "1.4.5";
 export const NODE_CAP = 150;
 export const MERMAID_MAX_NODES = 300;
 export const LAYOUT_SEED = 42;
@@ -38,14 +38,7 @@ export const ALL_DIAGRAM_TYPES: readonly DiagramType[] = [
   "module_instability",
 ];
 
-export const COMPARISON_SUPPORTED_TYPES: ReadonlySet<DiagramType> = new Set([
-  "folder_structure",
-  "dependency",
-  "component_module",
-  "er",
-  "layered_architecture",
-  "circular_dependency",
-]);
+export const COMPARISON_SUPPORTED_TYPES: ReadonlySet<DiagramType> = new Set(ALL_DIAGRAM_TYPES);
 
 export const DIAGRAM_LABELS: Readonly<Record<DiagramType, { readonly code: string; readonly title: string; readonly subtitle: string }>> = {
   folder_structure: { code: "DG-01", title: "Folder Structure", subtitle: "Directory tree with file counts and risk markers" },
