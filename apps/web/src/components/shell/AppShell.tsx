@@ -110,31 +110,40 @@ function CollapsibleSidebar(props: {
   readonly onTogglePin: () => void;
 }) {
   const { pathname, items, expanded, pinned, onHoverChange, onTogglePin } = props;
+  const PinIcon = pinned ? PanelLeftClose : PanelLeftOpen;
+  const pinLabel = pinned ? "Close sidebar" : "Pin sidebar open";
   return (
     <aside
       aria-label="Primary sidebar"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
-      className={`hidden md:flex shrink-0 bg-header border-r border-outline-variant py-3.5 flex-col justify-between sticky top-0 h-screen transition-[width] duration-200 ${
+      className={`hidden md:flex shrink-0 bg-header border-r border-outline-variant pb-3.5 flex-col justify-between sticky top-0 h-screen transition-[width] duration-200 ${
         expanded ? "w-52 items-stretch" : "w-14 items-center"
       }`}
     >
-      <div className={`flex flex-col gap-4 ${expanded ? "items-stretch" : "items-center"}`}>
-        <div className={`flex ${expanded ? "flex-row items-center justify-between px-3" : "flex-col items-center gap-2.5"}`}>
+      <div className={`flex flex-col w-full ${expanded ? "items-stretch" : "items-center"}`}>
+        <div
+          className={`w-full h-14 shrink-0 bg-surface-container-lowest border-b border-outline-variant flex items-center ${
+            expanded ? "justify-between px-3.5" : "justify-center"
+          }`}
+        >
           <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center rounded-lg transition-transform hover:scale-105">
-            <BrandMark size={32} surface="dark" />
+            <BrandMark size={30} />
           </Link>
-          <button
-            type="button"
-            onClick={onTogglePin}
-            title={pinned ? "Close sidebar" : "Pin sidebar open"}
-            aria-label={pinned ? "Close sidebar" : "Pin sidebar open"}
-            className="w-8 h-8 rounded-md flex items-center justify-center text-on-header/75 hover:text-on-header hover:bg-header-subtle transition-colors"
-          >
-            {pinned ? <PanelLeftClose className="w-4 h-4" aria-hidden="true" /> : <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />}
-          </button>
+          {expanded ? (
+            <button type="button" onClick={onTogglePin} title={pinLabel} aria-label={pinLabel} className="w-8 h-8 rounded-md flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors">
+              <PinIcon className="w-4 h-4" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
-        <SidebarNavLinks pathname={pathname} items={items} expanded={expanded} />
+        <div className={`flex flex-col gap-2.5 pt-3 w-full ${expanded ? "items-stretch" : "items-center"}`}>
+          {!expanded ? (
+            <button type="button" onClick={onTogglePin} title={pinLabel} aria-label={pinLabel} className="w-9 h-9 rounded-md flex items-center justify-center text-on-header/75 hover:text-on-header hover:bg-header-subtle transition-colors">
+              <PinIcon className="w-4 h-4" aria-hidden="true" />
+            </button>
+          ) : null}
+          <SidebarNavLinks pathname={pathname} items={items} expanded={expanded} />
+        </div>
       </div>
       <span className={`font-mono text-[10px] text-on-header/50 select-none ${expanded ? "px-3.5" : ""}`}>
         {expanded ? "GitUni · v2.1" : "v2"}
@@ -151,10 +160,10 @@ function TopCommandBar({ user, pathname, mobileOpen, onToggleMobile }: { readonl
         <button type="button" aria-label={mobileOpen ? "Close menu" : "Open menu"} onClick={onToggleMobile} className="md:hidden p-1.5 rounded border border-outline-variant bg-surface-container text-on-surface">
           {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
         </button>
-        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center shrink-0 transition-transform hover:scale-105">
-          <BrandMark size={32} />
+        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="md:hidden inline-flex items-center shrink-0 transition-transform hover:scale-105">
+          <BrandMark size={30} />
         </Link>
-        <ChevronRight className="w-3.5 h-3.5 text-on-surface-variant/60 shrink-0" aria-hidden="true" />
+        <ChevronRight className="md:hidden w-3.5 h-3.5 text-on-surface-variant/60 shrink-0" aria-hidden="true" />
         <span className="px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/25 font-mono text-xs font-semibold text-primary capitalize truncate">
           {section}
         </span>
