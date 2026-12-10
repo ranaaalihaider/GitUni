@@ -75,7 +75,8 @@ export function buildErDiagram(data: DiagramSnapshotData): BuiltDiagramBody {
     const src = entityByName.get(r.from_entity.toLowerCase());
     const tgt = entityByName.get(r.to_entity.toLowerCase());
     if (!src || !tgt) continue;
-    const dedupKey = `${src}|${tgt}|${r.cardinality}|${r.from_fields.join(",")}`;
+    const normFields = r.from_fields.map((f) => f.toLowerCase().replace(/[^a-z0-9]/g, "")).sort().join(",");
+    const dedupKey = `${src}|${tgt}|${r.cardinality}|${normFields}`;
     if (seenRel.has(dedupKey)) continue;
     seenRel.add(dedupKey);
     edges.push({

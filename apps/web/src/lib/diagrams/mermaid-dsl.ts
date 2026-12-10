@@ -1,4 +1,5 @@
 import type { DiagramDefinitionV1, DiagramEdge, DiagramNode } from "@gituni/contracts";
+import { selectTopNodesAndEdges } from "./mermaid-select";
 
 export interface CompiledMermaidDiagram {
   readonly code: string;
@@ -10,7 +11,9 @@ export interface CompiledMermaidDiagram {
 }
 
 const FLOW_MAX_NODES = 85;
-const FLOW_MAX_EDGES = 175;
+const FLOW_MAX_EDGES = 220;
+const SEQ_MAX_NODES = 42;
+const SEQ_MAX_EDGES = 120;
 const ER_MAX_NODES = 60;
 const CLASS_MAX_NODES = 64;
 
@@ -52,30 +55,6 @@ function formatMermaidClassMember(raw: string, isMethod: boolean): string {
   const cleanParams = (pStart > 0 && pEnd > pStart ? safe.slice(pStart + 1, pEnd) : "").replace(/[^a-zA-Z0-9_:,?~ ]/g, "").trim().slice(0, 34);
   const cleanRet = (pEnd > 0 ? safe.slice(pEnd + 1).replace(/^:\s*/, "") : "").replace(/[^a-zA-Z0-9_~?]/g, "").trim().slice(0, 28);
   return cleanRet ? `${vis}${fnName}(${cleanParams}) ${cleanRet}` : `${vis}${fnName}(${cleanParams})`;
-}
-
-function selectTopNodesAndEdges(
-  def: DiagramDefinitionV1,
-  maxNodes: number,
-  maxEdges: number
-): { readonly nodes: readonly DiagramNode[]; readonly edges: readonly DiagramEdge[]; readonly truncated: boolean } {
-  if (def.nodes.length <= maxNodes && def.edges.length <= maxEdges) {
-    return { nodes: def.nodes, edges: def.edges, truncated: false };
-  }
-  const degree = new Map<string, number>();
-  for (const e of def.edges) {
-    degree.set(e.source, (degree.get(e.source) ?? 0) + e.weight);
-    degree.set(e.target, (degree.get(e.target) ?? 0) + e.weight);
-  }
-  const rankedNodes = [...def.nodes]
-    .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) || a.id.localeCompare(b.id))
-    .slice(0, maxNodes);
-  const kept = new Set(rankedNodes.map((n) => n.id));
-  const keptEdges = def.edges
-    .filter((e) => kept.has(e.source) && kept.has(e.target))
-    .sort((a, b) => Number(Boolean(b.attrs.is_violation)) - Number(Boolean(a.attrs.is_violation)) || b.weight - a.weight)
-    .slice(0, maxEdges);
-  return { nodes: rankedNodes, edges: keptEdges, truncated: rankedNodes.length < def.nodes.length || keptEdges.length < def.edges.length };
 }
 
 const CLASS_STYLE_BY_STEREO: Readonly<Record<string, { readonly fill: string; readonly stroke: string }>> = {
@@ -285,7 +264,7 @@ function compileFlowchartMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagr
 }
 
 function compileSequenceMermaid(def: DiagramDefinitionV1): CompiledMermaidDiagram {
-  const { nodes, edges, truncated } = selectTopNodesAndEdges(def, 26, 60);
+  const { nodes, edges, truncated } = selectTopNodesAndEdges(def, SEQ_MAX_NODES, SEQ_MAX_EDGES);
   const lines: string[] = ["sequenceDiagram", "  autonumber"];
   const idToDiagramNode: Record<string, string> = {};
   const nodeToPid = new Map<string, string>();
