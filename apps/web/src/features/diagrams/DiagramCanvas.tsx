@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
-import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } from "cytoscape";
-import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import type { DiagramDefinitionV1 } from "@gituni/contracts";
-import { Button } from "@/components/ui/Button";
+import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from "react";
+import cytoscape, { type Core, type EdgeSingular, type ElementDefinition, type StylesheetJson } from "cytoscape";
+import type { DiagramDefinitionV1, DiagramEdge } from "@gituni/contracts";
+import type { DiagramToolMode, HoveredEdgeInfo } from "./mermaid-edge-clicks";
+import { DiagramCanvasToolbar, HoveredFlowBanner, useEscapeToExitPreview } from "./DiagramCanvasToolbar";
 
 export interface DiagramCanvasHandle {
   readonly exportPngDataUrl: () => string | null;
@@ -24,18 +24,9 @@ const STYLE: StylesheetJson = [
   {
     selector: "node",
     style: {
-      "background-color": "data(fill)",
-      "border-color": "data(stroke)",
-      "border-width": 2,
-      label: "data(label)",
-      color: "#1F2328",
-      "font-size": 10,
-      "font-family": "JetBrains Mono, ui-monospace, monospace",
-      "text-valign": "bottom",
-      "text-margin-y": 5,
-      width: "data(size)",
-      height: "data(size)",
-      opacity: 1,
+      "background-color": "data(fill)", "border-color": "data(stroke)", "border-width": 2,
+      label: "data(label)", color: "#1F2328", "font-size": 10, "font-family": "JetBrains Mono, ui-monospace, monospace",
+      "text-valign": "bottom", "text-margin-y": 5, width: "data(size)", height: "data(size)", opacity: 1,
     },
   },
   { selector: 'node[faded = "yes"]', style: { opacity: 0.4 } },
@@ -45,20 +36,19 @@ const STYLE: StylesheetJson = [
   { selector: 'node[dash = "yes"]', style: { "border-style": "dashed" } },
   { selector: "node.dimmed", style: { opacity: 0.16 } },
   { selector: "node.path-hit", style: { "border-width": 4, "border-color": "#0969DA" } },
+  { selector: "node.flow-src", style: { "border-width": 4, "border-color": "#EF4444", opacity: 1 } },
+  { selector: "node.flow-tgt", style: { "border-width": 4, "border-color": "#F59E0B", opacity: 1 } },
   {
     selector: "edge",
     style: {
-      width: "data(width)",
-      "line-color": "data(color)",
-      "target-arrow-color": "data(color)",
-      "target-arrow-shape": "triangle",
-      "curve-style": "bezier",
-      opacity: 0.8,
+      width: "data(width)", "line-color": "data(color)", "target-arrow-color": "data(color)",
+      "target-arrow-shape": "triangle", "curve-style": "bezier", opacity: 0.8,
     },
   },
   { selector: 'edge[dash = "yes"]', style: { "line-style": "dashed" } },
-  { selector: "edge.dimmed", style: { opacity: 0.1 } },
+  { selector: "edge.dimmed", style: { opacity: 0.12 } },
   { selector: "edge.path-hit", style: { width: 4, "line-color": "#0969DA", "target-arrow-color": "#0969DA", opacity: 1 } },
+  { selector: "edge.flow-hover", style: { width: 4.5, "line-color": "#EF4444", "target-arrow-color": "#EF4444", "line-style": "dashed", "line-dash-pattern": [10, 6], opacity: 1 } },
 ];
 
 function toElements(def: DiagramDefinitionV1): ElementDefinition[] {
@@ -81,16 +71,11 @@ function applyFocusAndPath(cy: Core, focusNodeId: string | null, focusHops: 0 | 
   if (!focusNodeId) return;
   const start = cy.getElementById(focusNodeId);
   if (start.empty()) return;
-
   if (pathTargetId && pathTargetId !== focusNodeId) {
     const target = cy.getElementById(pathTargetId);
     if (!target.empty()) {
       const aStar = cy.elements().aStar({ root: start, goal: target, directed: true });
-      if (aStar.found) {
-        cy.elements().addClass("dimmed");
-        aStar.path.removeClass("dimmed").addClass("path-hit");
-        return;
-      }
+      if (aStar.found) { cy.elements().addClass("dimmed"); aStar.path.removeClass("dimmed").addClass("path-hit"); return; }
     }
   }
   if (focusHops > 0) {
@@ -98,6 +83,48 @@ function applyFocusAndPath(cy: Core, focusNodeId: string | null, focusHops: 0 | 
     if (focusHops === 2) neighborhood = neighborhood.closedNeighborhood();
     cy.elements().not(neighborhood).addClass("dimmed");
   }
+}
+
+function bindCytoscapeHoverFlow(opts: {
+  readonly cy: Core;
+  readonly edgeMap: ReadonlyMap<string, DiagramEdge>;
+  readonly toolModeRef: { readonly current: DiagramToolMode };
+  readonly onHover: (info: HoveredEdgeInfo | null) => void;
+}): () => void {
+  const { cy, edgeMap, toolModeRef, onHover } = opts;
+  let rafId = 0;
+  let offset = 32;
+  let activeEdge: EdgeSingular | null = null;
+
+  const stopAnim = () => {
+    if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
+    if (activeEdge) { activeEdge.removeStyle("line-dash-offset"); activeEdge = null; }
+    cy.elements().removeClass("dimmed flow-hover flow-src flow-tgt");
+    onHover(null);
+  };
+
+  const step = () => {
+    if (!activeEdge) return;
+    offset = offset <= 0 ? 32 : offset - 1.2;
+    activeEdge.style("line-dash-offset", offset);
+    rafId = window.requestAnimationFrame(step);
+  };
+
+  cy.on("mouseover", "edge", (evt) => {
+    if (toolModeRef.current !== "select") return;
+    stopAnim();
+    const edgeEl = evt.target as EdgeSingular;
+    activeEdge = edgeEl;
+    cy.elements().addClass("dimmed");
+    edgeEl.removeClass("dimmed").addClass("flow-hover");
+    edgeEl.source().removeClass("dimmed").addClass("flow-src");
+    edgeEl.target().removeClass("dimmed").addClass("flow-tgt");
+    const rec = edgeMap.get(String(edgeEl.id()));
+    if (rec) onHover({ source: rec.source, target: rec.target, kind: rec.kind, label: typeof rec.attrs.label === "string" ? rec.attrs.label : rec.kind, isViolation: Boolean(rec.attrs.is_violation) });
+    rafId = window.requestAnimationFrame(step);
+  });
+  cy.on("mouseout", "edge", stopAnim);
+  return stopAnim;
 }
 
 function handleCanvasKey(cy: Core | null, key: string): void {
@@ -117,6 +144,11 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<Core | null>(null);
+  const [toolMode, setToolMode] = useState<DiagramToolMode>("select");
+  const [isPreview, setIsPreview] = useState(false);
+  const [hoveredEdge, setHoveredEdge] = useState<HoveredEdgeInfo | null>(null);
+  const toolModeRef = useRef<DiagramToolMode>(toolMode);
+  toolModeRef.current = toolMode;
 
   useImperativeHandle(ref, () => ({
     exportPngDataUrl: () => cyRef.current?.png({ scale: 4, full: true, maxWidth: 6144, maxHeight: 6144, bg: "#FFFFFF" }) ?? null,
@@ -126,27 +158,38 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
     if (!containerRef.current) return;
     const nodeSourceMap = new Map(definition.nodes.map((n) => [n.id, n]));
     const edgeSourceMap = new Map(definition.edges.map((e) => [e.id, e]));
-    const cy = cytoscape({ container: containerRef.current, elements: toElements(definition), style: STYLE, layout: { name: "preset", fit: true, padding: 40 }, minZoom: 0.15, maxZoom: 3 });
-    cy.on("tap", "node", (evt) => { const n = nodeSourceMap.get(String(evt.target.id())); if (n) onSelectNode(n.id, n.source_ids); });
+    const cy = cytoscape({ container: containerRef.current, elements: toElements(definition), style: STYLE, layout: { name: "preset", fit: true, padding: 40 }, minZoom: 0.15, maxZoom: 3.5, userPanningEnabled: toolModeRef.current === "pan" });
+    cy.on("tap", "node", (evt) => { if (toolModeRef.current !== "select") return; const n = nodeSourceMap.get(String(evt.target.id())); if (n) onSelectNode(n.id, n.source_ids); });
     cy.on("dbltap", "node", (evt) => { const n = nodeSourceMap.get(String(evt.target.id())); if (n?.kind === "group") onToggleGroup(n.id); });
-    cy.on("tap", "edge", (evt) => { const e = edgeSourceMap.get(String(evt.target.id())); if (e) onSelectEdge(e.id, e.underlying_edge_ids); });
+    cy.on("tap", "edge", (evt) => { if (toolModeRef.current !== "select") return; const e = edgeSourceMap.get(String(evt.target.id())); if (e) onSelectEdge(e.id, e.underlying_edge_ids); });
+    const cleanupHover = bindCytoscapeHoverFlow({ cy, edgeMap: edgeSourceMap, toolModeRef, onHover: setHoveredEdge });
     cyRef.current = cy;
-    return () => { cy.destroy(); cyRef.current = null; };
+    return () => { cleanupHover(); cy.destroy(); cyRef.current = null; };
   }, [definition, onSelectNode, onSelectEdge, onToggleGroup]);
+
+  useEffect(() => {
+    cyRef.current?.userPanningEnabled(toolMode === "pan");
+    if (toolMode === "pan") setHoveredEdge(null);
+  }, [toolMode]);
+
+  useEscapeToExitPreview(isPreview, () => setIsPreview(false));
+  useEffect(() => { const raf = window.requestAnimationFrame(() => { cyRef.current?.resize(); cyRef.current?.fit(undefined, 40); }); return () => window.cancelAnimationFrame(raf); }, [isPreview]);
 
   useEffect(() => { if (cyRef.current) applyFocusAndPath(cyRef.current, focusNodeId, focusHops, pathTargetId); }, [focusNodeId, focusHops, pathTargetId]);
 
   return (
-    <div tabIndex={0} onKeyDown={(e) => handleCanvasKey(cyRef.current, e.key)} aria-label="Interactive architecture diagram canvas" className="relative rounded-2xl border border-outline-variant/90 bg-surface-container-lowest bg-[radial-gradient(#D0D7DE_1px,transparent_1px)] [background-size:20px_20px] shadow-elevated overflow-hidden focus:outline-none focus:ring-2 focus:ring-secondary">
-      <div className="absolute top-3.5 left-3.5 z-10 px-2.5 py-1 rounded-full bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/80 shadow-sm text-label-sm text-on-surface-variant">
-        Click to inspect · Double-click group to expand · Keys: + / − / 0
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => handleCanvasKey(cyRef.current, e.key)}
+      aria-label="Interactive architecture diagram canvas"
+      className={`${isPreview ? "fixed inset-0 z-50 rounded-none h-screen w-screen" : "relative rounded-2xl"} border border-outline-variant/90 bg-surface-container-lowest bg-[radial-gradient(#D0D7DE_1px,transparent_1px)] [background-size:20px_20px] shadow-elevated overflow-hidden focus:outline-none focus:ring-2 focus:ring-secondary ${toolMode === "pan" ? "cursor-grab" : "cursor-default"}`}
+    >
+      <div className="absolute top-3.5 left-3.5 z-20 px-2.5 py-1 rounded-full bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/80 shadow-sm text-label-sm text-on-surface-variant">
+        {toolMode === "select" ? "Arrow mode · Hover line for red flow · Click for source proof" : "Hand mode · Drag to pan · Keys: + / − / 0"}
       </div>
-      <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-1 bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/80 rounded-xl p-1 shadow-card">
-        <Button size="sm" variant="ghost" aria-label="Zoom in" onClick={() => cyRef.current?.zoom((cyRef.current?.zoom() ?? 1) * 1.25)}><ZoomIn className="w-4 h-4" /></Button>
-        <Button size="sm" variant="ghost" aria-label="Zoom out" onClick={() => cyRef.current?.zoom((cyRef.current?.zoom() ?? 1) * 0.8)}><ZoomOut className="w-4 h-4" /></Button>
-        <Button size="sm" variant="ghost" aria-label="Fit diagram" onClick={() => cyRef.current?.fit(undefined, 40)}><Maximize2 className="w-4 h-4" /></Button>
-      </div>
-      <div ref={containerRef} className="w-full h-[580px]" />
+      <DiagramCanvasToolbar toolMode={toolMode} onToolMode={setToolMode} onZoomIn={() => cyRef.current?.zoom((cyRef.current?.zoom() ?? 1) * 1.25)} onZoomOut={() => cyRef.current?.zoom((cyRef.current?.zoom() ?? 1) * 0.8)} onFit={() => cyRef.current?.fit(undefined, 40)} isPreview={isPreview} onTogglePreview={() => setIsPreview((v) => !v)} />
+      <div ref={containerRef} className={isPreview ? "w-full h-full" : "w-full h-[580px]"} />
+      <HoveredFlowBanner hovered={hoveredEdge} />
     </div>
   );
 });

@@ -27,7 +27,7 @@ function EdgeEvidenceList({ edge, onOpenEvidence }: { readonly edge: GraphEdgeRe
 export function EdgeInspectorDrawer({ edge, onClose, onOpenEvidence }: { readonly edge: GraphEdgeRecord | null; readonly onClose: () => void; readonly onOpenEvidence: (req: EvidenceRequest) => void }) {
   if (!edge) return null;
   return (
-    <div className="fixed inset-0 z-40 bg-black/30 flex justify-end" role="dialog" aria-modal="true" aria-label="Edge inspector">
+    <div className="fixed inset-0 z-[60] bg-black/30 flex justify-end" role="dialog" aria-modal="true" aria-label="Edge inspector">
       <aside className="w-full max-w-lg bg-surface-container-lowest border-l border-outline-variant h-full flex flex-col shadow-xl">
         <div className="px-5 py-4 border-b border-outline-variant bg-surface flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DiagramDefinitionV1, DiagramEdge, DiagramOptions, DiagramType, GraphEdgeRecord, GraphEdgeType, GraphNodeRecord } from "@gituni/contracts";
+import type { DiagramDefinitionV1, DiagramEdge, DiagramOptions, DiagramType, GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import type { DiagramAvailability } from "@/lib/diagrams/availability";
 import { NodeInspectorDrawer } from "@/features/graph/NodeInspectorDrawer";
@@ -12,6 +12,7 @@ import { MermaidDiagramCanvas, type MermaidCanvasHandle } from "./MermaidDiagram
 import { GitDiagramCanvas, type GitDiagramCanvasHandle } from "./GitDiagramCanvas";
 import { DiagramControlsBar, type DiagramRendererMode, type WorkspaceDiagramChoice } from "./DiagramControlsBar";
 import { triggerBlobDownload } from "./export-hd";
+import { gitDiagramEdgeToRecord, resolveInspectedDiagramEdge } from "./edge-proof-resolver";
 
 export interface CachedDiagramPayload {
   readonly id: string;
@@ -113,32 +114,6 @@ function useDiagramFetch(params: {
   }, [cacheKey, snapshotId, compareSnapshotId, diagramType, options, initialDiagrams]);
 
   return { loading, error, diagramId, definition };
-}
-
-function resolveInspectedEdge(clicked: DiagramEdge | null, graphEdges: readonly GraphEdgeRecord[]): GraphEdgeRecord | null {
-  if (!clicked) return null;
-  const edgeMap = new Map(graphEdges.map((e) => [e.id, e]));
-  const matched = clicked.underlying_edge_ids.map((id) => edgeMap.get(id)).filter((e): e is GraphEdgeRecord => Boolean(e));
-  if (matched.length === 1) return matched[0]!;
-  if (matched.length > 1) {
-    const first = matched[0]!;
-    const mergedEv = matched.flatMap((m) => m.evidence).slice(0, 30);
-    const violEdge = matched.find((m) => m.is_violation) ?? first;
-    return {
-      ...violEdge,
-      source_id: clicked.source,
-      target_id: clicked.target,
-      weight: clicked.weight,
-      evidence: mergedEv,
-    };
-  }
-  const ev = Array.isArray(clicked.attrs.evidence) ? (clicked.attrs.evidence as Array<{ readonly file: string; readonly line: number }>) : [];
-  return {
-    id: clicked.id, source_id: clicked.source, target_id: clicked.target, type: (clicked.kind as GraphEdgeType) || "imports_runtime",
-    weight: clicked.weight, is_type_only: false, is_dynamic: false, via_barrel: false, crosses_folder: true, crosses_feature: false,
-    crosses_server_client: false, is_violation: clicked.attrs.is_violation, violation_type: clicked.attrs.is_violation ? clicked.kind : null,
-    severity: clicked.attrs.severity, violation_reason: clicked.attrs.reason, is_estimated: false, evidence: ev, meta: {},
-  };
 }
 
 function DiagramStageBody(props: {
@@ -275,11 +250,11 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
     <div className="space-y-3">
       <DiagramControlsBar snapshotId={analysisSnapshotId} availabilities={availabilities} activeType={activeChoice} onSelectType={(t) => { setActiveChoice(t); setFocusNodeId(null); setPathTargetId(null); }} rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={activeChoice === "gitdiagram_system" ? null : diagramId} canExport={activeChoice === "gitdiagram_system" || (definition?.status === "available" && definition.result === "has_content")} onExportSvg={handleExportSvg} onExportPng={() => { void handleExportPng(); }} />
       {activeChoice === "gitdiagram_system" ? (
-        <GitDiagramCanvas ref={gitDiagramRef} snapshotId={analysisSnapshotId} onOpenFile={(path) => setEvidence({ path, startLine: 1, endLine: 60, title: path })} />
+        <GitDiagramCanvas ref={gitDiagramRef} snapshotId={analysisSnapshotId} onOpenFile={(path) => setEvidence({ path, startLine: 1, endLine: 60, title: path })} onSelectEdge={(e) => setInspectedEdge(gitDiagramEdgeToRecord(e))} />
       ) : (
         <>
           {activeChoice === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}
-          <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(_id, uids) => { const hit = graphEdges.find((e) => e.id === uids[0]) ?? null; if (hit) setInspectedEdge(hit); }} onMermaidEdgeTap={(de) => { setInspectedEdge(resolveInspectedEdge(de, graphEdges)); }} onToggleGroup={handleToggleGroup} />
+          <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(eid) => { const de = definition?.edges.find((e) => e.id === eid) ?? null; setInspectedEdge(resolveInspectedDiagramEdge(de, graphEdges, graphNodes)); }} onMermaidEdgeTap={(de) => { setInspectedEdge(resolveInspectedDiagramEdge(de, graphEdges, graphNodes)); }} onToggleGroup={handleToggleGroup} />
         </>
       )}
       <NodeInspectorDrawer node={graphNodes.find((n) => n.id === inspectedNodeId) ?? null} edges={graphEdges} onClose={() => setInspectedNodeId(null)} onSelectEdge={(e) => { setInspectedNodeId(null); setInspectedEdge(e); }} onOpenEvidence={setEvidence} />

@@ -130,6 +130,60 @@
   }
 }
 
+@keyframes gituni-current-flow {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.gituni-edge-dimmed {
+  opacity: 0.2 !important;
+  transition: opacity 120ms ease;
+}
+
+.gituni-edge-base-active {
+  stroke: #fca5a5 !important;
+  stroke-width: 5px !important;
+  opacity: 0.95 !important;
+}
+
+.gituni-edge-flow-overlay {
+  fill: none !important;
+  stroke: #ef4444 !important;
+  stroke-width: 3.5px !important;
+  stroke-dasharray: 10 6 !important;
+  stroke-linecap: round !important;
+  pointer-events: none !important;
+  filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.8));
+  animation: gituni-current-flow 0.55s linear infinite;
+}
+
+.gituni-edge-label-active {
+  filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.55));
+}
+
+.gituni-node-endpoint-src {
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.85)) !important;
+}
+
+.gituni-node-endpoint-tgt {
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.9)) !important;
+}
+
+.gituni-pan-mode g.node,
+.gituni-pan-mode .gituni-edge-hit,
+.gituni-pan-mode g.edgeLabel,
+.gituni-pan-mode path.flowchart-link,
+.gituni-pan-mode path.relation,
+.gituni-pan-mode path.er.relationshipLine,
+.gituni-pan-mode .messageLine0,
+.gituni-pan-mode .messageLine1 {
+  cursor: grab !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

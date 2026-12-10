@@ -50,6 +50,10 @@ function cloneNormalizedSvg(svgEl: SVGSVGElement, targetW?: number, targetH?: nu
   const outH = targetH ?? vbH;
 
   const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  clone.querySelectorAll(".gituni-edge-hit, .gituni-edge-flow-overlay").forEach((el) => el.remove());
+  clone.querySelectorAll(".gituni-edge-dimmed, .gituni-edge-base-active, .gituni-edge-label-active, .gituni-node-endpoint-src, .gituni-node-endpoint-tgt").forEach((el) => {
+    el.classList.remove("gituni-edge-dimmed", "gituni-edge-base-active", "gituni-edge-label-active", "gituni-node-endpoint-src", "gituni-node-endpoint-tgt");
+  });
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
   clone.setAttribute("viewBox", `${vbX} ${vbY} ${vbW} ${vbH}`);

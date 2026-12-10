@@ -77,7 +77,7 @@ export function NodeInspectorDrawer({ node, edges, onClose, onSelectEdge, onOpen
   const inbound = edges.filter((e) => !e.meta.factual_barrel_hop && e.target_id === node.id);
   const outbound = edges.filter((e) => !e.meta.factual_barrel_hop && e.source_id === node.id);
   return (
-    <div className="fixed inset-0 z-40 bg-black/30 flex justify-end" role="dialog" aria-modal="true" aria-label="Node inspector">
+    <div className="fixed inset-0 z-[60] bg-black/30 flex justify-end" role="dialog" aria-modal="true" aria-label="Node inspector">
       <aside className="w-full max-w-lg bg-surface-container-lowest border-l border-outline-variant h-full flex flex-col shadow-xl">
         <NodeHeader node={node} onClose={onClose} />
         <div className="p-5 overflow-y-auto flex-1 space-y-5">

@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceSupabaseClient } from "@/lib/supabase/admin";
 import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
-import { generateGitDiagramSystemArchitecture, GITDIAGRAM_ENGINE_VERSION } from "@/lib/diagrams/gitdiagram-engine";
+import { generateGitDiagramSystemArchitecture, GITDIAGRAM_ENGINE_VERSION, type GitDiagramEdgeMeta } from "@/lib/diagrams/gitdiagram-engine";
+
+function unpackStoredPayload(raw: unknown): { nodePaths: Record<string, string>; edgeEvidence: GitDiagramEdgeMeta[] } {
+  if (raw && typeof raw === "object" && "__nodes" in raw) {
+    const obj = raw as { __nodes?: Record<string, string>; __edges?: GitDiagramEdgeMeta[] };
+    return { nodePaths: obj.__nodes ?? {}, edgeEvidence: Array.isArray(obj.__edges) ? obj.__edges : [] };
+  }
+  return { nodePaths: (raw && typeof raw === "object" ? raw : {}) as Record<string, string>, edgeEvidence: [] };
+}
 
 async function resolveOwnedSnapshotId(id: string): Promise<string | null> {
   const supabase = await createServerSupabaseClient();
@@ -28,11 +36,13 @@ async function handleGitDiagramRequest(id: string, forceRegenerate: boolean) {
       .eq("analysis_snapshot_id", snapshotId)
       .maybeSingle();
     if (cached && cached.generator_version === GITDIAGRAM_ENGINE_VERSION && cached.mermaid_code) {
+      const unpacked = unpackStoredPayload(cached.node_paths);
       return NextResponse.json({
         mermaidCode: String(cached.mermaid_code),
         explanation: String(cached.explanation ?? ""),
-        nodePaths: (cached.node_paths ?? {}) as Record<string, string>,
-        model: String(cached.model ?? "cached"),
+        nodePaths: unpacked.nodePaths,
+        edgeEvidence: unpacked.edgeEvidence,
+        model: String(cached.model ?? "static-ast-engine"),
         cached: true,
       });
     }
@@ -47,7 +57,7 @@ async function handleGitDiagramRequest(id: string, forceRegenerate: boolean) {
       analysis_snapshot_id: snapshotId,
       mermaid_code: result.mermaidCode,
       explanation: result.explanation,
-      node_paths: result.nodePaths,
+      node_paths: { __nodes: result.nodePaths, __edges: result.edgeEvidence },
       model: result.model,
       generator_version: GITDIAGRAM_ENGINE_VERSION,
       updated_at: new Date().toISOString(),

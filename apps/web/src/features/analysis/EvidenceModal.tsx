@@ -63,7 +63,7 @@ export function EvidenceModal({
   if (!request) return null;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Live source evidence" className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" aria-label="Live source evidence" className="fixed inset-0 z-[70] bg-black/40 flex items-center justify-center p-4">
       <div className="w-full max-w-4xl max-h-[85vh] rounded-md bg-surface-container-lowest border border-outline-variant shadow-xl flex flex-col overflow-hidden">
         <div className="px-4 py-3 border-b border-outline-variant flex items-center justify-between gap-3 bg-surface">
           <div className="min-w-0 flex items-center gap-2">

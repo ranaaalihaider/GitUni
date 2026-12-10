@@ -1,16 +1,41 @@
-import type { GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
+import type { FindingSeverity, GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
 import type { DiagramSnapshotData } from "./types";
 import { collectArchitecturalSignals } from "./arch-patterns";
 
-export const GITDIAGRAM_ENGINE_VERSION = "3.0.0";
+export const GITDIAGRAM_ENGINE_VERSION = "3.1.0";
+
+export interface GitDiagramEdgeMeta {
+  readonly id: string;
+  readonly sourceMermaidId: string;
+  readonly targetMermaidId: string;
+  readonly sourceLabel: string;
+  readonly targetLabel: string;
+  readonly kind: string;
+  readonly label: string;
+  readonly isViolation: boolean;
+  readonly violationType: string | null;
+  readonly severity: FindingSeverity | null;
+  readonly reason: string | null;
+  readonly evidence: ReadonlyArray<{ readonly file: string; readonly line: number }>;
+}
 
 export interface GitDiagramResult {
   readonly mermaidCode: string;
   readonly explanation: string;
   readonly nodePaths: Readonly<Record<string, string>>;
+  readonly edgeEvidence: readonly GitDiagramEdgeMeta[];
   readonly model: string;
   readonly cached?: boolean;
 }
+
+const CLASS_DEFS = [
+  "  classDef actor fill:#EEF2FF,stroke:#6366F1,color:#312E81,stroke-width:2px",
+  "  classDef frontend fill:#DBEAFE,stroke:#3B82F6,color:#1E3A8A,stroke-width:1.5px",
+  "  classDef api fill:#FEF3C7,stroke:#F59E0B,color:#78350F,stroke-width:1.5px",
+  "  classDef service fill:#DCFCE7,stroke:#22C55E,color:#14532D,stroke-width:1.5px",
+  "  classDef data fill:#FFE4E6,stroke:#F43F5E,color:#881337,stroke-width:1.5px",
+  "  classDef database fill:#FECDD3,stroke:#E11D48,color:#881337,stroke-width:2px",
+];
 
 function cleanLabel(raw: string, maxLen = 42): string {
   const s = raw.replace(/[\r\n\t]+/g, " ").replace(/["'`<>[\]{}()|;]/g, "").replace(/\s+/g, " ").trim();
@@ -63,52 +88,51 @@ function edgeVerb(e: GraphEdgeRecord): string {
   return "uses";
 }
 
-function appendCollapsedDbEdges(
-  edges: readonly GraphEdgeRecord[],
-  fileToId: ReadonlyMap<string, string>,
-  lines: string[],
-  edgeIndexStart: number,
-): number {
-  const bySource = new Map<string, { models: Set<string>; violation: boolean }>();
+function appendCollapsedDbEdges(opts: {
+  readonly edges: readonly GraphEdgeRecord[];
+  readonly fileToId: ReadonlyMap<string, string>;
+  readonly dbLabel: string;
+  readonly lines: string[];
+  readonly edgeEvidence: GitDiagramEdgeMeta[];
+}): void {
+  const { edges, fileToId, dbLabel, lines, edgeEvidence } = opts;
+  const bySource = new Map<string, { models: Set<string>; violation: boolean; sev: FindingSeverity | null; reason: string | null; ev: Array<{ file: string; line: number }> }>();
   for (const e of edges) {
     if (e.type !== "db_access") continue;
     const model = e.target_id.split(":").pop() ?? e.target_id;
-    const cur = bySource.get(e.source_id) ?? { models: new Set<string>(), violation: false };
+    const cur = bySource.get(e.source_id) ?? { models: new Set<string>(), violation: false, sev: null, reason: null, ev: [] };
     cur.models.add(model);
-    if (e.is_violation) cur.violation = true;
+    if (e.is_violation) { cur.violation = true; cur.sev = cur.sev ?? e.severity; cur.reason = cur.reason ?? e.violation_reason; }
+    for (const item of e.evidence) if (cur.ev.length < 15) cur.ev.push({ file: item.file, line: item.line });
     bySource.set(e.source_id, cur);
   }
-  let idx = edgeIndexStart;
   for (const [srcPath, info] of [...bySource.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const srcId = fileToId.get(srcPath);
     if (!srcId) continue;
     const models = [...info.models].sort();
     const label = models.length <= 3 ? `queries ${models.join(", ")}` : `queries ${models.length} models`;
     const arrow = info.violation ? "-.->" : "-->";
+    const idx = edgeEvidence.length;
     lines.push(`  ${srcId} ${arrow}|"${cleanLabel(label, 34)}"| DB_MAIN`);
     if (info.violation) lines.push(`  linkStyle ${idx} stroke:#DC2626,stroke-width:2.5px`);
-    idx += 1;
+    edgeEvidence.push({
+      id: `gd_db_${idx}`, sourceMermaidId: srcId, targetMermaidId: "DB_MAIN",
+      sourceLabel: srcPath, targetLabel: `${dbLabel} (${models.join(", ")})`,
+      kind: "db_access", label, isViolation: info.violation,
+      violationType: info.violation ? "DIRECT_DB_ACCESS" : null, severity: info.sev, reason: info.reason,
+      evidence: info.ev.length > 0 ? info.ev : [{ file: srcPath, line: 1 }],
+    });
   }
-  return idx;
 }
-
-const CLASS_DEFS = [
-  "  classDef actor fill:#EEF2FF,stroke:#6366F1,color:#312E81,stroke-width:2px",
-  "  classDef frontend fill:#DBEAFE,stroke:#3B82F6,color:#1E3A8A,stroke-width:1.5px",
-  "  classDef api fill:#FEF3C7,stroke:#F59E0B,color:#78350F,stroke-width:1.5px",
-  "  classDef service fill:#DCFCE7,stroke:#22C55E,color:#14532D,stroke-width:1.5px",
-  "  classDef data fill:#FFE4E6,stroke:#F43F5E,color:#881337,stroke-width:1.5px",
-  "  classDef database fill:#FECDD3,stroke:#E11D48,color:#881337,stroke-width:2px",
-];
 
 function appendCodeEdges(opts: {
   readonly edges: readonly GraphEdgeRecord[];
   readonly fileToId: ReadonlyMap<string, string>;
   readonly roleById: ReadonlyMap<string, string>;
   readonly lines: string[];
-  readonly edgeIndexStart: number;
-}): number {
-  const { edges, fileToId, roleById, lines, edgeIndexStart } = opts;
+  readonly edgeEvidence: GitDiagramEdgeMeta[];
+}): void {
+  const { edges, fileToId, roleById, lines, edgeEvidence } = opts;
   const callPairs = new Set(
     edges
       .filter((e) => e.type === "calls" || e.type === "renders" || e.type === "api_call" || e.type === "server_action_call")
@@ -120,20 +144,27 @@ function appendCodeEdges(opts: {
     .sort((a, b) => edgePriority(a, roleById) - edgePriority(b, roleById) || a.source_id.localeCompare(b.source_id));
 
   const seen = new Set<string>();
-  let idx = edgeIndexStart;
   for (const e of sorted) {
     const s = fileToId.get(e.source_id);
     const t = fileToId.get(e.target_id);
     if (!s || !t || s === t) continue;
     const key = `${s}|${t}`;
-    if (seen.has(key) || idx >= 180) continue;
+    if (seen.has(key) || edgeEvidence.length >= 180) continue;
     seen.add(key);
+    const idx = edgeEvidence.length;
+    const verb = edgeVerb(e);
     const arrow = e.is_violation ? "-.->" : "-->";
-    lines.push(`  ${s} ${arrow}|"${edgeVerb(e)}"| ${t}`);
+    lines.push(`  ${s} ${arrow}|"${verb}"| ${t}`);
     if (e.is_violation) lines.push(`  linkStyle ${idx} stroke:#DC2626,stroke-width:2.5px`);
-    idx += 1;
+    const ev = e.evidence.slice(0, 12).map((item) => ({ file: item.file, line: item.line }));
+    edgeEvidence.push({
+      id: e.id, sourceMermaidId: s, targetMermaidId: t,
+      sourceLabel: e.source_id, targetLabel: e.target_id,
+      kind: e.type, label: verb, isViolation: e.is_violation,
+      violationType: e.violation_type, severity: e.severity, reason: e.violation_reason,
+      evidence: ev.length > 0 ? ev : [{ file: e.source_id, line: 1 }],
+    });
   }
-  return idx;
 }
 
 function partitionTiers(files: readonly GraphNodeRecord[]) {
@@ -183,6 +214,7 @@ export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshot
   const roleById = new Map(files.map((f) => [f.id, f.role]));
   const fileToId = new Map<string, string>();
   const nodePaths: Record<string, string> = {};
+  const edgeEvidence: GitDiagramEdgeMeta[] = [];
   const lines: string[] = ["flowchart TD"];
   const ctx = { lines, fileToId, nodePaths, routeVerbs: sig.routeVerbsByPath, counter: { n: 0 } };
 
@@ -195,19 +227,25 @@ export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshot
   emitTierSubgraph(ctx, { id: "SG_DOM", title: "Domain Modules", items: tiers.domain, cls: "service" });
   emitTierSubgraph(ctx, { id: "SG_DATA", title: "Data and Shared", items: tiers.data, cls: "data", dbLabel: hasDb ? sig.dbStackLabel : undefined });
 
-  let eIdx = 0;
   for (const p of entryPages) {
     const pid = fileToId.get(p.id);
-    if (pid) { lines.push(`  ACTOR -->|"uses"| ${pid}`); eIdx += 1; }
+    if (!pid) continue;
+    lines.push(`  ACTOR -->|"uses"| ${pid}`);
+    edgeEvidence.push({
+      id: `gd_entry_${edgeEvidence.length}`, sourceMermaidId: "ACTOR", targetMermaidId: pid,
+      sourceLabel: "User / Client", targetLabel: p.path, kind: "entrypoint", label: "uses",
+      isViolation: false, violationType: null, severity: null, reason: null, evidence: [{ file: p.path, line: 1 }],
+    });
   }
-  eIdx = appendCodeEdges({ edges: data.edges, fileToId, roleById, lines, edgeIndexStart: eIdx });
-  if (hasDb) appendCollapsedDbEdges(data.edges, fileToId, lines, eIdx);
+  appendCodeEdges({ edges: data.edges, fileToId, roleById, lines, edgeEvidence });
+  if (hasDb) appendCollapsedDbEdges({ edges: data.edges, fileToId, dbLabel: sig.dbStackLabel, lines, edgeEvidence });
   lines.push(...CLASS_DEFS);
 
   return {
     mermaidCode: lines.join("\n"),
     explanation: `100% local static AST architecture map of ${data.repository.full_name} (${tiers.ui.length} UI, ${tiers.api.length} API routes, ${tiers.domain.length} domain modules, ${tiers.data.length} data/shared files${hasDb ? `, ${sig.dbStackLabel} persistence` : ""}).`,
     nodePaths,
+    edgeEvidence,
     model: "static-ast-engine",
   };
 }

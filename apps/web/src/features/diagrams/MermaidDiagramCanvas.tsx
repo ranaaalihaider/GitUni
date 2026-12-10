@@ -1,13 +1,12 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Check, Code2, Copy, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { DiagramDefinitionV1, DiagramEdge } from "@gituni/contracts";
 import { Alert, Badge } from "@/components/ui/Primitives";
-import { Button } from "@/components/ui/Button";
 import { compileGitDiagramMermaid } from "@/lib/diagrams/mermaid-dsl";
-import { buildStandaloneSvgString, exportSvgElementToHdPngBlob } from "./export-hd";
-import { bindMermaidEdgeClicks } from "./mermaid-edge-clicks";
+import { buildStandaloneSvgString, exportSvgElementToHdPngBlob, measureSvgBounds } from "./export-hd";
+import { bindMermaidEdgeClicks, type DiagramToolMode, type HoveredEdgeInfo } from "./mermaid-edge-clicks";
+import { DiagramCanvasToolbar, HoveredFlowBanner, useEscapeToExitPreview } from "./DiagramCanvasToolbar";
 
 export interface MermaidCanvasHandle {
   readonly exportSvgString: () => string | null;
@@ -50,12 +49,14 @@ async function renderMermaidSvg(code: string, renderId: string): Promise<string>
   return svg;
 }
 
-function bindNodeClicks(
-  host: HTMLDivElement,
-  idMap: Readonly<Record<string, string>>,
-  definition: DiagramDefinitionV1,
-  onSelectNode: (nodeId: string, sourceIds: readonly string[]) => void
-): void {
+function bindNodeClicks(opts: {
+  readonly host: HTMLDivElement;
+  readonly idMap: Readonly<Record<string, string>>;
+  readonly definition: DiagramDefinitionV1;
+  readonly toolModeRef: { readonly current: DiagramToolMode };
+  readonly onSelectNode: (nodeId: string, sourceIds: readonly string[]) => void;
+}): void {
+  const { host, idMap, definition, toolModeRef, onSelectNode } = opts;
   const defNodeMap = new Map(definition.nodes.map((n) => [n.id, n]));
   const clickable = host.querySelectorAll<SVGGElement>("g.node, g.classGroup, g[id^='classId-'], g[id^='entity-']");
   clickable.forEach((el) => {
@@ -68,40 +69,11 @@ function bindNodeClicks(
     if (!diagramNode) return;
     el.style.cursor = "pointer";
     el.addEventListener("click", (evt) => {
+      if (toolModeRef.current !== "select") return;
       evt.stopPropagation();
       onSelectNode(diagramNode.id, diagramNode.source_ids);
     });
   });
-}
-
-function MermaidToolbar(props: {
-  readonly zoom: number;
-  readonly showCode: boolean;
-  readonly copied: boolean;
-  readonly onZoomIn: () => void;
-  readonly onZoomOut: () => void;
-  readonly onFitCenter: () => void;
-  readonly onToggleCode: () => void;
-  readonly onCopy: () => void;
-}) {
-  return (
-    <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-1 bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant/80 rounded-xl p-1 shadow-card">
-      <Button size="sm" variant="ghost" aria-label="Zoom out" onClick={props.onZoomOut}><ZoomOut className="w-4 h-4" /></Button>
-      <span className="font-mono text-label-sm text-on-surface-variant px-1.5 tabular-nums">{Math.round(props.zoom * 100)}%</span>
-      <Button size="sm" variant="ghost" aria-label="Zoom in" onClick={props.onZoomIn}><ZoomIn className="w-4 h-4" /></Button>
-      <Button size="sm" variant="ghost" aria-label="Auto fit and center diagram" title="Auto fit & center diagram" onClick={props.onFitCenter}>
-        <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />Fit
-      </Button>
-      <span className="w-px h-5 bg-outline-variant/70 mx-0.5" aria-hidden="true" />
-      <Button size="sm" variant={props.showCode ? "secondary" : "ghost"} onClick={props.onToggleCode}>
-        <Code2 className="w-3.5 h-3.5" aria-hidden="true" />Code
-      </Button>
-      <Button size="sm" variant="ghost" onClick={props.onCopy}>
-        {props.copied ? <Check className="w-3.5 h-3.5 text-primary" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
-        {props.copied ? "Copied" : "Copy"}
-      </Button>
-    </div>
-  );
 }
 
 function useMermaidRender(params: {
@@ -109,10 +81,12 @@ function useMermaidRender(params: {
   readonly idMap: Readonly<Record<string, string>>;
   readonly orderedEdges: readonly DiagramEdge[];
   readonly definition: DiagramDefinitionV1;
+  readonly toolModeRef: { readonly current: DiagramToolMode };
   readonly onSelectNode: (nodeId: string, sourceIds: readonly string[]) => void;
   readonly onSelectEdge?: (edge: DiagramEdge) => void;
+  readonly onHoverEdge: (info: HoveredEdgeInfo | null) => void;
 }) {
-  const { code, idMap, orderedEdges, definition, onSelectNode, onSelectEdge } = params;
+  const { code, idMap, orderedEdges, definition, toolModeRef, onSelectNode, onSelectEdge, onHoverEdge } = params;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [svgMarkup, setSvgMarkup] = useState("");
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -129,85 +103,92 @@ function useMermaidRender(params: {
 
   useEffect(() => {
     if (!hostRef.current || !svgMarkup) return;
-    bindNodeClicks(hostRef.current, idMap, definition, onSelectNode);
-    if (onSelectEdge) bindMermaidEdgeClicks(hostRef.current, orderedEdges, onSelectEdge);
-  }, [svgMarkup, idMap, orderedEdges, definition, onSelectNode, onSelectEdge]);
+    bindNodeClicks({ host: hostRef.current, idMap, definition, toolModeRef, onSelectNode });
+    if (onSelectEdge) {
+      bindMermaidEdgeClicks({ host: hostRef.current, orderedEdges, idToDiagramNode: idMap, toolModeRef, onSelectEdge, onHoverEdge });
+    }
+  }, [svgMarkup, idMap, orderedEdges, definition, toolModeRef, onSelectNode, onSelectEdge, onHoverEdge]);
 
   return { hostRef, svgMarkup, renderError };
 }
 
-function measureSvgNaturalSize(svgEl: SVGSVGElement): { readonly w: number; readonly h: number } {
-  const vb = svgEl.viewBox?.baseVal;
-  if (vb && vb.width > 0 && vb.height > 0) return { w: vb.width, h: vb.height };
-  const wAttr = Number.parseFloat(svgEl.getAttribute("width") ?? "");
-  const hAttr = Number.parseFloat(svgEl.getAttribute("height") ?? "");
-  if (Number.isFinite(wAttr) && wAttr > 0 && Number.isFinite(hAttr) && hAttr > 0) return { w: wAttr, h: hAttr };
-  const rect = svgEl.getBoundingClientRect();
-  return { w: Math.max(1, rect.width), h: Math.max(1, rect.height) };
-}
-
-function usePanZoom(
-  viewportRef: React.RefObject<HTMLDivElement | null>,
-  hostRef: React.RefObject<HTMLDivElement | null>,
-  svgMarkup: string,
-) {
+function useInteractivePanZoom(opts: {
+  readonly viewportRef: React.RefObject<HTMLDivElement | null>;
+  readonly hostRef: React.RefObject<HTMLDivElement | null>;
+  readonly svgMarkup: string;
+  readonly toolMode: DiagramToolMode;
+  readonly isPreview: boolean;
+}) {
+  const { viewportRef, hostRef, svgMarkup, toolMode, isPreview } = opts;
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const dragOrigin = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
 
-  const fitCenter = () => {
+  const fitCenter = useCallback(() => {
     const vp = viewportRef.current;
     const svgEl = hostRef.current?.querySelector("svg");
     if (!vp || !svgEl) { setZoom(1); setPan({ x: 0, y: 0 }); return; }
-    const { w, h } = measureSvgNaturalSize(svgEl);
+    const b = measureSvgBounds(svgEl);
     const availW = Math.max(200, vp.clientWidth - 64);
-    const availH = Math.max(200, vp.clientHeight - 96);
-    const scale = Math.max(0.15, Math.min(1.15, Math.min(availW / w, availH / h)));
-    setZoom(Number(scale.toFixed(2)));
+    const availH = Math.max(200, vp.clientHeight - 104);
+    setZoom(Number(Math.max(0.15, Math.min(1.25, Math.min(availW / b.width, availH / b.height))).toFixed(2)));
     setPan({ x: 0, y: 12 });
-  };
+  }, [viewportRef, hostRef]);
 
   useEffect(() => {
     if (!svgMarkup) return;
     const raf = window.requestAnimationFrame(() => { fitCenter(); });
     return () => window.cancelAnimationFrame(raf);
-  }, [svgMarkup]);
+  }, [svgMarkup, isPreview, fitCenter]);
 
   const handlers = {
     onWheel: (e: React.WheelEvent<HTMLDivElement>) => {
-      if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(0.15, Math.min(3, Number((z * (e.deltaY < 0 ? 1.1 : 0.9)).toFixed(2))))); }
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(0.15, Math.min(3.5, Number((z * (e.deltaY < 0 ? 1.1 : 0.9)).toFixed(2))))); }
     },
-    onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => { setDragging(true); dragOrigin.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }; },
-    onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => { if (dragging) setPan({ x: dragOrigin.current.panX + (e.clientX - dragOrigin.current.x), y: dragOrigin.current.panY + (e.clientY - dragOrigin.current.y) }); },
+    onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
+      if (toolMode !== "pan" && e.button !== 1) return;
+      e.preventDefault();
+      setDragging(true);
+      dragOrigin.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+    },
+    onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!dragging) return;
+      setPan({ x: dragOrigin.current.panX + (e.clientX - dragOrigin.current.x), y: dragOrigin.current.panY + (e.clientY - dragOrigin.current.y) });
+    },
     onMouseUp: () => setDragging(false),
     onMouseLeave: () => setDragging(false),
   };
 
-  return { zoom, pan, dragging, handlers, zoomIn: () => setZoom((z) => Math.min(3, Number((z * 1.2).toFixed(2)))), zoomOut: () => setZoom((z) => Math.max(0.15, Number((z * 0.82).toFixed(2)))), fitCenter };
+  return { zoom, pan, dragging, handlers, zoomIn: () => setZoom((z) => Math.min(3.5, Number((z * 1.2).toFixed(2)))), zoomOut: () => setZoom((z) => Math.max(0.15, Number((z * 0.82).toFixed(2)))), fitCenter };
 }
 
 export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagramCanvasProps>(function MermaidDiagramCanvas(
   { definition, onSelectNode, onSelectEdge },
   ref
 ) {
+  const [toolMode, setToolMode] = useState<DiagramToolMode>("select");
+  const [isPreview, setIsPreview] = useState(false);
+  const [hoveredEdge, setHoveredEdge] = useState<HoveredEdgeInfo | null>(null);
   const [showCode, setShowCode] = useState(false);
   const [copied, setCopied] = useState(false);
+  const toolModeRef = useRef<DiagramToolMode>(toolMode);
+  toolModeRef.current = toolMode;
+
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const compiled = useMemo(() => compileGitDiagramMermaid(definition), [definition]);
-  const { hostRef, svgMarkup, renderError } = useMermaidRender({ code: compiled.code, idMap: compiled.idToDiagramNode, orderedEdges: compiled.orderedEdges, definition, onSelectNode, onSelectEdge });
-  const vp = usePanZoom(viewportRef, hostRef, svgMarkup);
+  const { hostRef, svgMarkup, renderError } = useMermaidRender({ code: compiled.code, idMap: compiled.idToDiagramNode, orderedEdges: compiled.orderedEdges, definition, toolModeRef, onSelectNode, onSelectEdge, onHoverEdge: setHoveredEdge });
+  const vp = useInteractivePanZoom({ viewportRef, hostRef, svgMarkup, toolMode, isPreview });
+
+  useEscapeToExitPreview(isPreview, () => setIsPreview(false));
 
   useImperativeHandle(ref, () => ({
     exportSvgString: () => { const s = hostRef.current?.querySelector("svg"); return s ? buildStandaloneSvgString(s) : (svgMarkup || null); },
     exportPngBlob: async () => { const s = hostRef.current?.querySelector("svg"); return s ? exportSvgElementToHdPngBlob(s) : null; },
   }), [svgMarkup, hostRef]);
 
-  function handleCopy() {
-    void navigator.clipboard.writeText(compiled.code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  }
+  function handleCopy() { void navigator.clipboard.writeText(compiled.code); setCopied(true); setTimeout(() => setCopied(false), 1800); }
+  const cursorClass = toolMode === "pan" ? (vp.dragging ? "cursor-grabbing gituni-pan-mode" : "cursor-grab gituni-pan-mode") : "cursor-default";
 
   return (
     <div className="space-y-3">
@@ -215,19 +196,20 @@ export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagr
       <div
         ref={viewportRef}
         {...vp.handlers}
-        className={`relative rounded-xl border border-outline-variant bg-surface-container-lowest bg-[radial-gradient(#D0D7DE_1px,transparent_1px)] [background-size:20px_20px] shadow-card overflow-hidden h-[620px] select-none ${vp.dragging ? "cursor-grabbing" : "cursor-grab"}`}
+        className={`${isPreview ? "fixed inset-0 z-50 rounded-none h-screen w-screen" : "relative rounded-xl h-[620px]"} border border-outline-variant bg-surface-container-lowest bg-[radial-gradient(#D0D7DE_1px,transparent_1px)] [background-size:20px_20px] shadow-card overflow-hidden select-none ${cursorClass}`}
       >
-        <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap items-center gap-2">
-          <Badge tone="secondary">Mermaid Engine (GitDiagram style)</Badge>
+        <div className="absolute top-3.5 left-3.5 z-20 flex flex-wrap items-center gap-2">
+          <Badge tone="secondary">Mermaid Static Engine</Badge>
           {compiled.truncated ? <Badge tone="warning">Top {compiled.renderedNodes} nodes shown</Badge> : null}
-          <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-surface-container-lowest/90 border border-outline-variant/80 text-label-sm text-on-surface-variant">
-            Drag to pan · Ctrl+Scroll to zoom · Click box or line for code proof
+          <span className="hidden lg:inline-block px-2.5 py-1 rounded-full bg-surface-container-lowest/90 border border-outline-variant/80 text-label-sm text-on-surface-variant">
+            {toolMode === "select" ? "Arrow mode · Hover line to trace red flow · Click for code proof" : "Hand mode · Drag to pan · Ctrl+Scroll to zoom"}
           </span>
         </div>
-        <MermaidToolbar zoom={vp.zoom} showCode={showCode} copied={copied} onZoomIn={vp.zoomIn} onZoomOut={vp.zoomOut} onFitCenter={vp.fitCenter} onToggleCode={() => setShowCode((v) => !v)} onCopy={handleCopy} />
+        <DiagramCanvasToolbar toolMode={toolMode} onToolMode={(m) => { setToolMode(m); if (m === "pan") setHoveredEdge(null); }} zoom={vp.zoom} onZoomIn={vp.zoomIn} onZoomOut={vp.zoomOut} onFit={vp.fitCenter} isPreview={isPreview} onTogglePreview={() => setIsPreview((v) => !v)} showCode={showCode} onToggleCode={() => setShowCode((v) => !v)} copied={copied} onCopy={handleCopy} />
         <div className="w-full h-full flex items-center justify-center overflow-hidden">
           <div ref={hostRef} style={{ transform: `translate(${vp.pan.x}px, ${vp.pan.y}px) scale(${vp.zoom})`, transformOrigin: "center center" }} className="transition-transform duration-100 shrink-0" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
         </div>
+        <HoveredFlowBanner hovered={hoveredEdge} />
       </div>
       {showCode ? <pre className="p-4 rounded-xl bg-inverse-surface text-inverse-on-surface font-mono text-mono-sm overflow-x-auto max-h-80 shadow-card">{compiled.code}</pre> : null}
     </div>
