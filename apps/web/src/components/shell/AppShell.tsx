@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, FolderGit2, GitCompare, Menu, Network, Settings, Shapes, X } from "lucide-react";
+import { FolderGit2, GitCompare, Menu, Network, Settings, Shapes, X } from "lucide-react";
 import type { ProfileCategory } from "@gituni/contracts";
 import { signOutAction } from "@/features/auth/actions";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -34,12 +34,10 @@ interface NavItem {
 function buildNavItems(latestSnapshotId: string | null | undefined): readonly NavItem[] {
   const graphHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/graph` : "/repositories";
   const diagramsHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/diagrams` : "/repositories";
-  const wikiHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/wiki` : "/repositories";
   return [
     { key: "repositories", href: "/repositories", label: "Repositories", icon: FolderGit2 },
     { key: "graph", href: graphHref, label: "Graph", icon: Network },
-    { key: "diagrams", href: diagramsHref, label: "Diagrams", icon: Shapes, badge: "17" },
-    { key: "wiki", href: wikiHref, label: "Wiki", icon: BookOpen },
+    { key: "diagrams", href: diagramsHref, label: "Diagrams", icon: Shapes, badge: "18" },
     { key: "compare", href: "/compare", label: "Compare", icon: GitCompare },
     { key: "settings", href: "/settings/profile", label: "Settings", icon: Settings },
   ];
@@ -48,7 +46,6 @@ function buildNavItems(latestSnapshotId: string | null | undefined): readonly Na
 function isNavItemActive(key: string, pathname: string): boolean {
   if (key === "graph") return pathname.endsWith("/graph") || pathname.includes("/graph/");
   if (key === "diagrams") return pathname.endsWith("/diagrams") || pathname.includes("/diagrams/");
-  if (key === "wiki") return pathname.endsWith("/wiki") || pathname.includes("/wiki/");
   if (key === "repositories") return pathname === "/repositories" || pathname.startsWith("/repositories/");
   if (key === "compare") return pathname === "/compare" || pathname.startsWith("/compare/");
   if (key === "settings") return pathname.startsWith("/settings");
@@ -60,7 +57,6 @@ function resolveSectionLabel(pathname: string): string {
   if (pathname.includes("/graph")) return "graph";
   if (pathname.includes("/findings")) return "findings";
   if (pathname.includes("/metrics")) return "metrics";
-  if (pathname.includes("/wiki")) return "wiki";
   if (pathname.startsWith("/compare")) return "compare";
   if (pathname.startsWith("/settings")) return "settings";
   return "repositories";

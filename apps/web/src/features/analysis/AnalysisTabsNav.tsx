@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertTriangle, BarChart3, BookOpen, Network, Shapes } from "lucide-react";
+import { AlertTriangle, BarChart3, Network, Shapes } from "lucide-react";
 
 export interface AnalysisTabsNavProps {
   readonly snapshotId: string;
@@ -14,7 +14,6 @@ const TABS = [
   { key: "findings", label: "Findings", icon: AlertTriangle },
   { key: "graph", label: "Dependency Graph", icon: Network },
   { key: "diagrams", label: "Diagrams", icon: Shapes },
-  { key: "wiki", label: "Wiki & ArchMap", icon: BookOpen },
 ] as const;
 
 export function AnalysisTabsNav({ snapshotId, findingCount }: AnalysisTabsNavProps) {
@@ -44,7 +43,7 @@ export function AnalysisTabsNav({ snapshotId, findingCount }: AnalysisTabsNavPro
               </span>
             ) : tab.key === "diagrams" ? (
               <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${active ? "bg-on-primary/15 text-on-primary" : "bg-primary-container text-on-primary-container"}`}>
-                17
+                18
               </span>
             ) : null}
           </Link>

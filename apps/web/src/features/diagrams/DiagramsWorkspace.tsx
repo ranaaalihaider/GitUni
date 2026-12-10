@@ -9,7 +9,8 @@ import { EdgeInspectorDrawer } from "@/features/graph/EdgeInspectorDrawer";
 import { EvidenceModal, type EvidenceRequest } from "@/features/analysis/EvidenceModal";
 import { DiagramCanvas, type DiagramCanvasHandle } from "./DiagramCanvas";
 import { MermaidDiagramCanvas, type MermaidCanvasHandle } from "./MermaidDiagramCanvas";
-import { DiagramControlsBar, type DiagramRendererMode } from "./DiagramControlsBar";
+import { GitDiagramCanvas, type GitDiagramCanvasHandle } from "./GitDiagramCanvas";
+import { DiagramControlsBar, type DiagramRendererMode, type WorkspaceDiagramChoice } from "./DiagramControlsBar";
 import { triggerBlobDownload } from "./export-hd";
 
 export interface CachedDiagramPayload {
@@ -197,46 +198,57 @@ function CallStartPicker(props: { readonly fileNodes: readonly GraphNodeRecord[]
 
 function useDiagramExport(params: {
   readonly diagramId: string | null;
-  readonly diagramType: DiagramType;
+  readonly activeChoice: WorkspaceDiagramChoice;
   readonly rendererMode: DiagramRendererMode;
+  readonly gitDiagramRef: React.RefObject<GitDiagramCanvasHandle | null>;
   readonly mermaidRef: React.RefObject<MermaidCanvasHandle | null>;
   readonly canvasRef: React.RefObject<DiagramCanvasHandle | null>;
 }) {
-  const { diagramId, diagramType, rendererMode, mermaidRef, canvasRef } = params;
+  const { diagramId, activeChoice, rendererMode, gitDiagramRef, mermaidRef, canvasRef } = params;
   const handleExportSvg = useCallback(() => {
+    if (activeChoice === "gitdiagram_system") {
+      const svgText = gitDiagramRef.current?.exportSvgString();
+      if (svgText) triggerBlobDownload(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }), "gituni-gitdiagram-system.svg");
+      return;
+    }
     if (!diagramId) return;
     if (rendererMode === "mermaid") {
       const svgText = mermaidRef.current?.exportSvgString();
       if (svgText) {
         void fetch(`/api/diagrams/${diagramId}/export?format=svg`);
-        triggerBlobDownload(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }), `gituni-${diagramType}.svg`);
+        triggerBlobDownload(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }), `gituni-${activeChoice}.svg`);
         return;
       }
     }
     window.location.href = `/api/diagrams/${diagramId}/export?format=svg`;
-  }, [diagramId, diagramType, rendererMode, mermaidRef]);
+  }, [diagramId, activeChoice, rendererMode, gitDiagramRef, mermaidRef]);
 
   const handleExportPng = useCallback(async () => {
+    if (activeChoice === "gitdiagram_system") {
+      const blob = await gitDiagramRef.current?.exportPngBlob();
+      if (blob) triggerBlobDownload(blob, "gituni-gitdiagram-system-hd.png");
+      return;
+    }
     if (!diagramId) return;
     if (rendererMode === "mermaid") {
       const blob = await mermaidRef.current?.exportPngBlob();
       if (!blob) return;
       void fetch(`/api/diagrams/${diagramId}/export?format=png`);
-      triggerBlobDownload(blob, `gituni-${diagramType}-hd.png`);
+      triggerBlobDownload(blob, `gituni-${activeChoice}-hd.png`);
       return;
     }
     const dataUrl = canvasRef.current?.exportPngDataUrl();
     if (!dataUrl) return;
     void fetch(`/api/diagrams/${diagramId}/export?format=png`);
-    const a = document.createElement("a"); a.href = dataUrl; a.download = `gituni-${diagramType}-hd.png`; a.click();
-  }, [diagramId, diagramType, rendererMode, mermaidRef, canvasRef]);
+    const a = document.createElement("a"); a.href = dataUrl; a.download = `gituni-${activeChoice}-hd.png`; a.click();
+  }, [diagramId, activeChoice, rendererMode, gitDiagramRef, mermaidRef, canvasRef]);
 
   return { handleExportSvg, handleExportPng };
 }
 
 export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, availabilities, graphNodes, graphEdges, initialDiagrams }: DiagramsWorkspaceProps) {
   const [rendererMode, setRendererMode] = useState<DiagramRendererMode>("mermaid");
-  const [diagramType, setDiagramType] = useState<DiagramType>("layered_architecture");
+  const [activeChoice, setActiveChoice] = useState<WorkspaceDiagramChoice>("gitdiagram_system");
   const [options, setOptions] = useState<DiagramOptions>({ detailLevel: "folder", colorMode: "layer", showTests: false, showTypeOnly: false, showExternal: false, callDepth: 2 });
   const [searchQuery, setSearchQuery] = useState("");
   const [focusHops, setFocusHops] = useState<0 | 1 | 2>(0);
@@ -247,7 +259,9 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
   const [evidence, setEvidence] = useState<EvidenceRequest | null>(null);
   const canvasRef = useRef<DiagramCanvasHandle | null>(null);
   const mermaidRef = useRef<MermaidCanvasHandle | null>(null);
+  const gitDiagramRef = useRef<GitDiagramCanvasHandle | null>(null);
 
+  const diagramType: DiagramType = activeChoice === "gitdiagram_system" ? "layered_architecture" : activeChoice;
   const { loading, error, diagramId, definition } = useDiagramFetch({ snapshotId: analysisSnapshotId, compareSnapshotId, diagramType, options, initialDiagrams });
   const patchOptions = useCallback((patch: Partial<DiagramOptions>) => setOptions((prev) => ({ ...prev, ...patch })), []);
   const handleToggleGroup = useCallback((groupId: string) => {
@@ -255,13 +269,19 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
   }, []);
   const fileNodes = useMemo(() => graphNodes.filter((n) => n.kind === "file" && !n.is_test), [graphNodes]);
   const matchedSearchNode = useMemo(() => { const q = searchQuery.trim().toLowerCase(); return q && definition ? definition.nodes.find((n) => n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q))?.id ?? null : null; }, [searchQuery, definition]);
-  const { handleExportSvg, handleExportPng } = useDiagramExport({ diagramId, diagramType, rendererMode, mermaidRef, canvasRef });
+  const { handleExportSvg, handleExportPng } = useDiagramExport({ diagramId, activeChoice, rendererMode, gitDiagramRef, mermaidRef, canvasRef });
 
   return (
     <div className="space-y-3">
-      <DiagramControlsBar availabilities={availabilities} activeType={diagramType} onSelectType={(t) => { setDiagramType(t); setFocusNodeId(null); setPathTargetId(null); }} rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={diagramId} canExport={definition?.status === "available" && definition.result === "has_content"} onExportSvg={handleExportSvg} onExportPng={() => { void handleExportPng(); }} />
-      {diagramType === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}
-      <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(_id, uids) => { const hit = graphEdges.find((e) => e.id === uids[0]) ?? null; if (hit) setInspectedEdge(hit); }} onMermaidEdgeTap={(de) => { setInspectedEdge(resolveInspectedEdge(de, graphEdges)); }} onToggleGroup={handleToggleGroup} />
+      <DiagramControlsBar snapshotId={analysisSnapshotId} availabilities={availabilities} activeType={activeChoice} onSelectType={(t) => { setActiveChoice(t); setFocusNodeId(null); setPathTargetId(null); }} rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={activeChoice === "gitdiagram_system" ? null : diagramId} canExport={activeChoice === "gitdiagram_system" || (definition?.status === "available" && definition.result === "has_content")} onExportSvg={handleExportSvg} onExportPng={() => { void handleExportPng(); }} />
+      {activeChoice === "gitdiagram_system" ? (
+        <GitDiagramCanvas ref={gitDiagramRef} snapshotId={analysisSnapshotId} onOpenFile={(path) => setEvidence({ path, startLine: 1, endLine: 60, title: path })} />
+      ) : (
+        <>
+          {activeChoice === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}
+          <DiagramStageBody rendererMode={rendererMode} loading={loading} error={error} definition={definition} canvasRef={canvasRef} mermaidRef={mermaidRef} focusNodeId={matchedSearchNode ?? focusNodeId} focusHops={focusHops} pathTargetId={pathTargetId} onNodeTap={(id, sids) => { if (focusNodeId && focusHops === 0 && id !== focusNodeId) setPathTargetId(id); else { setFocusNodeId(id); setPathTargetId(null); } if (sids[0]) setInspectedNodeId(sids[0]); }} onEdgeTap={(_id, uids) => { const hit = graphEdges.find((e) => e.id === uids[0]) ?? null; if (hit) setInspectedEdge(hit); }} onMermaidEdgeTap={(de) => { setInspectedEdge(resolveInspectedEdge(de, graphEdges)); }} onToggleGroup={handleToggleGroup} />
+        </>
+      )}
       <NodeInspectorDrawer node={graphNodes.find((n) => n.id === inspectedNodeId) ?? null} edges={graphEdges} onClose={() => setInspectedNodeId(null)} onSelectEdge={(e) => { setInspectedNodeId(null); setInspectedEdge(e); }} onOpenEvidence={setEvidence} />
       <EdgeInspectorDrawer edge={inspectedEdge} onClose={() => setInspectedEdge(null)} onOpenEvidence={setEvidence} />
       <EvidenceModal snapshotId={analysisSnapshotId} request={evidence} onClose={() => setEvidence(null)} />

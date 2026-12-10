@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, BarChart3, BookOpen, GitBranch, GitCompare, Network, Play, RefreshCw, Shapes, Trash2 } from "lucide-react";
+import { AlertTriangle, BarChart3, GitBranch, GitCompare, Network, Play, RefreshCw, Shapes, Trash2 } from "lucide-react";
 import type {
   AnalysisJobRecord,
   BranchSummary,
@@ -70,7 +70,6 @@ function JobQuickLinks({ jobId }: { readonly jobId: string }) {
       <Link href={`/analyses/${jobId}/findings`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-warning-container/80 text-on-warning-container border border-warning/25 hover:bg-warning-container transition-colors"><AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />Findings</Link>
       <Link href={`/analyses/${jobId}/graph`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-secondary-container/85 text-on-secondary-container border border-secondary/25 hover:bg-secondary-container transition-colors"><Network className="w-3.5 h-3.5" aria-hidden="true" />Graph</Link>
       <Link href={`/analyses/${jobId}/diagrams`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md bg-inverse-surface text-inverse-on-surface hover:bg-[#2c323a] transition-colors"><Shapes className="w-3.5 h-3.5 text-[#58A6FF]" aria-hidden="true" />Diagrams</Link>
-      <Link href={`/analyses/${jobId}/wiki`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-label-md border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors"><BookOpen className="w-3.5 h-3.5 text-secondary" aria-hidden="true" />Wiki</Link>
     </>
   );
 }

@@ -26,8 +26,7 @@ function RowActions({ repoId, archived, jobId, onToggleArchive }: { readonly rep
           <Link href={`/analyses/${jobId}/metrics`} className="px-2 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:border-primary/60 transition-colors">Metrics</Link>
           <Link href={`/analyses/${jobId}/findings`} className="px-2 py-1 rounded border border-warning/35 bg-warning-container/70 text-on-warning-container hover:bg-warning-container transition-colors">Findings</Link>
           <Link href={`/analyses/${jobId}/graph`} className="px-2 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:border-primary/60 transition-colors">Graph</Link>
-          <Link href={`/analyses/${jobId}/diagrams`} className="px-2 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:border-primary/60 transition-colors">Diagrams 17</Link>
-          <Link href={`/analyses/${jobId}/wiki`} className="px-2 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:border-primary/60 transition-colors">Wiki</Link>
+          <Link href={`/analyses/${jobId}/diagrams`} className="px-2 py-1 rounded border border-outline-variant bg-surface text-on-surface hover:border-primary/60 transition-colors">Diagrams 18</Link>
         </>
       ) : null}
       <Link href={`/repositories/${repoId}`} className="ml-1 px-3 py-1 rounded bg-primary text-on-primary font-semibold hover:brightness-105 shadow-btn-primary transition-all">
