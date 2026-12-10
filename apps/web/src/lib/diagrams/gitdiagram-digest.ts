@@ -112,7 +112,7 @@ export function buildRepoArchitectureDigest(data: DiagramSnapshotData): string {
 
 function hasEdgeBetween(mermaidCode: string, srcId: string, tgtId: string): boolean {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const rx = new RegExp(`\\b${esc(srcId)}\\s*(?:-->|-.->|==>)[^\\n]*\\b${esc(tgtId)}\\b`);
+  const rx = new RegExp(`\\b${esc(srcId)}\\s*(?:-->|-.->|==>|--[^\\n>]+-->|-\\.[^\\n>]+\\.->)[^\\n]*\\b${esc(tgtId)}\\b`);
   return rx.test(mermaidCode);
 }
 
