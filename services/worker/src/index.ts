@@ -80,7 +80,7 @@ export async function processClaimedJob(pool: pg.Pool, job: ClaimedJobRow): Prom
   let workDir: string | null = null;
   const state = { stage: "retrieving", progress: 10 };
   const timer = setInterval(() => {
-    void pool.query("SELECT public.heartbeat_job($1, $2, $3, $4)", [job.id, WORKER_ID, state.stage, state.progress]);
+    void pool.query("SELECT public.heartbeat_job($1, $2, $3, $4)", [job.id, WORKER_ID, state.stage, state.progress]).catch(() => {});
   }, HEARTBEAT_MS);
   try {
     console.log(`[gituni-worker] claimed job ${job.id} (${job.branch}@${job.commit_sha.slice(0, 7)})`);
@@ -92,7 +92,7 @@ export async function processClaimedJob(pool: pg.Pool, job: ClaimedJobRow): Prom
       err instanceof RetrievalError || err instanceof StaticAnalysisError || err instanceof GraphIntegrityError
         ? err
         : { code: "ANALYSIS_FAILED", message: "Repository analysis failed safely.", isRetriable: true };
-    await failJob(pool, job.id, mapped);
+    await failJob(pool, job.id, mapped).catch(() => {});
   } finally {
     clearInterval(timer);
     if (workDir) await fsp.rm(workDir, { recursive: true, force: true }).catch(() => {});
