@@ -22,14 +22,14 @@ export function BrandMark({ size = 30, className = "" }: BrandMarkProps) {
         alt=""
         width={size}
         height={size}
-        className="block dark:hidden w-full h-full object-contain"
+        className="block dark:hidden w-full h-full object-cover scale-[1.22]"
       />
       <img
         src={BRAND_ASSETS.darkLogo}
         alt=""
         width={size}
         height={size}
-        className="hidden dark:block w-full h-full object-contain"
+        className="hidden dark:block w-full h-full object-cover scale-[1.22]"
       />
     </span>
   );
