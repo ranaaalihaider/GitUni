@@ -121,9 +121,8 @@ function CollapsibleSidebar(props: {
     >
       <div className={`flex flex-col gap-4 ${expanded ? "items-stretch" : "items-center"}`}>
         <div className={`flex ${expanded ? "flex-row items-center justify-between px-3" : "flex-col items-center gap-2.5"}`}>
-          <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center gap-2.5 rounded-lg transition-transform hover:scale-[1.02]">
-            <BrandMark size={32} />
-            {expanded ? <span className="font-headline text-base font-bold text-on-header tracking-tight">GitUni</span> : null}
+          <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center rounded-lg transition-transform hover:scale-105">
+            <BrandMark size={32} surface="dark" />
           </Link>
           <button
             type="button"
@@ -152,11 +151,8 @@ function TopCommandBar({ user, pathname, mobileOpen, onToggleMobile }: { readonl
         <button type="button" aria-label={mobileOpen ? "Close menu" : "Open menu"} onClick={onToggleMobile} className="md:hidden p-1.5 rounded border border-outline-variant bg-surface-container text-on-surface">
           {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
         </button>
-        <Link href="/repositories" className="inline-flex items-center gap-2 group shrink-0">
-          <BrandMark size={26} />
-          <span className="font-headline text-base font-extrabold tracking-tight text-on-surface group-hover:text-primary transition-colors">
-            Git<span className="text-primary">Uni</span>
-          </span>
+        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center shrink-0 transition-transform hover:scale-105">
+          <BrandMark size={32} />
         </Link>
         <ChevronRight className="w-3.5 h-3.5 text-on-surface-variant/60 shrink-0" aria-hidden="true" />
         <span className="px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/25 font-mono text-xs font-semibold text-primary capitalize truncate">
