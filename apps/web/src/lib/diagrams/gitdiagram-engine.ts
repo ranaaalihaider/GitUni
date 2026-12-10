@@ -1,9 +1,8 @@
+import type { GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
 import type { DiagramSnapshotData } from "./types";
-import { collectArchitecturalSignals, disambiguatedFileLabel } from "./arch-patterns";
-import { buildRepoArchitectureDigest, ensureGitDiagramCompleteness } from "./gitdiagram-digest";
+import { collectArchitecturalSignals } from "./arch-patterns";
 
-export const GITDIAGRAM_ENGINE_VERSION = "2.1.0";
-const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
+export const GITDIAGRAM_ENGINE_VERSION = "3.0.0";
 
 export interface GitDiagramResult {
   readonly mermaidCode: string;
@@ -13,178 +12,202 @@ export interface GitDiagramResult {
   readonly cached?: boolean;
 }
 
-function cleanLabel(raw: string, maxLen = 40): string {
+function cleanLabel(raw: string, maxLen = 42): string {
   const s = raw.replace(/[\r\n\t]+/g, " ").replace(/["'`<>[\]{}()|;]/g, "").replace(/\s+/g, " ").trim();
   return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s || "Module";
 }
 
-function appendCleanFallbackEdges(edges: DiagramSnapshotData["edges"], fileToId: ReadonlyMap<string, string>, lines: string[]): void {
-  const callPairs = new Set(edges.filter((e) => e.type === "calls" || e.type === "renders" || e.type === "api_call").map((e) => `${e.source_id}|${e.target_id}`));
-  const seenEdge = new Set<string>();
-  let eCount = 0;
+function splitWords(name: string): string {
+  return name
+    .replace(/\.(tsx|ts|jsx|js|mjs|cjs)$/i, "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[-_]+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function humanizeNodeTitle(f: GraphNodeRecord, verbs?: readonly string[]): string {
+  const segs = f.path.split("/").filter(Boolean);
+  const file = segs[segs.length - 1] ?? f.path;
+  const parent = segs[segs.length - 2] ?? "";
+  const grand = segs[segs.length - 3] ?? "";
+
+  if (f.role === "layout") return parent && parent !== "app" ? `${splitWords(parent)} Layout` : "App Layout";
+  if (f.role === "page") {
+    if (!parent || parent === "app" || parent === "pages" || parent === "src") return "Home Dashboard";
+    return `${splitWords(parent)} Page`;
+  }
+  if (f.role === "route_handler") {
+    const res = parent.startsWith("[") && grand ? `${splitWords(grand)} ${parent}` : splitWords(parent || file);
+    const vSuffix = verbs?.length ? ` (${verbs.slice(0, 3).join("/")})` : "";
+    return `${res} API${vSuffix}`;
+  }
+  if (file.toLowerCase().startsWith("prisma")) return "Prisma Client";
+  return splitWords(file);
+}
+
+function edgePriority(e: GraphEdgeRecord, roleById: ReadonlyMap<string, string>): number {
+  if (e.type === "api_call" || e.type === "server_action_call") return 1;
+  if (e.type === "renders") return 2;
+  const srcRole = roleById.get(e.source_id) ?? "";
+  if (e.type === "calls" && (srcRole === "page" || srcRole === "layout" || srcRole === "route_handler")) return 3;
+  if (e.is_violation) return 4;
+  if (e.type === "calls") return 5;
+  return 6;
+}
+
+function edgeVerb(e: GraphEdgeRecord): string {
+  if (e.type === "api_call" || e.type === "server_action_call") return "fetches";
+  if (e.type === "renders") return "renders";
+  if (e.type === "calls") return "calls";
+  return "uses";
+}
+
+function appendCollapsedDbEdges(
+  edges: readonly GraphEdgeRecord[],
+  fileToId: ReadonlyMap<string, string>,
+  lines: string[],
+  edgeIndexStart: number,
+): number {
+  const bySource = new Map<string, { models: Set<string>; violation: boolean }>();
   for (const e of edges) {
-    if (e.meta.factual_barrel_hop || e.is_type_only || e.type === "external_use" || e.type === "route_wraps") continue;
-    if (e.type === "imports_runtime" && callPairs.has(`${e.source_id}|${e.target_id}`)) continue;
+    if (e.type !== "db_access") continue;
+    const model = e.target_id.split(":").pop() ?? e.target_id;
+    const cur = bySource.get(e.source_id) ?? { models: new Set<string>(), violation: false };
+    cur.models.add(model);
+    if (e.is_violation) cur.violation = true;
+    bySource.set(e.source_id, cur);
+  }
+  let idx = edgeIndexStart;
+  for (const [srcPath, info] of [...bySource.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const srcId = fileToId.get(srcPath);
+    if (!srcId) continue;
+    const models = [...info.models].sort();
+    const label = models.length <= 3 ? `queries ${models.join(", ")}` : `queries ${models.length} models`;
+    const arrow = info.violation ? "-.->" : "-->";
+    lines.push(`  ${srcId} ${arrow}|"${cleanLabel(label, 34)}"| DB_MAIN`);
+    if (info.violation) lines.push(`  linkStyle ${idx} stroke:#DC2626,stroke-width:2.5px`);
+    idx += 1;
+  }
+  return idx;
+}
+
+const CLASS_DEFS = [
+  "  classDef actor fill:#EEF2FF,stroke:#6366F1,color:#312E81,stroke-width:2px",
+  "  classDef frontend fill:#DBEAFE,stroke:#3B82F6,color:#1E3A8A,stroke-width:1.5px",
+  "  classDef api fill:#FEF3C7,stroke:#F59E0B,color:#78350F,stroke-width:1.5px",
+  "  classDef service fill:#DCFCE7,stroke:#22C55E,color:#14532D,stroke-width:1.5px",
+  "  classDef data fill:#FFE4E6,stroke:#F43F5E,color:#881337,stroke-width:1.5px",
+  "  classDef database fill:#FECDD3,stroke:#E11D48,color:#881337,stroke-width:2px",
+];
+
+function appendCodeEdges(opts: {
+  readonly edges: readonly GraphEdgeRecord[];
+  readonly fileToId: ReadonlyMap<string, string>;
+  readonly roleById: ReadonlyMap<string, string>;
+  readonly lines: string[];
+  readonly edgeIndexStart: number;
+}): number {
+  const { edges, fileToId, roleById, lines, edgeIndexStart } = opts;
+  const callPairs = new Set(
+    edges
+      .filter((e) => e.type === "calls" || e.type === "renders" || e.type === "api_call" || e.type === "server_action_call")
+      .map((e) => `${e.source_id}|${e.target_id}`),
+  );
+  const sorted = edges
+    .filter((e) => !e.meta.factual_barrel_hop && !e.is_type_only && e.type !== "external_use" && e.type !== "route_wraps" && e.type !== "db_access")
+    .filter((e) => !(e.type === "imports_runtime" && !e.is_violation && callPairs.has(`${e.source_id}|${e.target_id}`)))
+    .sort((a, b) => edgePriority(a, roleById) - edgePriority(b, roleById) || a.source_id.localeCompare(b.source_id));
+
+  const seen = new Set<string>();
+  let idx = edgeIndexStart;
+  for (const e of sorted) {
     const s = fileToId.get(e.source_id);
     const t = fileToId.get(e.target_id);
     if (!s || !t || s === t) continue;
-    const label = e.type === "imports_runtime" ? "uses" : e.type === "db_access" ? "queries" : e.type === "api_call" ? "fetches" : e.type;
-    const key = `${s}|${t}|${label}`;
-    if (seenEdge.has(key) || eCount >= 55) continue;
-    seenEdge.add(key);
-    lines.push(`  ${s} -->|"${cleanLabel(label, 18)}"| ${t}`);
-    if (e.is_violation) lines.push(`  linkStyle ${eCount} stroke:#DC2626,stroke-width:2.5px`);
-    eCount += 1;
+    const key = `${s}|${t}`;
+    if (seen.has(key) || idx >= 180) continue;
+    seen.add(key);
+    const arrow = e.is_violation ? "-.->" : "-->";
+    lines.push(`  ${s} ${arrow}|"${edgeVerb(e)}"| ${t}`);
+    if (e.is_violation) lines.push(`  linkStyle ${idx} stroke:#DC2626,stroke-width:2.5px`);
+    idx += 1;
   }
+  return idx;
 }
 
-function buildDeterministicGitDiagram(data: DiagramSnapshotData): GitDiagramResult {
-  const sig = collectArchitecturalSignals(data.nodes, data.edges, data.symbols);
-  const files = data.nodes.filter((n) => n.kind === "file" && !n.is_test && !n.is_config);
-  const tiers: Record<string, typeof files> = { ui: [], api: [], domain: [], data: [] };
+function partitionTiers(files: readonly GraphNodeRecord[]) {
+  const ui: GraphNodeRecord[] = [];
+  const api: GraphNodeRecord[] = [];
+  const domain: GraphNodeRecord[] = [];
+  const data: GraphNodeRecord[] = [];
   for (const f of files) {
-    if (f.layer === "presentation" || f.layer === "state") tiers.ui!.push(f);
-    else if (f.layer === "api" || f.role === "route_handler") tiers.api!.push(f);
-    else if (f.layer === "data" || f.layer === "shared") tiers.data!.push(f);
-    else tiers.domain!.push(f);
+    if (f.role === "layout" || f.role === "page" || f.layer === "presentation" || f.layer === "state") ui.push(f);
+    else if (f.role === "route_handler" || f.layer === "api") api.push(f);
+    else if (f.layer === "data" || f.layer === "shared") data.push(f);
+    else domain.push(f);
   }
-  const fileToId = new Map<string, string>();
-  const nodePaths: Record<string, string> = {};
-  const lines: string[] = ["flowchart TD"];
-  let idx = 0;
-  const emitTier = (sgId: string, title: string, items: typeof files, cls: string) => {
-    if (items.length === 0) return;
-    lines.push(`  subgraph ${sgId}["${title}"]`);
-    for (const f of items.slice(0, 14)) {
-      const nid = `N${idx++}`;
-      fileToId.set(f.id, nid);
-      nodePaths[nid] = f.path;
-      lines.push(`    ${nid}["${cleanLabel(disambiguatedFileLabel(f), 32)}"]:::${cls}`);
-    }
-    lines.push("  end");
-  };
-  emitTier("SG_UI", "User Interface", tiers.ui!, "frontend");
-  emitTier("SG_API", "API Routes", tiers.api!, "api");
-  emitTier("SG_DOM", "Domain Modules", tiers.domain!, "service");
-  emitTier("SG_DATA", `Data and Shared (${sig.dbStackLabel})`, tiers.data!, "data");
-  const dbModels = data.nodes.filter((n) => n.kind === "db_model");
-  if (dbModels.length > 0) {
-    lines.push(`  DB_MAIN[("${cleanLabel(sig.dbStackLabel, 24)} Database")]:::database`);
-    for (const db of dbModels) fileToId.set(db.id, "DB_MAIN");
-  }
-  appendCleanFallbackEdges(data.edges, fileToId, lines);
-  lines.push(
-    "  classDef frontend fill:#DBEAFE,stroke:#3B82F6,color:#1E3A8A,stroke-width:1.5px",
-    "  classDef api fill:#FEF3C7,stroke:#F59E0B,color:#78350F,stroke-width:1.5px",
-    "  classDef service fill:#DCFCE7,stroke:#22C55E,color:#14532D,stroke-width:1.5px",
-    "  classDef data fill:#FFE4E6,stroke:#F43F5E,color:#881337,stroke-width:1.5px",
-    "  classDef database fill:#FECDD3,stroke:#E11D48,color:#881337,stroke-width:2px",
-  );
-  return {
-    mermaidCode: lines.join("\n"),
-    explanation: `System architecture blueprint of ${data.repository.full_name} organized into UI, API Routes, Domain Modules, and ${sig.dbStackLabel} Persistence.`,
-    nodePaths,
-    model: "deterministic-fallback",
-  };
+  const uiRank = (n: GraphNodeRecord) => (n.role === "layout" ? 0 : n.role === "page" ? 1 : 2);
+  ui.sort((a, b) => uiRank(a) - uiRank(b) || a.path.localeCompare(b.path));
+  api.sort((a, b) => a.path.localeCompare(b.path));
+  domain.sort((a, b) => a.path.localeCompare(b.path));
+  data.sort((a, b) => a.path.localeCompare(b.path));
+  return { ui, api, domain, data };
 }
 
-function sanitizeMermaidOutput(raw: string): string | null {
-  const stripped = raw
-    .replace(/^```(?:mermaid)?\s*/i, "")
-    .replace(/```\s*$/i, "")
-    .split(/\r?\n/)
-    .filter((l) => !/^\s*click\s+/i.test(l))
-    .map((l) => l.replace(/(\s)--\|([^|]+)\|(\s)/g, "$1-->|$2|$3"))
-    .join("\n")
-    .trim();
-  const normalized = stripped.replace(/^graph\s+(TD|TB|LR|RL)/i, "flowchart $1");
-  if (!/^flowchart\s+(?:TD|TB|LR|RL)/i.test(normalized) || normalized.length < 40) return null;
-  return normalized;
-}
-
-function extractTag(text: string, tag: string): string | null {
-  const m = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i").exec(text);
-  return m?.[1]?.trim() ?? null;
-}
-
-const SYSTEM_PROMPT = [
-  "You are GitDiagram (gitdiagram.com). Given a repository's real file tree, roles, layers, runtime flows, and database models, synthesize a clean, visual, high-level System Architecture Diagram in Mermaid `flowchart TD`.",
-  "Output EXACTLY these three XML blocks (no extra commentary outside tags):",
-  "<explanation>2 concise sentences explaining the architecture and key subsystems.</explanation>",
-  "<mermaid>",
-  "flowchart TD",
-  "...",
-  "</mermaid>",
-  "<node_paths>{\"NodeId\":\"exact/file/path.ts\"}</node_paths>",
-  "",
-  "Diagram Design Rules (match gitdiagram.com quality):",
-  "1. Put 1-2 user/actor circles at the very top when relevant, e.g. `User((\"User\"))`.",
-  "2. Organize components into 4 clean, broad subgraphs: `User Interface`, `API Routes`, `Domain Modules`, and `Data and Shared` (NEVER create 1-file subgraphs).",
-  "3. Completeness is mandatory: include EVERY page listed under `Pages & Layouts` (including root `page.tsx`/`index.tsx`), EVERY `api_call` edge from UI components to API routes, and EVERY server-side Page -> Domain/Prisma call in `Key Runtime Flows`.",
-  "4. Give each box a clear human-readable name with its filename in brackets: `Dashboard[\"Executive Dashboard<br/>[src/app/page.tsx]\"]:::frontend`, `EventHub[\"Event Hub<br/>[src/modules/eventHub.ts]\"]:::service`, `DB[(\"PostgreSQL Database<br/>[schema.prisma]\")]:::database`.",
-  "5. Show a single consolidated Database cylinder node. For `Database Access Flows`, connect callers to Prisma/DB with accurate labels (e.g. `queries Organizer, Venue`) and NEVER invent links to models a file does not access.",
-  "6. Label arrows with concise semantic verbs (`uses`, `renders`, `fetches`, `posts to`, `calls`, `queries`) and NEVER duplicate edges or emit raw `imports_runtime`.",
-  "7. Include these pastel classDefs at the bottom and apply them to every node:",
-  "   classDef frontend fill:#DBEAFE,stroke:#3B82F6,color:#1E3A8A,stroke-width:1.5px",
-  "   classDef api fill:#FEF3C7,stroke:#F59E0B,color:#78350F,stroke-width:1.5px",
-  "   classDef service fill:#DCFCE7,stroke:#22C55E,color:#14532D,stroke-width:1.5px",
-  "   classDef data fill:#FFE4E6,stroke:#F43F5E,color:#881337,stroke-width:1.5px",
-  "   classDef database fill:#FECDD3,stroke:#E11D48,color:#881337,stroke-width:2px",
-  "8. Use ONLY real files and flows from the repository digest. Map EVERY file-backed node ID in `<node_paths>`. NEVER emit `click` directives. Keep Mermaid syntax 100% valid.",
-].join("\n");
-
-function parseSafeNodePaths(rawJson: string | null, validFiles: Set<string>): Record<string, string> {
-  const safePaths: Record<string, string> = {};
-  if (!rawJson) return safePaths;
-  try {
-    const parsedPaths = JSON.parse(rawJson) as Record<string, unknown>;
-    for (const [k, v] of Object.entries(parsedPaths)) {
-      if (typeof v === "string" && validFiles.has(v)) safePaths[k] = v;
-    }
-  } catch {
-    // Non-fatal: diagram still renders cleanly
+function emitTierSubgraph(ctx: {
+  readonly lines: string[];
+  readonly fileToId: Map<string, string>;
+  readonly nodePaths: Record<string, string>;
+  readonly routeVerbs: ReadonlyMap<string, readonly string[]>;
+  readonly counter: { n: number };
+}, spec: { readonly id: string; readonly title: string; readonly items: readonly GraphNodeRecord[]; readonly cls: string; readonly dbLabel?: string }): void {
+  if (spec.items.length === 0 && !spec.dbLabel) return;
+  ctx.lines.push(`  subgraph ${spec.id}["${spec.title}"]`);
+  for (const f of spec.items.slice(0, 22)) {
+    const nid = `N${ctx.counter.n++}`;
+    ctx.fileToId.set(f.id, nid);
+    ctx.nodePaths[nid] = f.path;
+    const label = cleanLabel(humanizeNodeTitle(f, ctx.routeVerbs.get(f.id)), 36);
+    const shortPath = f.path.split("/").slice(-2).join("/");
+    ctx.lines.push(`    ${nid}["${label}<br/>[${shortPath}]"]:::${spec.cls}`);
   }
-  return safePaths;
+  if (spec.dbLabel) ctx.lines.push(`    DB_MAIN[("${cleanLabel(spec.dbLabel, 24)} Database")]:::database`);
+  ctx.lines.push("  end");
 }
 
 export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshotData): Promise<GitDiagramResult> {
-  const apiKey = process.env.GROQ_API_KEY?.trim();
-  if (!apiKey) return buildDeterministicGitDiagram(data);
+  const sig = collectArchitecturalSignals(data.nodes, data.edges, data.symbols);
+  const files = data.nodes.filter((n) => n.kind === "file" && !n.is_test && !n.is_config);
+  const tiers = partitionTiers(files);
+  const roleById = new Map(files.map((f) => [f.id, f.role]));
+  const fileToId = new Map<string, string>();
+  const nodePaths: Record<string, string> = {};
+  const lines: string[] = ["flowchart TD"];
+  const ctx = { lines, fileToId, nodePaths, routeVerbs: sig.routeVerbsByPath, counter: { n: 0 } };
 
-  const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
-  const digest = buildRepoArchitectureDigest(data);
-  const validFiles = new Set(data.nodes.filter((n) => n.kind === "file").map((n) => n.path));
+  const hasDb = data.nodes.some((n) => n.kind === "db_model") || data.schemaEntities.length > 0;
+  const entryPages = tiers.ui.filter((f) => f.role === "page").slice(0, 4);
+  if (entryPages.length > 0) lines.push(`  ACTOR(("User / Client")):::actor`);
 
-  try {
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        reasoning_effort: "low",
-        max_completion_tokens: 4000,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: digest },
-        ],
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) return buildDeterministicGitDiagram(data);
-    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const content = json.choices?.[0]?.message?.content?.trim();
-    if (!content) return buildDeterministicGitDiagram(data);
+  emitTierSubgraph(ctx, { id: "SG_UI", title: "User Interface", items: tiers.ui, cls: "frontend" });
+  emitTierSubgraph(ctx, { id: "SG_API", title: "API Routes", items: tiers.api, cls: "api" });
+  emitTierSubgraph(ctx, { id: "SG_DOM", title: "Domain Modules", items: tiers.domain, cls: "service" });
+  emitTierSubgraph(ctx, { id: "SG_DATA", title: "Data and Shared", items: tiers.data, cls: "data", dbLabel: hasDb ? sig.dbStackLabel : undefined });
 
-    const rawMermaid = extractTag(content, "mermaid") ?? content;
-    const cleanMermaid = sanitizeMermaidOutput(rawMermaid);
-    if (!cleanMermaid) return buildDeterministicGitDiagram(data);
-
-    const explanation = extractTag(content, "explanation") ?? `Interactive system architecture blueprint for ${data.repository.full_name}.`;
-    const safePaths = parseSafeNodePaths(extractTag(content, "node_paths"), validFiles);
-    const verified = ensureGitDiagramCompleteness(cleanMermaid, safePaths, data);
-    return { mermaidCode: verified.mermaidCode, explanation, nodePaths: verified.nodePaths, model };
-  } catch {
-    return buildDeterministicGitDiagram(data);
+  let eIdx = 0;
+  for (const p of entryPages) {
+    const pid = fileToId.get(p.id);
+    if (pid) { lines.push(`  ACTOR -->|"uses"| ${pid}`); eIdx += 1; }
   }
+  eIdx = appendCodeEdges({ edges: data.edges, fileToId, roleById, lines, edgeIndexStart: eIdx });
+  if (hasDb) appendCollapsedDbEdges(data.edges, fileToId, lines, eIdx);
+  lines.push(...CLASS_DEFS);
+
+  return {
+    mermaidCode: lines.join("\n"),
+    explanation: `100% local static AST architecture map of ${data.repository.full_name} (${tiers.ui.length} UI, ${tiers.api.length} API routes, ${tiers.domain.length} domain modules, ${tiers.data.length} data/shared files${hasDb ? `, ${sig.dbStackLabel} persistence` : ""}).`,
+    nodePaths,
+    model: "static-ast-engine",
+  };
 }
