@@ -16,7 +16,8 @@ export const SECRET_PATTERN_RULES: readonly SecretPatternRule[] = [
   { ruleId: "SEC-GITHUB-TOKEN", provider: "GitHub Token", layer: "provider_signature", severity: "critical", regex: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b/g, remediation: "Revoke the GitHub token in GitHub Settings → Developer Settings and rotate credentials." },
   { ruleId: "SEC-AWS-KEY", provider: "AWS Access Key ID", layer: "provider_signature", severity: "critical", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, remediation: "Deactivate and rotate the AWS IAM access key immediately and use IAM roles or env secrets." },
   { ruleId: "SEC-SUPABASE-SECRET", provider: "Supabase Secret Key", layer: "provider_signature", severity: "critical", regex: /\bsb_secret_[A-Za-z0-9_-]{16,}\b|\bsbp_[A-Za-z0-9]{24,}\b/g, remediation: "Rotate the Supabase secret key in Supabase Project Settings → API and keep it server-only." },
-  { ruleId: "SEC-STRIPE-KEY", provider: "Stripe Live Secret Key", layer: "provider_signature", severity: "critical", regex: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/g, remediation: "Roll the Stripe live key in the Stripe Dashboard immediately." },
+  { ruleId: "SEC-STRIPE-KEY", provider: "Stripe / Payment Secret Key", layer: "provider_signature", severity: "critical", regex: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9_]{20,}\b/g, remediation: "Roll the payment API key in your payment provider dashboard and load it via process.env." },
+  { ruleId: "SEC-WEBHOOK-SECRET", provider: "Webhook Signing Secret", layer: "provider_signature", severity: "critical", regex: /\bwhsec_[A-Za-z0-9_-]{16,}\b/g, remediation: "Rotate the webhook signing secret and move it to server-side environment variables." },
   { ruleId: "SEC-GOOGLE-KEY", provider: "Google Cloud / Gemini API Key", layer: "provider_signature", severity: "critical", regex: /\bAIza[0-9A-Za-z_-]{35}\b/g, remediation: "Restrict or regenerate the Google API key in Google Cloud Console and move it to env vars." },
   { ruleId: "SEC-SLACK-TOKEN", provider: "Slack Token", layer: "provider_signature", severity: "critical", regex: /\bxox[baprs]-[0-9]{10,}-[A-Za-z0-9-]{16,}\b/g, remediation: "Revoke the Slack token in api.slack.com and store it in secret management." },
   { ruleId: "SEC-SENDGRID-KEY", provider: "SendGrid API Key", layer: "provider_signature", severity: "critical", regex: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{20,}\b/g, remediation: "Delete and regenerate the SendGrid API key immediately." },
@@ -27,21 +28,34 @@ export const SECRET_PATTERN_RULES: readonly SecretPatternRule[] = [
   { ruleId: "SEC-BEARER-TOKEN", provider: "Hardcoded Authorization Bearer Token", layer: "connection_string", severity: "high", regex: /\bAuthorization["']?\s*[:=]\s*["'`]Bearer\s+[A-Za-z0-9._~+/=-]{20,}["'`]/gi, remediation: "Read Bearer tokens from process.env or runtime auth sessions instead of hardcoding them." },
 ];
 
-const PLACEHOLDER_RX = /(?:your[_-]?|example|sample|dummy|fake|placeholder|changeme|replace[_-]?me|insert[_-]?|todo|fixme|xxxx|000000|123456|test[_-]?(?:key|token|pass|secret)|<[^>]+>|\$\{[^}]+\}|process\.env\.)/i;
+// Only match true template placeholders (exact/template syntax), NOT real-looking keys that happen to contain "dummy" or "test"
+const STRICT_TEMPLATE_RX = /^(?:your[_-]?[a-z0-9_-]*|replace[_-]?me|change[_-]?me|insert[_-]?[a-z0-9_-]*|placeholder|todo|fixme|example|sample|xxxx+|000000+|<[^>]+>|\$\{[^}]+\}|\[[^\]]+\])$/i;
+const CONN_TEMPLATE_RX = /:\/\/(?:user|username|postgres|root|admin):(?:pass|password|secret|changeme|your_password|<[^>]+>)@(?:localhost|127\.0\.0\.1|host|example\.com)/i;
 const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PURE_HEX_40_RX = /^[0-9a-f]{40}$/i;
 const URL_NO_AUTH_RX = /^https?:\/\/[^@\s]+$/i;
-const PATH_LIKE_RX = /^(?:\/|\.\/|\.\.\/|[A-Za-z]:\\|@[a-z0-9-]+\/)/;
+const FILE_PATH_RX = /^(?:\/|\.\/|\.\.\/|[A-Za-z]:\\|@[a-z0-9-]+\/)|(?:^|\/)[A-Za-z0-9_.-]+\.(?:tsx?|jsx?|mjs|cjs|css|scss|json|svg|png|jpe?g|webp|ico|md|prisma|sql|ya?ml|toml|html)$/i;
 
-export function isPlaceholderOrSafeValue(raw: string): boolean {
+export function isStrictTemplatePlaceholder(raw: string): boolean {
   const val = raw.trim();
-  if (val.length < 6) return true;
-  if (PLACEHOLDER_RX.test(val)) return true;
-  if (UUID_RX.test(val) || PURE_HEX_40_RX.test(val)) return true;
-  if (URL_NO_AUTH_RX.test(val) || PATH_LIKE_RX.test(val)) return true;
-  if (/^data:image\//i.test(val) || /^#[0-9a-f]{3,8}$/i.test(val)) return true;
+  if (val.length < 4) return true;
+  if (STRICT_TEMPLATE_RX.test(val)) return true;
+  if (/process\.env\./i.test(val) || /^\$\{[^}]+\}$/.test(val)) return true;
   if (/^(?:true|false|null|undefined|localhost|127\.0\.0\.1|development|production|test)$/i.test(val)) return true;
   return false;
+}
+
+export function isSafeNonSecretValue(raw: string): boolean {
+  const val = raw.trim();
+  if (isStrictTemplatePlaceholder(val)) return true;
+  if (UUID_RX.test(val) || PURE_HEX_40_RX.test(val)) return true;
+  if (URL_NO_AUTH_RX.test(val) || FILE_PATH_RX.test(val)) return true;
+  if (/^data:image\//i.test(val) || /^#[0-9a-f]{3,8}$/i.test(val)) return true;
+  return false;
+}
+
+export function isTemplateConnectionString(raw: string): boolean {
+  return CONN_TEMPLATE_RX.test(raw) || /\$\{[^}]+\}|<[^>]+>/.test(raw);
 }
 
 export function maskSecretValue(raw: string): string {
@@ -68,9 +82,9 @@ export function computeShannonEntropy(input: string): number {
 export function isHighEntropySecretCandidate(raw: string): { readonly isSecret: boolean; readonly entropy: number } {
   const s = raw.trim();
   if (s.length < 20 || s.length > 220 || /\s/.test(s)) return { isSecret: false, entropy: 0 };
-  if (isPlaceholderOrSafeValue(s)) return { isSecret: false, entropy: 0 };
-  if (/^[a-z0-9/_.-]+$/i.test(s) && (s.match(/\//g)?.length ?? 0) >= 2) return { isSecret: false, entropy: 0 };
-  if (/^[a-z-]+(?:\s+[a-z-]+)*$/.test(s)) return { isSecret: false, entropy: 0 };
+  if (isSafeNonSecretValue(s)) return { isSecret: false, entropy: 0 };
+  if (s.includes("/") && !s.includes("://") && /^[A-Za-z0-9_./-]+$/.test(s)) return { isSecret: false, entropy: 0 };
+  if (/^[a-z-]+$/.test(s) || /^[A-Za-z]+$/.test(s)) return { isSecret: false, entropy: 0 };
 
   const hasLower = /[a-z]/.test(s);
   const hasUpper = /[A-Z]/.test(s);
@@ -78,7 +92,7 @@ export function isHighEntropySecretCandidate(raw: string): { readonly isSecret: 
   const classes = Number(hasLower) + Number(hasUpper) + Number(hasDigit);
   const entropy = computeShannonEntropy(s);
 
-  if (classes >= 3 && entropy >= 4.25) return { isSecret: true, entropy };
-  if (s.length >= 32 && classes >= 2 && entropy >= 3.85 && !/^[a-zA-Z]+$/.test(s)) return { isSecret: true, entropy };
+  if (classes >= 3 && entropy >= 4.2) return { isSecret: true, entropy };
+  if (s.length >= 28 && hasDigit && (hasLower || hasUpper) && entropy >= 3.85) return { isSecret: true, entropy };
   return { isSecret: false, entropy };
 }

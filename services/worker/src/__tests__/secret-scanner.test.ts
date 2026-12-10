@@ -77,4 +77,35 @@ describe("5-Layer Secret & Credential Exposure Scanner", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("catches .env secrets containing dummy/test substrings, whsec_/sk_test_, process.env fallback creds, and ignores .ts file paths", () => {
+    const dir = makeTempRepo({
+      "package.json": JSON.stringify({ name: "sec-regression", dependencies: { next: "15.0.0" } }),
+      "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
+      ".env": [
+        "DATABASE_URL=postgresql://eventsphere_admin:DummyDbPass2026!@localhost:5407/eventsphere_db?schema=public",
+        "JWT_SECRET=dummy_jwt_signing_secret_eventsphere_2026_x9k2m7p4",
+        "PAYMENT_API_KEY=sk_test_dummy_eventsphere_9f8e7d6c5b4a3210fedcba9876543210",
+        "WEBHOOK_SIGNING_SECRET=whsec_dummy_eventsphere_7c6b5a4938271605f4e3d2c1b0a98765",
+        "ADMIN_BASIC_AUTH_PASS=DummyAdminPass#2026",
+      ].join("\n"),
+      "src/services/pricingAndTelemetryService.ts": [
+        "export const FILE_REF = 'services/pricingAndTelemetryService.ts';",
+        "export const FALLBACK_DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://eventsphere_admin:DummyDbPass2026!@localhost:5407/eventsphere_db';",
+        "export const CRM = { apiToken: 'evs_crm_dummy_bearer_2e4d6c8a0f1b3d5e7a9c1e3b5d7f9a2c', password: 'DummyCrmPassword#2026!' } as const;",
+      ].join("\n"),
+    });
+    try {
+      const out = analyzeLocalDirectory(dir);
+      const sec = out.findings.filter((f) => f.category === "security_secret");
+      assert.equal(sec.filter((f) => f.path === ".env").length, 5, "All 5 committed .env secrets must be detected");
+      assert.ok(sec.some((f) => f.rule_id === "SEC-STRIPE-KEY"), "Should detect sk_test_ key");
+      assert.ok(sec.some((f) => f.rule_id === "SEC-WEBHOOK-SECRET"), "Should detect whsec_ signing secret");
+      assert.ok(sec.some((f) => f.path === "src/services/pricingAndTelemetryService.ts" && f.rule_id === "SEC-CONN-STRING"), "Should detect fallback DB URL");
+      assert.ok(sec.some((f) => f.path === "src/services/pricingAndTelemetryService.ts" && f.line_start === 3), "Should detect CRM apiToken/password");
+      assert.ok(!sec.some((f) => f.line_start === 1 && f.path === "src/services/pricingAndTelemetryService.ts"), "Must NOT falsely flag .ts file paths");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

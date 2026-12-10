@@ -5,7 +5,9 @@ import type { FindingRecord, FindingSeverity } from "@gituni/contracts";
 import type { ParsedFileBundle } from "../parse/extract-file.ts";
 import {
   isHighEntropySecretCandidate,
-  isPlaceholderOrSafeValue,
+  isSafeNonSecretValue,
+  isStrictTemplatePlaceholder,
+  isTemplateConnectionString,
   maskSecretValue,
   SECRET_PATTERN_RULES,
 } from "./secret-patterns.ts";
@@ -13,7 +15,7 @@ import {
 const IGNORED_DIRS = new Set(["node_modules", ".git", ".next", "dist", "build", "coverage", ".turbo", ".vercel", "out", "__pycache__"]);
 const IGNORED_FILES = new Set(["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "tsconfig.tsbuildinfo"]);
 const SCANNABLE_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".sh", ".bash", ".bat", ".ps1", ".properties", ".xml", ".env", ".local", ".production", ".development", ".staging"]);
-const SENSITIVE_KEY_RX = /(?:pass(?:word|wd)?|secret|api[_-]?key|access[_-]?key|auth[_-]?token|private[_-]?key|client[_-]?secret|signing[_-]?key|bearer[_-]?token|credential|db[_-]?url|database[_-]?url|connection[_-]?string|service[_-]?role)/i;
+const SENSITIVE_KEY_RX = /(?:pass(?:word|wd)?|secret|api[_-]?(?:key|token)|access[_-]?(?:key|token)|auth[_-]?token|private[_-]?key|client[_-]?secret|signing[_-]?key|bearer[_-]?token|credential|db[_-]?url|database[_-]?url|connection[_-]?string|service[_-]?role)/i;
 const PUBLIC_ENV_PREFIX_RX = /^(?:NEXT_PUBLIC_|VITE_|PUBLIC_|EXPO_PUBLIC_|REACT_APP_PUBLIC_)/;
 const SAFE_ENV_TEMPLATE_RX = /\.env\.(?:example|sample|template|dist|schema)$/i;
 const REAL_ENV_FILE_RX = /(?:^|\/)\.env(?:\.[a-z0-9_-]+)?$/i;
@@ -76,7 +78,7 @@ function scanPatternsOnLine(file: string, lineNum: number, lineText: string, out
     const m = rule.regex.exec(lineText);
     if (!m?.[0]) continue;
     const raw = m[0];
-    if (rule.ruleId === "SEC-CONN-STRING" && isPlaceholderOrSafeValue(raw)) continue;
+    if (rule.ruleId === "SEC-CONN-STRING" && isTemplateConnectionString(raw)) continue;
     const redacted = maskSecretValue(raw);
     out.push({
       ruleId: rule.ruleId, severity: rule.severity, layer: rule.layer, confidence: "high",
@@ -96,7 +98,7 @@ function scanTrackedEnvFile(file: string, lines: readonly string[], out: SecretH
     if (eq <= 0) return;
     const key = trimmed.slice(0, eq).replace(/^export\s+/, "").trim();
     const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-    if (!key || !val || PUBLIC_ENV_PREFIX_RX.test(key) || isPlaceholderOrSafeValue(val)) return;
+    if (!key || !val || PUBLIC_ENV_PREFIX_RX.test(key) || isStrictTemplatePlaceholder(val)) return;
     const ent = isHighEntropySecretCandidate(val);
     const sensitive = SENSITIVE_KEY_RX.test(key) || ent.isSecret;
     const redacted = maskSecretValue(val);
@@ -134,16 +136,30 @@ function scanEntropyLiteralsOnLine(file: string, lineNum: number, lineText: stri
   }
 }
 
+function unwrapFallbackString(expr: ts.Expression): string | null {
+  if (ts.isStringLiteralLike(expr)) return expr.text;
+  if (ts.isAsExpression(expr) || ts.isParenthesizedExpression(expr)) return unwrapFallbackString(expr.expression);
+  if (ts.isBinaryExpression(expr) && (expr.operatorToken.kind === ts.SyntaxKind.BarBarToken || expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)) {
+    return unwrapFallbackString(expr.right);
+  }
+  return null;
+}
+
 function extractSensitiveBinding(node: ts.Node): { readonly name: string; readonly value: string; readonly pos: number } | null {
-  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isStringLiteralLike(node.initializer)) {
-    return { name: node.name.text, value: node.initializer.text, pos: node.getStart() };
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+    const val = unwrapFallbackString(node.initializer);
+    if (val !== null) return { name: node.name.text, value: val, pos: node.getStart() };
   }
-  if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && ts.isStringLiteralLike(node.initializer)) {
-    return { name: node.name.text, value: node.initializer.text, pos: node.getStart() };
+  if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))) {
+    const val = unwrapFallbackString(node.initializer);
+    if (val !== null) return { name: node.name.text, value: val, pos: node.getStart() };
   }
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isStringLiteralLike(node.right)) {
-    const leftText = node.left.getText();
-    return { name: leftText.split(".").pop() ?? leftText, value: node.right.text, pos: node.getStart() };
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    const val = unwrapFallbackString(node.right);
+    if (val !== null) {
+      const leftText = node.left.getText();
+      return { name: leftText.split(".").pop() ?? leftText, value: val, pos: node.getStart() };
+    }
   }
   return null;
 }
@@ -153,7 +169,7 @@ function scanAstContextualSecrets(bundles: readonly ParsedFileBundle[], out: Sec
     if (b.parseStatus === "skipped" || b.file.isTest) continue;
     const visit = (node: ts.Node) => {
       const hit = extractSensitiveBinding(node);
-      if (hit && SENSITIVE_KEY_RX.test(hit.name) && !isPlaceholderOrSafeValue(hit.value)) {
+      if (hit && SENSITIVE_KEY_RX.test(hit.name) && !isSafeNonSecretValue(hit.value)) {
         const line = b.sourceFile.getLineAndCharacterOfPosition(hit.pos).line + 1;
         const redacted = maskSecretValue(hit.value);
         out.push({
