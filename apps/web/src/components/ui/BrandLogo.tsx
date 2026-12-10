@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BRAND_ASSETS } from "@/config/brand.config";
 
 export interface BrandMarkProps {
   readonly size?: number;
@@ -6,47 +7,31 @@ export interface BrandMarkProps {
 }
 
 /**
- * Stitch dual-theme GitUni emblem:
- * - Light (Linen & Navy): #14213D navy tile + #FFB020 warm amber fork-right mark
- * - Dark (Carbon & Lime): #0D0D0E carbon tile + #C8F03C electric lime fork-right mark
+ * Single-source dual-theme GitUni mark backed by `apps/web/public/brand/`.
+ * Replacing `logo-light.*` or `logo-dark.*` updates every navbar, sidebar,
+ * landing page, auth screen, and browser favicon automatically.
  */
 export function BrandMark({ size = 30, className = "" }: BrandMarkProps) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 32 32"
-      fill="none"
-      aria-hidden="true"
-      className={`shrink-0 ${className}`}
+    <span
+      style={{ width: size, height: size }}
+      className={`inline-flex items-center justify-center shrink-0 rounded-lg overflow-hidden ${className}`}
     >
-      <rect
-        x="1"
-        y="1"
-        width="30"
-        height="30"
-        rx="8"
-        className="fill-header stroke-outline-variant/60"
-        strokeWidth="1.4"
+      <img
+        src={BRAND_ASSETS.lightLogo}
+        alt=""
+        width={size}
+        height={size}
+        className="block dark:hidden w-full h-full object-contain"
       />
-      <path
-        d="M11 22V10"
-        className="stroke-header-active"
-        strokeWidth="2.4"
-        strokeLinecap="round"
+      <img
+        src={BRAND_ASSETS.darkLogo}
+        alt=""
+        width={size}
+        height={size}
+        className="hidden dark:block w-full h-full object-contain"
       />
-      <path
-        d="M11 21C11 16.5 14 15.5 17 15.5C19.5 15.5 21 14 21 11.5"
-        className="stroke-header-active"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      <circle cx="11" cy="9.5" r="3" className="fill-header-active" />
-      <circle cx="11" cy="9.5" r="1.1" className="fill-header" />
-      <circle cx="21" cy="10.5" r="3" className="fill-header-active" />
-      <circle cx="21" cy="10.5" r="1.1" className="fill-header" />
-      <circle cx="11" cy="22.5" r="3" className="fill-header-active" />
-    </svg>
+    </span>
   );
 }
 
@@ -60,13 +45,13 @@ export function BrandLogo({ href = "/", showWordmark = true, size = 30 }: BrandL
   return (
     <Link
       href={href}
-      aria-label="GitUni home"
+      aria-label={`${BRAND_ASSETS.name} home`}
       className="inline-flex items-center gap-2.5 text-on-surface shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-md"
     >
       <BrandMark size={size} />
       {showWordmark ? (
-        <span className="font-title text-title-lg font-bold tracking-tight text-on-surface">
-          GitUni
+        <span className="font-headline text-title-lg font-extrabold tracking-tight text-on-surface">
+          Git<span className="text-primary">Uni</span>
         </span>
       ) : null}
     </Link>

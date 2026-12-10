@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { DEFAULT_THEME_MODE, THEME_STORAGE_KEY } from "@/config/theme.config";
+import { BRAND_ASSETS } from "@/config/brand.config";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import "./globals.css";
 
@@ -25,6 +26,14 @@ export const metadata: Metadata = {
   title: "GitUni — Understand your codebase architecture in seconds",
   description:
     "Analyze Next.js and TypeScript GitHub repositories with deterministic static metrics, attributed dependency graphs, and architecture diagrams.",
+  icons: {
+    icon: [
+      { url: BRAND_ASSETS.lightLogo, media: "(prefers-color-scheme: light)" },
+      { url: BRAND_ASSETS.darkLogo, media: "(prefers-color-scheme: dark)" },
+    ],
+    shortcut: BRAND_ASSETS.lightLogo,
+    apple: BRAND_ASSETS.lightLogo,
+  },
 };
 
 export interface RootLayoutProps {
