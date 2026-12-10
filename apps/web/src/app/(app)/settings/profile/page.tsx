@@ -6,6 +6,7 @@ import { ProfileIdentityCard } from "@/features/profile/ProfileIdentityCard";
 import { UniversityAffiliationCard } from "@/features/profile/UniversityAffiliationCard";
 import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
 import { PrivacySettingsCard } from "@/features/profile/PrivacySettingsCard";
+import { ProfileAvatarUploader } from "@/features/profile/ProfileAvatarUploader";
 
 export interface ProfileSettingsPageProps {
   readonly searchParams: Promise<{
@@ -24,16 +25,15 @@ function IdentitySummaryCard(props: {
   readonly displayName: string;
   readonly username: string | null;
   readonly email: string;
+  readonly avatarUrl: string | null;
   readonly isStudent: boolean;
   readonly ghConnected: boolean;
 }) {
   const initials = getInitials(props.displayName, props.email);
   return (
     <section className="rounded-lg border border-outline-variant bg-surface-container-lowest overflow-hidden shadow-card">
-      <div className="bg-header p-5 text-on-header flex items-center gap-4">
-        <div className="w-12 h-12 rounded-lg bg-header-active text-on-header-active font-mono text-lg font-bold flex items-center justify-center shrink-0">
-          {initials}
-        </div>
+      <div className="bg-header p-5 text-on-header space-y-3.5">
+        <ProfileAvatarUploader initialAvatarUrl={props.avatarUrl} initials={initials} displayName={props.displayName} />
         <div className="min-w-0">
           <h2 className="text-base font-bold text-on-header truncate">{props.displayName}</h2>
           {props.username ? <p className="font-mono text-xs text-on-header/75 truncate">@{props.username}</p> : null}
@@ -92,7 +92,7 @@ export default async function ProfileSettingsPage({ searchParams }: ProfileSetti
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-4 flex flex-col gap-5 lg:sticky lg:top-16">
-          <IdentitySummaryCard displayName={displayName} username={ctx.profile.username} email={ctx.email} isStudent={ctx.profile.category === "student"} ghConnected={connection?.status === "active"} />
+          <IdentitySummaryCard displayName={displayName} username={ctx.profile.username} email={ctx.email} avatarUrl={ctx.profile.avatar_url} isStudent={ctx.profile.category === "student"} ghConnected={connection?.status === "active"} />
           <GitHubConnectionCard connection={connection} nextPath="/settings/profile" statusMessage={params.gh_connected === "1" ? "GitHub account connected successfully." : undefined} errorMessage={params.gh_error} />
         </div>
         <div className="lg:col-span-8 flex flex-col gap-5">
