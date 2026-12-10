@@ -36,6 +36,22 @@ export function measureSvgBounds(svgEl: SVGSVGElement): SvgBounds {
   return { x: 0, y: 0, width: 1200, height: 800 };
 }
 
+export function computeExactSvgFit(vp: HTMLDivElement | null, svgEl: SVGSVGElement | null): { readonly zoom: number; readonly pan: { readonly x: number; readonly y: number } } {
+  if (!vp || !svgEl) return { zoom: 1, pan: { x: 0, y: 0 } };
+  const b = measureSvgBounds(svgEl);
+  const natW = Math.max(1, b.width);
+  const natH = Math.max(1, b.height);
+  svgEl.style.width = `${natW}px`;
+  svgEl.style.height = `${natH}px`;
+  svgEl.style.maxWidth = "none";
+  svgEl.style.display = "block";
+  const availW = Math.max(120, vp.clientWidth - 48);
+  const availH = Math.max(120, vp.clientHeight - 132);
+  const rawScale = Math.min(availW / natW, availH / natH);
+  const zoom = Number(Math.max(0.04, Math.min(1.5, rawScale)).toFixed(3));
+  return { zoom, pan: { x: 0, y: 18 } };
+}
+
 function cloneNormalizedSvg(svgEl: SVGSVGElement, targetW?: number, targetH?: number): {
   readonly svgString: string;
   readonly outW: number;
@@ -50,9 +66,9 @@ function cloneNormalizedSvg(svgEl: SVGSVGElement, targetW?: number, targetH?: nu
   const outH = targetH ?? vbH;
 
   const clone = svgEl.cloneNode(true) as SVGSVGElement;
-  clone.querySelectorAll(".gituni-edge-hit, .gituni-edge-flow-overlay").forEach((el) => el.remove());
-  clone.querySelectorAll(".gituni-edge-dimmed, .gituni-edge-base-active, .gituni-edge-label-active, .gituni-node-endpoint-src, .gituni-node-endpoint-tgt").forEach((el) => {
-    el.classList.remove("gituni-edge-dimmed", "gituni-edge-base-active", "gituni-edge-label-active", "gituni-node-endpoint-src", "gituni-node-endpoint-tgt");
+  clone.querySelectorAll(".gituni-edge-hit, .gituni-edge-flow-overlay, .gituni-edge-flow-overlay-marker").forEach((el) => el.remove());
+  clone.querySelectorAll(".gituni-edge-dimmed, .gituni-edge-base-active, .gituni-edge-label-active, .gituni-node-dimmed, .gituni-node-endpoint-src, .gituni-node-endpoint-tgt").forEach((el) => {
+    el.classList.remove("gituni-edge-dimmed", "gituni-edge-base-active", "gituni-edge-label-active", "gituni-node-dimmed", "gituni-node-endpoint-src", "gituni-node-endpoint-tgt");
   });
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");

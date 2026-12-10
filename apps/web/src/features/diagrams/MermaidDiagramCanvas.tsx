@@ -4,7 +4,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import type { DiagramDefinitionV1, DiagramEdge } from "@gituni/contracts";
 import { Alert, Badge } from "@/components/ui/Primitives";
 import { compileGitDiagramMermaid } from "@/lib/diagrams/mermaid-dsl";
-import { buildStandaloneSvgString, exportSvgElementToHdPngBlob, measureSvgBounds } from "./export-hd";
+import { buildStandaloneSvgString, computeExactSvgFit, exportSvgElementToHdPngBlob } from "./export-hd";
 import { bindMermaidEdgeClicks, type DiagramToolMode, type HoveredEdgeInfo } from "./mermaid-edge-clicks";
 import { DiagramCanvasToolbar, HoveredFlowBanner, useEscapeToExitPreview } from "./DiagramCanvasToolbar";
 
@@ -126,14 +126,9 @@ function useInteractivePanZoom(opts: {
   const dragOrigin = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
 
   const fitCenter = useCallback(() => {
-    const vp = viewportRef.current;
-    const svgEl = hostRef.current?.querySelector("svg");
-    if (!vp || !svgEl) { setZoom(1); setPan({ x: 0, y: 0 }); return; }
-    const b = measureSvgBounds(svgEl);
-    const availW = Math.max(200, vp.clientWidth - 64);
-    const availH = Math.max(200, vp.clientHeight - 104);
-    setZoom(Number(Math.max(0.15, Math.min(1.25, Math.min(availW / b.width, availH / b.height))).toFixed(2)));
-    setPan({ x: 0, y: 12 });
+    const fit = computeExactSvgFit(viewportRef.current, hostRef.current?.querySelector("svg") ?? null);
+    setZoom(fit.zoom);
+    setPan(fit.pan);
   }, [viewportRef, hostRef]);
 
   useEffect(() => {
@@ -144,7 +139,7 @@ function useInteractivePanZoom(opts: {
 
   const handlers = {
     onWheel: (e: React.WheelEvent<HTMLDivElement>) => {
-      if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(0.15, Math.min(3.5, Number((z * (e.deltaY < 0 ? 1.1 : 0.9)).toFixed(2))))); }
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(0.04, Math.min(3.5, Number((z * (e.deltaY < 0 ? 1.1 : 0.9)).toFixed(3))))); }
     },
     onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
       if (toolMode !== "pan" && e.button !== 1) return;
@@ -160,7 +155,7 @@ function useInteractivePanZoom(opts: {
     onMouseLeave: () => setDragging(false),
   };
 
-  return { zoom, pan, dragging, handlers, zoomIn: () => setZoom((z) => Math.min(3.5, Number((z * 1.2).toFixed(2)))), zoomOut: () => setZoom((z) => Math.max(0.15, Number((z * 0.82).toFixed(2)))), fitCenter };
+  return { zoom, pan, dragging, handlers, zoomIn: () => setZoom((z) => Math.min(3.5, Number((z * 1.2).toFixed(3)))), zoomOut: () => setZoom((z) => Math.max(0.04, Number((z * 0.82).toFixed(3)))), fitCenter };
 }
 
 export const MermaidDiagramCanvas = forwardRef<MermaidCanvasHandle, MermaidDiagramCanvasProps>(function MermaidDiagramCanvas(

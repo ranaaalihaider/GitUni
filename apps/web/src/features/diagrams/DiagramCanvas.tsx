@@ -36,8 +36,8 @@ const STYLE: StylesheetJson = [
   { selector: 'node[dash = "yes"]', style: { "border-style": "dashed" } },
   { selector: "node.dimmed", style: { opacity: 0.16 } },
   { selector: "node.path-hit", style: { "border-width": 4, "border-color": "#0969DA" } },
-  { selector: "node.flow-src", style: { "border-width": 4, "border-color": "#EF4444", opacity: 1 } },
-  { selector: "node.flow-tgt", style: { "border-width": 4, "border-color": "#F59E0B", opacity: 1 } },
+  { selector: "node.flow-src", style: { "border-width": 5, "border-color": "#059669", opacity: 1 } },
+  { selector: "node.flow-tgt", style: { "border-width": 5, "border-color": "#DC2626", opacity: 1 } },
   {
     selector: "edge",
     style: {
@@ -187,7 +187,7 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
       <div className="absolute top-3.5 left-3.5 z-20 px-2.5 py-1 rounded-full bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/80 shadow-sm text-label-sm text-on-surface-variant">
         {toolMode === "select" ? "Arrow mode · Hover line for red flow · Click for source proof" : "Hand mode · Drag to pan · Keys: + / − / 0"}
       </div>
-      <DiagramCanvasToolbar toolMode={toolMode} onToolMode={setToolMode} onZoomIn={() => cyRef.current?.zoom((cyRef.current?.zoom() ?? 1) * 1.25)} onZoomOut={() => cyRef.current?.zoom((cyRef.current?.zoom() ?? 1) * 0.8)} onFit={() => cyRef.current?.fit(undefined, 40)} isPreview={isPreview} onTogglePreview={() => setIsPreview((v) => !v)} />
+      <DiagramCanvasToolbar toolMode={toolMode} onToolMode={setToolMode} onZoomIn={() => cyRef.current?.zoom((cyRef.current?.zoom() ?? 1) * 1.25)} onZoomOut={() => cyRef.current?.zoom((cyRef.current?.zoom() ?? 1) * 0.8)} onFit={() => { cyRef.current?.resize(); cyRef.current?.fit(undefined, 56); }} isPreview={isPreview} onTogglePreview={() => setIsPreview((v) => !v)} />
       <div ref={containerRef} className={isPreview ? "w-full h-full" : "w-full h-[580px]"} />
       <HoveredFlowBanner hovered={hoveredEdge} />
     </div>

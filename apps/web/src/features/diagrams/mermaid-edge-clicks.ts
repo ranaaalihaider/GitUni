@@ -18,18 +18,20 @@ interface BoundEdgeItem<T> {
   readonly info: HoveredEdgeInfo;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+const NODE_SELECTOR = "g.node, g.classGroup, g[id^='classId-'], g[id^='entity-']";
+
 function addSvgTitle(el: Element, text: string): void {
   const existing = el.querySelector("title");
   if (existing) { existing.textContent = text; return; }
-  const t = document.createElementNS("http://www.w3.org/2000/svg", "title");
+  const t = document.createElementNS(SVG_NS, "title");
   t.textContent = text;
   el.appendChild(t);
 }
 
 function findNodeElement(host: HTMLDivElement, mermaidId: string | null): Element | null {
   if (!mermaidId) return null;
-  const nodes = host.querySelectorAll("g.node, g.classGroup, g[id^='classId-'], g[id^='entity-']");
-  for (const el of nodes) {
+  for (const el of host.querySelectorAll(NODE_SELECTOR)) {
     const id = el.getAttribute("id") ?? "";
     if (
       id === mermaidId ||
@@ -44,11 +46,73 @@ function findNodeElement(host: HTMLDivElement, mermaidId: string | null): Elemen
   return null;
 }
 
+function getPathEndpoints(el: SVGElement): { readonly start: { x: number; y: number }; readonly end: { x: number; y: number } } | null {
+  if (el instanceof SVGGeometryElement) {
+    try {
+      const len = el.getTotalLength();
+      if (Number.isFinite(len) && len > 0) {
+        const p0 = el.getPointAtLength(0);
+        const p1 = el.getPointAtLength(len);
+        return { start: { x: p0.x, y: p0.y }, end: { x: p1.x, y: p1.y } };
+      }
+    } catch { /* fallback to line coords */ }
+  }
+  const x1 = Number.parseFloat(el.getAttribute("x1") ?? "");
+  const y1 = Number.parseFloat(el.getAttribute("y1") ?? "");
+  const x2 = Number.parseFloat(el.getAttribute("x2") ?? "");
+  const y2 = Number.parseFloat(el.getAttribute("y2") ?? "");
+  if ([x1, y1, x2, y2].every(Number.isFinite)) return { start: { x: x1, y: y1 }, end: { x: x2, y: y2 } };
+  return null;
+}
+
+function createEndpointBadge(pt: { x: number; y: number }, text: string, fill: string): SVGGElement {
+  const g = document.createElementNS(SVG_NS, "g");
+  g.setAttribute("class", "gituni-edge-flow-overlay-marker");
+  g.style.pointerEvents = "none";
+
+  const dot = document.createElementNS(SVG_NS, "circle");
+  dot.setAttribute("cx", String(pt.x));
+  dot.setAttribute("cy", String(pt.y));
+  dot.setAttribute("r", "7");
+  dot.setAttribute("fill", fill);
+  dot.setAttribute("stroke", "#FFFFFF");
+  dot.setAttribute("stroke-width", "2.5");
+  dot.setAttribute("class", "gituni-endpoint-dot");
+  g.appendChild(dot);
+
+  const bw = text.length * 7 + 14;
+  const rx = pt.x - bw / 2;
+  const ry = pt.y - 28;
+  const rect = document.createElementNS(SVG_NS, "rect");
+  rect.setAttribute("x", String(rx));
+  rect.setAttribute("y", String(ry));
+  rect.setAttribute("width", String(bw));
+  rect.setAttribute("height", "18");
+  rect.setAttribute("rx", "9");
+  rect.setAttribute("fill", fill);
+  rect.setAttribute("stroke", "#FFFFFF");
+  rect.setAttribute("stroke-width", "1.5");
+  g.appendChild(rect);
+
+  const lbl = document.createElementNS(SVG_NS, "text");
+  lbl.setAttribute("x", String(pt.x));
+  lbl.setAttribute("y", String(ry + 12.5));
+  lbl.setAttribute("text-anchor", "middle");
+  lbl.setAttribute("fill", "#FFFFFF");
+  lbl.setAttribute("font-size", "10");
+  lbl.setAttribute("font-weight", "700");
+  lbl.setAttribute("font-family", "Inter, ui-sans-serif, system-ui, sans-serif");
+  lbl.textContent = text;
+  g.appendChild(lbl);
+  return g;
+}
+
 function clearFlowHighlight(host: HTMLDivElement): void {
-  host.querySelectorAll(".gituni-edge-flow-overlay").forEach((el) => el.remove());
+  host.querySelectorAll(".gituni-edge-flow-overlay, .gituni-edge-flow-overlay-marker").forEach((el) => el.remove());
   host.querySelectorAll(".gituni-edge-dimmed").forEach((el) => el.classList.remove("gituni-edge-dimmed"));
   host.querySelectorAll(".gituni-edge-base-active").forEach((el) => el.classList.remove("gituni-edge-base-active"));
   host.querySelectorAll(".gituni-edge-label-active").forEach((el) => el.classList.remove("gituni-edge-label-active"));
+  host.querySelectorAll(".gituni-node-dimmed").forEach((el) => el.classList.remove("gituni-node-dimmed"));
   host.querySelectorAll(".gituni-node-endpoint-src").forEach((el) => el.classList.remove("gituni-node-endpoint-src"));
   host.querySelectorAll(".gituni-node-endpoint-tgt").forEach((el) => el.classList.remove("gituni-node-endpoint-tgt"));
 }
@@ -76,8 +140,19 @@ function activateFlowHighlight<T>(params: {
   flowClone.setAttribute("class", "gituni-edge-flow-overlay");
   pathEl.parentNode?.insertBefore(flowClone, pathEl.nextSibling);
 
-  findNodeElement(host, item.sourceMermaidId)?.classList.add("gituni-node-endpoint-src");
-  findNodeElement(host, item.targetMermaidId)?.classList.add("gituni-node-endpoint-tgt");
+  const pts = getPathEndpoints(pathEl);
+  if (pts && pathEl.parentNode) {
+    pathEl.parentNode.appendChild(createEndpointBadge(pts.start, "FROM", "#059669"));
+    pathEl.parentNode.appendChild(createEndpointBadge(pts.end, "TO", "#DC2626"));
+  }
+
+  const srcEl = findNodeElement(host, item.sourceMermaidId);
+  const tgtEl = findNodeElement(host, item.targetMermaidId);
+  if (srcEl || tgtEl) {
+    host.querySelectorAll(NODE_SELECTOR).forEach((n) => { if (n !== srcEl && n !== tgtEl) n.classList.add("gituni-node-dimmed"); });
+    srcEl?.classList.add("gituni-node-endpoint-src");
+    tgtEl?.classList.add("gituni-node-endpoint-tgt");
+  }
 }
 
 function collectEdgeDomElements(host: HTMLDivElement): { readonly paths: SVGElement[]; readonly labels: Element[] } {
@@ -111,15 +186,8 @@ function attachTargetEvents<T>(opts: {
     activateFlowHighlight({ host, allPaths, allLabels, idx, item });
     onHover?.(item.info);
   });
-  target.addEventListener("mouseleave", () => {
-    clearFlowHighlight(host);
-    onHover?.(null);
-  });
-  target.addEventListener("mousedown", (evt) => {
-    const me = evt as MouseEvent;
-    downX = me.clientX;
-    downY = me.clientY;
-  });
+  target.addEventListener("mouseleave", () => { clearFlowHighlight(host); onHover?.(null); });
+  target.addEventListener("mousedown", (evt) => { const me = evt as MouseEvent; downX = me.clientX; downY = me.clientY; });
   target.addEventListener("click", (evt) => {
     if (toolModeRef.current !== "select") return;
     const me = evt as MouseEvent;
@@ -138,7 +206,7 @@ function bindUnifiedEdges<T>(opts: {
 }): void {
   const { host, items, toolModeRef, onSelect, onHover } = opts;
   if (items.length === 0) return;
-  host.querySelectorAll(".gituni-edge-hit, .gituni-edge-flow-overlay").forEach((el) => el.remove());
+  host.querySelectorAll(".gituni-edge-hit, .gituni-edge-flow-overlay, .gituni-edge-flow-overlay-marker").forEach((el) => el.remove());
   clearFlowHighlight(host);
 
   const { paths, labels } = collectEdgeDomElements(host);
@@ -147,7 +215,7 @@ function bindUnifiedEdges<T>(opts: {
     const item = items[idx];
     if (!item) return;
     const tag = item.info.isViolation ? "VIOLATION · " : "";
-    const tip = `${tag}${item.info.source} → ${item.info.target} (${item.info.label ?? item.info.kind}) · Click for source proof`;
+    const tip = `${tag}FROM: ${item.info.source}  ──[${item.info.label ?? item.info.kind}]──▶  TO: ${item.info.target} · Click for source proof`;
     pathEl.style.cursor = "pointer";
     addSvgTitle(pathEl, tip);
 
@@ -157,7 +225,7 @@ function bindUnifiedEdges<T>(opts: {
     hitClone.removeAttribute("marker-end");
     hitClone.setAttribute("class", "gituni-edge-hit");
     hitClone.style.stroke = "transparent";
-    hitClone.style.strokeWidth = "15px";
+    hitClone.style.strokeWidth = "16px";
     hitClone.style.fill = "none";
     hitClone.style.cursor = "pointer";
     hitClone.style.pointerEvents = "stroke";
@@ -174,7 +242,7 @@ function bindUnifiedEdges<T>(opts: {
     const htmlEl = labelEl as HTMLElement;
     htmlEl.style.cursor = "pointer";
     htmlEl.style.pointerEvents = "all";
-    addSvgTitle(labelEl, `${item.info.source} → ${item.info.target} · Click for source proof`);
+    addSvgTitle(labelEl, `FROM: ${item.info.source} → TO: ${item.info.target} · Click for source proof`);
     attachTargetEvents({ target: labelEl, host, allPaths: paths, allLabels: labels, idx, item, toolModeRef, onSelect, onHover });
   });
 }
@@ -194,9 +262,7 @@ export function bindMermaidEdgeClicks(opts: {
     sourceMermaidId: diagramToMermaid.get(edge.source) ?? null,
     targetMermaidId: diagramToMermaid.get(edge.target) ?? null,
     info: {
-      source: edge.source,
-      target: edge.target,
-      kind: edge.kind,
+      source: edge.source, target: edge.target, kind: edge.kind,
       label: typeof edge.attrs.label === "string" ? edge.attrs.label : edge.kind,
       isViolation: Boolean(edge.attrs.is_violation),
     },
@@ -216,11 +282,8 @@ export function bindGitDiagramEdgeClicks(opts: {
     sourceMermaidId: edge.sourceMermaidId,
     targetMermaidId: edge.targetMermaidId,
     info: {
-      source: edge.sourceLabel,
-      target: edge.targetLabel,
-      kind: edge.kind,
-      label: edge.label,
-      isViolation: edge.isViolation,
+      source: edge.sourceLabel, target: edge.targetLabel, kind: edge.kind,
+      label: edge.label, isViolation: edge.isViolation,
     },
   }));
   bindUnifiedEdges({ host: opts.host, items, toolModeRef: opts.toolModeRef, onSelect: opts.onSelectEdge, onHover: opts.onHoverEdge });

@@ -162,15 +162,56 @@
 }
 
 .gituni-edge-label-active {
-  filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.55));
+  filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.7));
+}
+
+.gituni-node-dimmed {
+  opacity: 0.3 !important;
+  transition: opacity 120ms ease;
 }
 
 .gituni-node-endpoint-src {
-  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.85)) !important;
+  opacity: 1 !important;
+  filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.95)) !important;
+}
+
+.gituni-node-endpoint-src rect,
+.gituni-node-endpoint-src polygon,
+.gituni-node-endpoint-src circle,
+.gituni-node-endpoint-src path {
+  stroke: #059669 !important;
+  stroke-width: 3.5px !important;
 }
 
 .gituni-node-endpoint-tgt {
-  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.9)) !important;
+  opacity: 1 !important;
+  filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.95)) !important;
+}
+
+.gituni-node-endpoint-tgt rect,
+.gituni-node-endpoint-tgt polygon,
+.gituni-node-endpoint-tgt circle,
+.gituni-node-endpoint-tgt path {
+  stroke: #dc2626 !important;
+  stroke-width: 3.5px !important;
+}
+
+@keyframes gituni-endpoint-ping {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.28);
+    opacity: 0.75;
+  }
+}
+
+.gituni-endpoint-dot {
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gituni-endpoint-ping 0.9s ease-in-out infinite;
 }
 
 .gituni-pan-mode g.node,

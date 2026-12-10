@@ -5,7 +5,7 @@ import { RefreshCw, Sparkles } from "lucide-react";
 import type { GitDiagramEdgeMeta } from "@/lib/diagrams/gitdiagram-engine";
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import { buildStandaloneSvgString, exportSvgElementToHdPngBlob, measureSvgBounds } from "./export-hd";
+import { buildStandaloneSvgString, computeExactSvgFit, exportSvgElementToHdPngBlob } from "./export-hd";
 import { bindGitDiagramEdgeClicks, type DiagramToolMode, type HoveredEdgeInfo } from "./mermaid-edge-clicks";
 import { DiagramCanvasToolbar, HoveredFlowBanner, useEscapeToExitPreview } from "./DiagramCanvasToolbar";
 
@@ -137,12 +137,9 @@ function useGitDiagramViewport(opts: {
   toolModeRef.current = toolMode;
 
   const fitCenter = useCallback(() => {
-    const vp = viewportRef.current;
-    const svg = hostRef.current?.querySelector("svg");
-    if (!vp || !svg) { setZoom(1); setPan({ x: 0, y: 0 }); return; }
-    const b = measureSvgBounds(svg);
-    setZoom(Number(Math.max(0.18, Math.min(1.25, Math.min((vp.clientWidth - 64) / b.width, (vp.clientHeight - 104) / b.height))).toFixed(2)));
-    setPan({ x: 0, y: 12 });
+    const fit = computeExactSvgFit(viewportRef.current, hostRef.current?.querySelector("svg") ?? null);
+    setZoom(fit.zoom);
+    setPan(fit.pan);
   }, []);
 
   useEffect(() => {
@@ -156,7 +153,7 @@ function useGitDiagramViewport(opts: {
   }, [svgMarkup, nodePaths, edgeEvidence, isPreview, onOpenFile, onSelectEdge, onHoverEdge, fitCenter]);
 
   const handlers = {
-    onWheel: (e: React.WheelEvent<HTMLDivElement>) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(0.15, Math.min(3.5, Number((z * (e.deltaY < 0 ? 1.1 : 0.9)).toFixed(2))))); } },
+    onWheel: (e: React.WheelEvent<HTMLDivElement>) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(0.04, Math.min(3.5, Number((z * (e.deltaY < 0 ? 1.1 : 0.9)).toFixed(3))))); } },
     onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
       if (toolMode !== "pan" && e.button !== 1) return;
       e.preventDefault();
@@ -168,7 +165,7 @@ function useGitDiagramViewport(opts: {
     onMouseLeave: () => setDragging(false),
   };
 
-  return { viewportRef, hostRef, zoom, pan, dragging, handlers, fitCenter, zoomIn: () => setZoom((z) => Math.min(3.5, Number((z * 1.2).toFixed(2)))), zoomOut: () => setZoom((z) => Math.max(0.15, Number((z * 0.82).toFixed(2)))) };
+  return { viewportRef, hostRef, zoom, pan, dragging, handlers, fitCenter, zoomIn: () => setZoom((z) => Math.min(3.5, Number((z * 1.2).toFixed(3)))), zoomOut: () => setZoom((z) => Math.max(0.04, Number((z * 0.82).toFixed(3)))) };
 }
 
 function useRenderedGitSvg(mermaidCode: string | undefined) {
