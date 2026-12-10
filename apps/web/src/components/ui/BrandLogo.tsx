@@ -48,6 +48,14 @@ export function BrandMark({ size = 30, surface = "auto", className = "" }: Brand
   );
 }
 
+export function BrandWordmark({ className = "text-lg" }: { readonly className?: string }) {
+  return (
+    <span className={`font-headline font-extrabold tracking-tight text-on-surface select-none ${className}`}>
+      Git<span className="text-secondary dark:text-primary">Uni</span>
+    </span>
+  );
+}
+
 export interface BrandLogoProps {
   readonly href?: string;
   readonly showWordmark?: boolean;
@@ -62,11 +70,7 @@ export function BrandLogo({ href = "/", showWordmark = true, size = 32 }: BrandL
       className="inline-flex items-center gap-2 text-on-surface shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-md"
     >
       <BrandMark size={size} />
-      {showWordmark ? (
-        <span className="font-headline text-title-lg font-extrabold tracking-tight text-on-surface">
-          Git<span className="text-primary">Uni</span>
-        </span>
-      ) : null}
+      {showWordmark ? <BrandWordmark className="text-title-lg" /> : null}
     </Link>
   );
 }

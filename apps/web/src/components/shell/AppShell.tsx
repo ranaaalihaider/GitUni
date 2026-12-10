@@ -8,7 +8,7 @@ import { ChevronRight, FolderGit2, GitCompare, KeyRound, Menu, Network, PanelLef
 import type { ProfileCategory } from "@gituni/contracts";
 import { signOutAction } from "@/features/auth/actions";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { BrandMark } from "@/components/ui/BrandLogo";
+import { BrandMark, BrandWordmark } from "@/components/ui/BrandLogo";
 
 export interface AppShellUser {
   readonly displayName: string;
@@ -122,13 +122,10 @@ function CollapsibleSidebar(props: {
       }`}
     >
       <div className={`flex flex-col w-full ${expanded ? "items-stretch" : "items-center"}`}>
-        <div
-          className={`w-full h-14 shrink-0 bg-surface-container-lowest border-b border-outline-variant flex items-center ${
-            expanded ? "justify-between px-3.5" : "justify-center"
-          }`}
-        >
-          <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center rounded-lg transition-transform hover:scale-105">
+        <div className={`w-full h-14 shrink-0 bg-surface-container-lowest border-b border-outline-variant flex items-center ${expanded ? "justify-between px-3.5" : "justify-center"}`}>
+          <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center gap-2 rounded-lg transition-transform hover:scale-[1.02]">
             <BrandMark size={30} />
+            {expanded ? <BrandWordmark className="text-base" /> : null}
           </Link>
           {expanded ? (
             <button type="button" onClick={onTogglePin} title={pinLabel} aria-label={pinLabel} className="w-8 h-8 rounded-md flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors">
@@ -152,7 +149,7 @@ function CollapsibleSidebar(props: {
   );
 }
 
-function TopCommandBar({ user, pathname, mobileOpen, onToggleMobile }: { readonly user: AppShellUser; readonly pathname: string; readonly mobileOpen: boolean; readonly onToggleMobile: () => void }) {
+function TopCommandBar({ user, pathname, mobileOpen, sidebarExpanded, onToggleMobile }: { readonly user: AppShellUser; readonly pathname: string; readonly mobileOpen: boolean; readonly sidebarExpanded: boolean; readonly onToggleMobile: () => void }) {
   const section = resolveSectionLabel(pathname);
   return (
     <header className="sticky top-0 z-40 h-14 border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4">
@@ -160,10 +157,11 @@ function TopCommandBar({ user, pathname, mobileOpen, onToggleMobile }: { readonl
         <button type="button" aria-label={mobileOpen ? "Close menu" : "Open menu"} onClick={onToggleMobile} className="md:hidden p-1.5 rounded border border-outline-variant bg-surface-container text-on-surface">
           {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
         </button>
-        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="md:hidden inline-flex items-center shrink-0 transition-transform hover:scale-105">
-          <BrandMark size={30} />
+        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className={`inline-flex items-center gap-2 shrink-0 transition-transform hover:scale-[1.02] ${sidebarExpanded ? "md:hidden" : ""}`}>
+          <BrandMark size={28} className="md:hidden" />
+          <BrandWordmark className="text-base" />
         </Link>
-        <ChevronRight className="md:hidden w-3.5 h-3.5 text-on-surface-variant/60 shrink-0" aria-hidden="true" />
+        <ChevronRight className={`w-3.5 h-3.5 text-on-surface-variant/60 shrink-0 ${sidebarExpanded ? "md:hidden" : ""}`} aria-hidden="true" />
         <span className="px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/25 font-mono text-xs font-semibold text-primary capitalize truncate">
           {section}
         </span>
@@ -216,7 +214,7 @@ export function AppShell({ user, latestSnapshotId, children }: AppShellProps) {
     <div className="min-h-screen flex bg-app-canvas text-on-surface">
       <CollapsibleSidebar pathname={pathname} items={navItems} expanded={sidebarExpanded} pinned={sidebarPinned} onHoverChange={setSidebarHovered} onTogglePin={toggleSidebarPin} />
       <div className="flex-1 flex flex-col min-w-0">
-        <TopCommandBar user={user} pathname={pathname} mobileOpen={mobileOpen} onToggleMobile={() => setMobileOpen((p) => !p)} />
+        <TopCommandBar user={user} pathname={pathname} mobileOpen={mobileOpen} sidebarExpanded={sidebarExpanded} onToggleMobile={() => setMobileOpen((p) => !p)} />
         {mobileOpen ? (
           <nav aria-label="Mobile navigation" className="md:hidden bg-header text-on-header border-b border-outline-variant px-4 py-2.5 flex flex-wrap gap-1.5">
             {navItems.map(({ key, href, label, icon: Icon }) => (
