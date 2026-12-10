@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FolderGit2, GitCompare, KeyRound, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, X } from "lucide-react";
+import { ChevronRight, FolderGit2, GitCompare, KeyRound, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, X } from "lucide-react";
 import type { ProfileCategory } from "@gituni/contracts";
 import { signOutAction } from "@/features/auth/actions";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -147,14 +147,21 @@ function CollapsibleSidebar(props: {
 function TopCommandBar({ user, pathname, mobileOpen, onToggleMobile }: { readonly user: AppShellUser; readonly pathname: string; readonly mobileOpen: boolean; readonly onToggleMobile: () => void }) {
   const section = resolveSectionLabel(pathname);
   return (
-    <header className="sticky top-0 z-40 h-12 border-b border-outline-variant bg-surface-container-lowest px-4 sm:px-6 flex items-center justify-between gap-4">
-      <div className="flex items-center gap-2.5 font-mono text-xs min-w-0">
+    <header className="sticky top-0 z-40 h-14 border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4">
+      <div className="flex items-center gap-2.5 min-w-0">
         <button type="button" aria-label={mobileOpen ? "Close menu" : "Open menu"} onClick={onToggleMobile} className="md:hidden p-1.5 rounded border border-outline-variant bg-surface-container text-on-surface">
           {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
         </button>
-        <Link href="/repositories" className="text-on-surface font-bold hover:text-primary transition-colors">gituni</Link>
-        <span className="text-on-surface-variant">/</span>
-        <span className="text-primary font-semibold truncate">{section}</span>
+        <Link href="/repositories" className="inline-flex items-center gap-2 group shrink-0">
+          <BrandMark size={26} />
+          <span className="font-headline text-base font-extrabold tracking-tight text-on-surface group-hover:text-primary transition-colors">
+            Git<span className="text-primary">Uni</span>
+          </span>
+        </Link>
+        <ChevronRight className="w-3.5 h-3.5 text-on-surface-variant/60 shrink-0" aria-hidden="true" />
+        <span className="px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/25 font-mono text-xs font-semibold text-primary capitalize truncate">
+          {section}
+        </span>
       </div>
       <div className="flex items-center gap-2.5 font-mono text-xs shrink-0">
         <ThemeToggle />
