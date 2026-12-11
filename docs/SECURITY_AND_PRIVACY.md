@@ -1,6 +1,6 @@
 # 7. Security and Privacy Rules
 
-**Contents:** [7.1 Principles](#71-principles) · [7.2 Passwords & sessions](#72-password-and-session-handling) · [7.3 OAuth scopes](#73-oauth-scopes-and-github-access) · [7.4 Token storage](#74-token-storage) · [7.5 Private repositories](#75-private-repository-handling) · [7.6 Errors & logs](#76-error-messages-and-logging) · [7.7 Roles & access control](#77-role-and-access-control-rules) · [7.8 Web hardening](#78-web-application-hardening) · [7.9 Secrets management](#79-secrets-management) · [7.10 SEC verification](#710-how-each-applicable-sec-requirement-is-verified)
+**Contents:** [7.1 Principles](#71-principles) · [7.2 Passwords & sessions](#72-password-and-session-handling) · [7.3 OAuth scopes](#73-oauth-scopes-and-github-access) · [7.4 Token storage](#74-token-storage) · [7.5 Private repositories](#75-private-repository-handling) · [7.6 Errors & logs](#76-error-messages-and-logging) · [7.7 Roles & access control](#77-role-and-access-control-rules) · [7.8 Web hardening](#78-web-application-hardening) · [7.9 Secrets management](#79-secrets-management) · [7.10 SEC verification](#710-how-each-applicable-sec-requirement-is-verified) · [7.11 Administration security (Module 13)](#711-administration-security-rules-module-13)
 
 ## 7.1 Principles
 1. **Deny by default:** RLS enabled and forced on every table; no policy ⇒ no access.
@@ -60,7 +60,7 @@
 |---|---|
 | SECR-26 | All user-facing errors come from a central catalogue `{ code, message }`; unknown exceptions return `INTERNAL_ERROR` + request id; no stack traces/SQL/paths. |
 | SECR-27 | Redaction layer on all loggers (RL-SEC-01); structured logs include request id, user id (uuid), module, code — never bodies or headers. |
-| SECR-28 | `failure_diagnostic` stores sanitized technical detail, not client-readable; later admin views (M13) must show only sanitized fields (ER-28). |
+| SECR-28 | `failure_diagnostic` stores sanitized technical detail, not client-readable; admin views (Module 13) show only sanitized fields (ER-28): written by the worker sanitizer (RL-ADM-15) and re-scanned at read time (RL-ADM-17); see §7.11. |
 | SECR-29 | Export builders use allow-listed fields and a final secret/source scan (RL-SEC-04). |
 
 ## 7.7 Role and access-control rules
@@ -73,7 +73,7 @@ Two independent dimensions: **profile category** (Student / Developer / Recruite
 | Connect GitHub, import, analyze, view own results, diagrams, comparisons, exports | ✔ | ✔ | ✔ | ✔ own data |
 | University affiliation | ✔ | ✘ | ✘ | ✘ |
 | Leaderboard participation preference | ✔ | ✔ | ✘ (rejected, ER-24) | ✘ |
-| View **other users'** private profile or analyses | ✘ | ✘ | ✘ | ✘ in Phase 1 (admin features out of scope; M13 will add sanitized operational views only) |
+| View **other users'** private profile or analyses | ✘ | ✘ | ✘ | ✘ (the admin sees only sanitized operational views — account status, job status, sanitized failure diagnostics — see §7.11; never profile content, analyses, source or tokens) |
 | Public profile of others (only if made public) | ✔ | ✔ | ✔ | ✔ |
 | Modify another user's profile | ✘ | ✘ | ✘ | ✘ (SEC-2); M13 enable/disable only via audited action |
 | Assign admin role | ✘ | ✘ | ✘ | ✘ via app (SQL/service role only) |
@@ -119,3 +119,39 @@ Enforcement layers: (1) `proxy.ts` route gating, (2) server-side checks in route
 | SEC-6 | Validate 100 % of import requests before analysis | Table-driven test of 40 inputs (valid, malformed URLs, private-without-access, non-Next, JS-only, too large, empty) (TC-M2-I-05…) and DB-level guard: job insert requires `validation_status='accepted'` | 100 % validated; 0 jobs for rejected |
 | SEC-7 | Enforce visibility and leaderboard preferences | Public-profile output tests for each toggle combination; recruiter opt-in rejection (TC-M1-I-19/20) | 100 % |
 | SEC-8 | AI assistant access control | **Out of scope** (M12) | — |
+
+
+## 7.11 Administration security rules (Module 13)
+
+Specification and threat model: [ADMIN_SPECIFICATION.md §13.14](ADMIN_SPECIFICATION.md). The System Administrator role (SRS Table 2.1) is the only privileged class; every rule below is verified by `TC-M13-*` / `TC-SEC-07..09`.
+
+| ID | Rule | Verified by |
+|---|---|---|
+| SECR-40 | Admin authority is decided **server-side and by the database** (`is_admin()` = `system_admin` role ∧ active profile), per request, never from JWT claims, cookies, `user_metadata` or client input. | TC-M13-U-01, I-01 |
+| SECR-41 | **No broadened RLS.** No policy grants administrators access to user tables; owner-only RLS (SEC-1) is unchanged. Admin reads/writes go through `admin_*` RPCs only. | TC-M13-I-02 |
+| SECR-42 | `SECURITY DEFINER` hygiene: `SET search_path = ''`, schema-qualified names, no dynamic SQL from input (sort via `CASE`), `admin_assert()` first statement, `REVOKE ALL FROM PUBLIC, anon`, `GRANT EXECUTE TO authenticated`. | TC-M13-I-01, I-12 |
+| SECR-43 | Admin DTOs are built from explicit allow-lists (no `SELECT *`, no row spreading); contract tests assert the exact key set. | TC-M13-I-03 |
+| SECR-44 | Failure diagnostics are sanitized **at write time** (worker pipeline RL-ADM-15/16) and **re-scanned at read time** (guard RL-ADM-17); both fail closed. | TC-M13-U-04..06 |
+| SECR-45 | Extension of SECR-19: canary `ghp_CANARY…` and a canary source block injected in every worker failure path must appear **0×** in `analysis_job_diagnostics`, `analysis_job_events`, admin RPC/API responses and logs. | TC-M13-I-14, TC-SEC-07 |
+| SECR-46 | Admin mutations require same-origin `Origin`, JSON content type, `SameSite=Lax` session cookies; rate-limited (RL-ADM-22). | TC-M13-I-16 |
+| SECR-47 | All admin strings (usernames, display names, repo labels, reasons, diagnostic fields) render as plain text; no `dangerouslySetInnerHTML`; CSP unchanged. | TC-SEC-05 (extended) |
+| SECR-48 | Audit CSV export neutralises spreadsheet-formula prefixes and is itself audited. | TC-M13-U-07, I-18 |
+| SECR-49 | `admin_audit_log` is append-only (update/delete/truncate blocked), has no client privileges, and is hash-chained with a verification function. | TC-M13-I-10 |
+| SECR-50 | Per-admin rate limits on admin APIs, mutations and e-mail reveal. | TC-M13-I-16 |
+| SECR-51 | **Lock-out/abuse prevention:** no self-action; accounts holding `system_admin` cannot be disabled via the app; the grant script refuses to remove the last active admin. | TC-M13-I-06, I-11 |
+| SECR-52 | E-mail addresses are masked everywhere; reveal is explicit, rate-limited and audited each time; e-mail search never echoes the query. | TC-M13-I-04 |
+| SECR-53 | Admin pages/APIs are `no-store`, `Vary: Cookie`, `noindex`; no admin data in public views (extends TC-SEC-06). | TC-M13-I-17 |
+| SECR-54 | The Supabase **secret key** is used on the admin path **only** by `lib/supabase/auth-ban.ts` (`server-only`) for ban/unban; never for reading admin data. | code review + lint boundary test |
+| SECR-55 | Denied admin access attempts (non-admin hitting `/api/admin/*`) are recorded in `auth_events` as `admin_access_denied` without bodies/headers. | TC-M13-I-01 |
+| SECR-56 | `grant-admin.mjs` prints no secrets, requires a verified, active, profiled target and is the only way to manage roles; every role change is audited by trigger. | TC-M13-I-11 |
+| SECR-57 | **Data minimisation:** administrators never receive profile free text (bio, skills, headline, location, website), avatar URLs, IP data, GitHub login/tokens, repository descriptions/URLs, analysis outputs or evidence snippets (RL-ADM-18). | TC-M13-I-03, TC-SEC-08 |
+| SECR-58 | `admin_audit_log` and `analysis_job_diagnostics` are never members of the `supabase_realtime` publication. | TC-M13-I-02 |
+
+**Capability matrix addendum (extends §7.7):** *System Administrator* — view account list/status ✔ (masked e-mail); enable/disable another non-admin account ✔ (audited, reason required); monitor all analysis jobs ✔ (operational fields only); inspect sanitized failure diagnostics ✔; view another user's profile content / analyses / source / tokens ✘; edit profiles ✘; delete accounts ✘; assign or revoke admin roles via app ✘ (SQL/script only); impersonate ✘.
+
+**New SEC verification rows (extend §7.10):**
+
+| SEC | Requirement (summary) | Verification | Pass criterion |
+|---|---|---|---|
+| SEC-1 (ext.) | Admin tooling must not weaken access control | TC-M13-I-01/02 matrix `{anon, userA, disabledUser, admin, disabledAdmin}` × every `admin_*` RPC + direct table access | only active admin succeeds; no new policies |
+| SEC-3 (ext.) | No credentials/tokens/source in admin failure views | TC-M13-I-14, TC-SEC-07..09 | 0 canary occurrences |

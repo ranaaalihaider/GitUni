@@ -255,3 +255,70 @@ All fixture repositories live under `fixtures/` with committed `expected/` JSON 
 | `USE-4` | ≥ 80% (≥ 4 of 5) testers locate a file's complexity metric and source reference unaided | Moderated usability test protocol (`T-X-01`) |
 | `USE-5`, `USE-6` | 100% of interactive controls have accessible names; 100% of essential workflows keyboard-navigable | `axe-core` automated Playwright audit + manual keyboard-only walkthrough (`T-X-01`) |
 | `UI-4`, `UI-6`, `UI-11`, `UI-12` | Usable at ≥ 1280 px (and responsive down to 360 px); visible job status badges; consistent snapshot selector; async loading states | Playwright viewport & state assertions |
+
+
+---
+
+## 9.10 Module 13 test cases (Platform Administration)
+
+Live-DB script `scripts/test-module13-db.mjs` (added to `npm run db:test`) uses real Supabase users: `admin`, `disabledAdmin`, `userA`, `userB`, `disabledUser`, `anon`. Perf rows are synthetic and removed afterwards. Specification: [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md).
+
+### Unit tests (`TC-M13-U-*`)
+| ID | Target | Scenario | Expected result |
+|---|---|---|---|
+| `TC-M13-U-01` | `requireAdmin()` | anon / non-admin / disabled admin / admin (mocked RPC) | only admin passes; page → 404, API → 403 `ADMIN_FORBIDDEN` |
+| `TC-M13-U-02` | Reason/status validators | missing code, unknown code, text 9/10/500/501 chars, control chars, same status | rejected/accepted exactly per `RL-ADM-06` |
+| `TC-M13-U-03` | `maskEmail()` | `alice@x.com`, 1-char local, plus-addressing, uppercase | `al***@x.com`, `a***@…`; domain preserved |
+| `TC-M13-U-04` | Worker sanitizer (steps 1–8) | canaries: `ghp_`, `github_pat_`, `sb_secret_`, `gsk_`, JWT, `postgresql://u:p@h/db`, PEM, `AKIA…`, `sk_live_…`, random 32-char token, e-mail, IP, Windows/Linux temp paths | 0 occurrences; paths normalized; caps enforced; `redaction.rules_hit>0` |
+| `TC-M13-U-05` | Source-like detector + parse-family rule | 3-line code block, one 400-char minified line, prose with a semicolon, TS error quoting source | code replaced; prose kept; parser message text dropped, code+path+line kept |
+| `TC-M13-U-06` | Payload guard | diagnostic containing canary / source block / clean text; forced guard exception | field replaced + `guard_filtered`; clean text unchanged; exception ⇒ diagnostic omitted |
+| `TC-M13-U-07` | CSV exporter | cells `=1+1`, `+cmd`, `-2`, `@SUM`, tab, quotes, commas, newlines | neutralised with leading `'`, RFC-4180 escaping |
+| `TC-M13-U-08` | Health/flag calculators | heartbeat 119/121 s, running 14/16 min, pending 9/11 min, failure rate 29 %/31 % over 9/10 jobs, no heartbeat 120 s | flags and `healthy/degraded/down` per `RL-ADM-13/14` |
+| `TC-M13-U-09` | Repo label masker | public, private, long names | `owner/name` vs `private · <id8>` |
+| `TC-M13-U-10` | `job_diagnostic/1` validator | unknown key, oversize, bad code, bad stage, absolute path, too many frames | rejected/trimmed per contract |
+
+### Integration tests (`TC-M13-I-*`, live DB + route handlers)
+| ID | Target | Scenario | Expected result |
+|---|---|---|---|
+| `TC-M13-I-01` | RPC authorization matrix | `{anon,userA,disabledUser,admin,disabledAdmin}` × all 13 `admin_*` RPCs; non-admin hits `/api/admin/*` | only active admin succeeds (`42501` otherwise); denied API calls create `auth_events.admin_access_denied` |
+| `TC-M13-I-02` | No privilege broadening | admin JWT `SELECT` on `profiles`(others), `analysis_jobs`, `analysis_job_diagnostics`, `admin_audit_log`, `github_connections`; `pg_policies` diff; Realtime publication membership | admin sees **only** its own owner-scoped rows; no new policies; audit/diagnostics not published |
+| `TC-M13-I-03` | DTO allow-lists | call list/detail/job RPCs, compare key sets with golden lists | exact keys; no bio/skills/website/avatar/ip/token/options/html_url |
+| `TC-M13-I-04` | E-mail masking & reveal | list/detail/search by e-mail; reveal ×6 in a minute | masked everywhere; search never echoes; each reveal audited; 6th → 429 |
+| `TC-M13-I-05` | Atomic disable | disable user with 2 pending + 1 processing job; then inject audit-insert failure | status `disabled`, pending → `failed/ACCOUNT_DISABLED` retriable, processing untouched, 1 audit row; on injected failure **nothing** changes |
+| `TC-M13-I-06` | Guardrails | self, admin target, unknown id, bad reason, same status, concurrent calls | `ADMIN_SELF_ACTION_FORBIDDEN`, `ADMIN_TARGET_PROTECTED`, `ADMIN_TARGET_NOT_FOUND`, `ADMIN_REASON_*`, idempotent no-op, exactly one audit row |
+| `TC-M13-I-07` | Disabled-user containment | after disable: user RLS reads, `get_my_account_status`, proxy redirect, `claim_next_job` | 0 rows, `disabled`, `/account-disabled`, job not claimed |
+| `TC-M13-I-08` | Auth ban sync | success; mocked Auth API failure; retry endpoint | ban set/lifted; failure → `authSync:'failed'`, DB state kept; retry audited |
+| `TC-M13-I-09` | Enable flow | enable previously disabled user | access restored; `ACCOUNT_DISABLED` jobs remain failed + retriable; audit row |
+| `TC-M13-I-10` | Audit immutability & chain | UPDATE/DELETE/TRUNCATE as `postgres`/service role; verify chain; tamper after disabling trigger in test | blocked; `ok:true`; tamper ⇒ `first_bad_seq` reported |
+| `TC-M13-I-11` | Role trigger & script | `INSERT/DELETE user_roles`; `grant-admin.mjs` on unverified/disabled/unknown/last admin | audit rows `source='sql'`; script refusals exact |
+| `TC-M13-I-12` | Jobs/users filters, sort, paging, SQL-injection strings | seeded dataset (all statuses/stages/triggers) | counts/order exact; injection strings rejected `ADMIN_INVALID_FILTER` |
+| `TC-M13-I-13` | Summary & analytics | known seeded durations/failures | counts, rates, p50/p90, stale/stuck, health = hand-computed goldens |
+| `TC-M13-I-14` | **Canary leakage** | inject `ghp_CANARY…` + source block into retrieval 500, tarball failure, parse failure, graph failure, persist failure | 0 occurrences in diagnostics, events, admin responses, worker logs; ≥ 99 % induced failures have a diagnostic (`REL-3`) |
+| `TC-M13-I-15` | Private repo masking | admin job list/detail for private + public repos | private shows `private · id8` only |
+| `TC-M13-I-16` | API hardening | bad JSON, cross-origin POST, oversize, rate-limit bursts | safe `{code,message,requestId}`; 403/422/429 as specified |
+| `TC-M13-I-17` | Caching headers | all `/api/admin/*` and `/admin/*` responses | `Cache-Control: no-store`, `noindex` |
+| `TC-M13-I-18` | CSV export | 10 001 audit rows, hostile reasons | 10 000 rows + `X-Truncated`; neutralised; `audit_exported` row |
+
+### End-to-end tests (`TC-M13-E-*`, Playwright)
+| ID | Workflow | Expected result |
+|---|---|---|
+| `TC-M13-E-01` | Admin signs in → **Admin** nav → Users → search → open drawer → reveal e-mail → disable (reason + typed confirmation) → target user's next request shows *Account disabled* → admin enables → target regains access | each step visible; 3+ audit rows (reveal, disable, enable) in order; reason never shown to the user |
+| `TC-M13-E-02` | Non-admin opens `/admin`, `/admin/users`, calls `/api/admin/users` | 404 pages, 403 JSON, no Admin nav item |
+| `TC-M13-E-03` | Jobs: seeded pending/processing/failed → filter failed → open job detail → read timeline + diagnostic; simulate worker kill | live poll updates status; stale flag appears after 120 s; diagnostic shows no secrets; support summary copy contains only allowed fields |
+| `TC-M13-E-04` | Axe + keyboard-only walkthrough of `SCR-10..15` incl. modal focus trap | 0 serious/critical axe issues; every action reachable by keyboard |
+| `TC-M13-E-05` | Audit viewer filters, expand row, verify chain, export CSV | filtered rows correct; chain ✔; CSV opens safely |
+
+### Cross-cutting security tests (extends §9.7)
+| ID | Requirement | Procedure | Pass criterion |
+|---|---|---|---|
+| `TC-SEC-07` | `SEC-3` | canary token through every worker failure path then read via admin UI/API/CSV/support summary | 0 occurrences |
+| `TC-SEC-08` | `SEC-1`, `SECR-57` | admin attempts to fetch snapshots, findings, evidence, secret-scan previews, github_connections, other users' profile free text via RPC/REST/route handlers | 100 % denied / not present |
+| `TC-SEC-09` | `SEC-2`, `SECR-40` | sign-up with `role: system_admin` metadata; forged JWT claims; client-supplied `is_admin` | never grants admin; admin RPCs deny |
+
+### Module 13 acceptance targets (extends §9.9)
+| ID | Target | Method |
+|---|---|---|
+| `ADM-PER-1..5` | per [ADMIN_SPECIFICATION §13.17](ADMIN_SPECIFICATION.md) | seeded timing run + `EXPLAIN` |
+| `REL-3` (ext.) | ≥ 99 % of induced worker failures leave a diagnostic row + `error` event | 20-fault injection across 8 stages |
+| `SEC-1/3` (ext.) | 100 % on `TC-M13-I-01/02/14`, `TC-SEC-07..09` | scripts above |
+| `USE-5/6` | 100 % accessible names / keyboard workflows on `SCR-10..15` | `TC-M13-E-04` |

@@ -1,10 +1,10 @@
 # 8. Task Breakdown and Work Plan
 
-**Contents:** [8.1 Planning rules](#81-planning-rules) · [8.2 WP0 Foundation](#82-wp0--foundation) · [8.3 WP1 Module 1](#83-wp1--module-1) · [8.4 WP2 Module 2](#84-wp2--module-2) · [8.5 WP3 Module 3](#85-wp3--module-3) · [8.6 WP4 Module 4](#86-wp4--module-4) · [8.7 WP5 Module 5](#87-wp5--module-5) · [8.8 WPX Cross-cutting](#88-wpx--cross-cutting-acceptance) · [8.9 Team split](#89-two-person-split-and-parallel-work) · [8.10 Milestones](#810-milestones-and-review-gates) · [8.11 Progress checklist](#811-progress-checklist-100--phase-1)
+**Contents:** [8.1 Planning rules](#81-planning-rules) · [8.2 WP0 Foundation](#82-wp0--foundation) · [8.3 WP1 Module 1](#83-wp1--module-1) · [8.4 WP2 Module 2](#84-wp2--module-2) · [8.5 WP3 Module 3](#85-wp3--module-3) · [8.6 WP4 Module 4](#86-wp4--module-4) · [8.7 WP5 Module 5](#87-wp5--module-5) · [8.7a WP13 Module 13](#87a-wp13--module-13) · [8.8 WPX Cross-cutting](#88-wpx--cross-cutting-acceptance) · [8.9 Team split](#89-two-person-split-and-parallel-work) · [8.10 Milestones](#810-milestones-and-review-gates) · [8.11 Progress checklist](#811-progress-checklist-100--phase-1)
 
 ## 8.1 Planning rules
 
-- **Effort** = ideal focused person-days (pd). Multiply by ~1.3 for part-time FYP reality. Total below: **239 pd** (Person A ≈ 115, Person B ≈ 124).
+- **Effort** = ideal focused person-days (pd). Multiply by ~1.3 for part-time FYP reality. Total below: **270 pd** (Person A ≈ 136, Person B ≈ 134) = 239 pd for Modules 1–5 + 31 pd for Module 13.
 - **Owner**: A = web/GitHub/worker infrastructure/extraction support; B = core analysis, graph service, diagrams (see §8.9).
 - **AI-agent execution order is strictly sequential** (M1 → M5) with review gates G1–G5 and documentation updates after each module; the two-person parallelism in §8.9 describes how human team members may overlap work. Shared prerequisites (WP0, `contracts`, fixtures, queue skeleton) are allowed early as "shared architectural dependency".
 - Every task is done only when its **acceptance criteria** pass and `IMPLEMENTATION_PROGRESS.md` + module tracker are updated.
@@ -128,6 +128,28 @@
 | T-M5-12 | Accessibility/keyboard/loading/failure polish | T-M5-07 | UX | 2 | T-M5-07 | A | axe clean, keyboard-only walkthrough passes |
 | T-M5-13 | M5 tests, perf, docs/trackers, review gate **G5** | all | tests/docs | 1.5 (A) + 1.5 (B) | T-M5-12 | A+B | all TC-M5-* pass; G5 signed |
 
+## 8.7a WP13 — Module 13
+
+Specification: [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md) · tracker: [modules/MODULE_13.md](modules/MODULE_13.md). Module 13 joined Phase 1 on 2026-12-11 (owner decision); it consumes only `G1`/`G2` foundations (profiles, roles, jobs, diagnostics), never analysis results.
+
+| ID | Task | Inputs | Outputs | Effort | Deps | Owner | Acceptance |
+|---|---|---|---|---|---|---|---|
+| T-M13-00 | **Approval gate:** present `PROP-A..H` (weights, read-only jobs, private-repo masking, disabled-user messaging, disable side-effects, e-mail reveal, inferred liveness, MFA/step-up), record decision | ADMIN_SPECIFICATION, MODULE_13 §2 | approval | 0.5 | G2 | A+B | `G13-approval = approved` recorded before any M13 code |
+| T-M13-01 | Migration part 1: `admin_action` enum, `admin_audit_log`, `_admin_audit_write`, append-only + hash-chain triggers, `audit_user_roles_change`, `auth_event_type` value, indexes, `admin_assert` | DATABASE §14 | migration + types | 1.5 | T-M13-00 | A | immutability and role-trigger tests pass |
+| T-M13-02 | User RPCs: `admin_user_stats`, `admin_list_users`, `admin_get_user`, `admin_reveal_user_email` | T-M13-01 | SQL + DTO schemas | 2 | T-M13-01 | A | exact key allow-list; authz matrix |
+| T-M13-03 | Job RPCs: `admin_job_summary`, `admin_list_jobs`, `admin_get_job`, `admin_failure_breakdown` | T-M13-01 | SQL | 2 | T-M13-01 | B | seeded goldens exact; `ADM-PER-2..4` |
+| T-M13-04 | `admin_set_account_status`; `claim_next_job` skips disabled owners; `reap_stale_jobs` diagnostic; audit RPCs (`list`, `export`, `verify`) | T-M13-01 | SQL | 1.5 | T-M13-01 | A | atomicity, guardrails, claim tests |
+| T-M13-05 | Worker diagnostics: `diagnostics/*`, `recordJobFailure` (replaces `failJob`), redacted console logging, `warn/error` events, canary tests | RL-ADM-15/16 | worker code + tests | 3 | — | B | fault injection ≥ 99 % diagnostics; 0 canary leaks |
+| T-M13-06 | Web foundation: `requireAdmin`, rpc wrapper, nav item, `proxy.ts` `/admin`, rate limit, error catalogue, `contracts/admin.ts`, `grant-admin.mjs`, `admin.yaml` | T-M13-02 | code | 2 | T-M13-02 | A | non-admin gets 404/403 |
+| T-M13-07 | Users UI + API (list, filters, drawer, stats, reveal) via Stitch | T-M13-06 | SCR-12 | 3.5 | T-M13-06 | A | FE-1 e2e |
+| T-M13-08 | Enable/disable flow + Auth ban sync + retry | T-M13-04, 07 | code | 2 | T-M13-07 | A | `TC-M13-E-01`, `I-07/08` |
+| T-M13-09 | Jobs UI + API + polling + health banner | T-M13-03, 06 | SCR-13 | 3 | T-M13-06 | A | `TC-M13-E-03` |
+| T-M13-10 | Job detail + diagnostic card + payload guard | T-M13-05, 09 | SCR-14 | 2.5 (A 1.5 + B 1.0) | T-M13-09 | A+B | guard + canary tests |
+| T-M13-11 | Audit viewer + CSV export + chain verify | T-M13-04, 06 | SCR-15 | 2 | T-M13-06 | A | `TC-M13-U-07`, `I-10/18` |
+| T-M13-12 | Overview + failure analytics + support summary *(stretch)* | T-M13-09 | SCR-11 | 1.5 | T-M13-09 | A | KPIs equal RPC data |
+| T-M13-13 | Tests: web/worker unit, `scripts/test-module13-db.mjs`, Playwright e2e, axe, perf seeding | all M13 | tests | 3.5 | T-M13-11 | B | all `TC-M13-*` pass |
+| T-M13-14 | Docs/trackers update; review gate **G13** | — | docs | 0.5 | T-M13-13 | A | G13 signed |
+
 ## 8.8 WPX — Cross-cutting acceptance
 
 | ID | Task | Outputs | Effort | Owner | Acceptance |
@@ -144,7 +166,7 @@
 | **A** | Web app (all UI via Stitch), Supabase auth/RLS, GitHub integration, worker infrastructure (queue, retrieval), persistence, DB-access/schema extraction, reference-validation harness, viewer/interactions | ≈ 115 pd |
 | **B** | Foundations (contracts, config, CI, Docker), validation engine, discovery/parsing/metrics/smells, relationship extraction, graph service (layers, violations, features, analysis, diff), diagram generator/layout/export | ≈ 124 pd |
 
-Parallel runs: (1) B starts WP3 core (T-M3-01…T-M3-10) against local fixtures through the `analyze-local` entry while A finishes WP1/WP2; (2) UI tasks by A overlap with B's backend tasks within each module (UI uses seeded snapshots produced from real fixture runs, not fake data); (3) B's Python graph-service work (T-M4-07…12) overlaps A's persistence and `GraphCanvas`; (4) T-M5-01…04 (B) overlap T-M5-05…07 (A) after the approval gate. Hard sequencing: T-M2-08 → T-M2-09 → worker integration of M3; T-M3-14 → T-M4-13; T-M4-13 → T-M5-05; G4 → T-M5-00.
+Parallel runs: (1) B starts WP3 core (T-M3-01…T-M3-10) against local fixtures through the `analyze-local` entry while A finishes WP1/WP2; (2) UI tasks by A overlap with B's backend tasks within each module (UI uses seeded snapshots produced from real fixture runs, not fake data); (3) B's Python graph-service work (T-M4-07…12) overlaps A's persistence and `GraphCanvas`; (4) T-M5-01…04 (B) overlap T-M5-05…07 (A) after the approval gate. Hard sequencing: T-M2-08 → T-M2-09 → worker integration of M3; T-M3-14 → T-M4-13; T-M4-13 → T-M5-05; G4 → T-M5-00. Module 13: G2 → T-M13-00 → T-M13-01 → T-M13-02/03/04 → T-M13-06 → UI tasks; T-M13-05 (worker diagnostics) is independent and may run in parallel; T-M13-10 needs T-M13-05 and T-M13-09.
 
 Suggested timeline (effort-weeks at 5 pd/person-week; scale to calendar): W1–2 WP0 · W2–6 WP1 (A) / W2–9 WP3 core (B) · W6–11 WP2 (A) · W9–15 WP3 persistence/UI (A) · W10–19 WP4 · W19–23 WP5 · W23–25 WPX and handover.
 
@@ -159,7 +181,9 @@ Suggested timeline (effort-weeks at 5 pd/person-week; scale to calendar): W1–2
 | **MS-4 / G4** Module 4 | W19 | Graph stored, viewer works, determinism proven, PER-4 measured |
 | **G5-approval** | before W19 end | PROP-1..4 approved |
 | **MS-5 / G5** Module 5 | W23 | 12 diagram types (or documented unavailable), comparison, exports; TC-M5-* pass |
-| **MS-6** Phase 1 acceptance | W25 | DEFINITION_OF_DONE complete; demo done; handover verified |
+| **G13-approval** | before WP13 | `PROP-A..H` approved ([MODULE_13 §2](modules/MODULE_13.md)) |
+| **MS-5b / G13** Module 13 | W26 | All M13 Must features; TC-M13-* + TC-SEC-07..09 pass; canary 0 leaks; docs updated |
+| **MS-6** Phase 1 acceptance | W28 | DEFINITION_OF_DONE complete (incl. Module 13); demo done; handover verified |
 
 Gate checklist (each Gn): features implemented vs tracker; tests passed; docs updated (module file, progress, technical decisions, issues); no feature marked done without evidence; demo of the module on real data.
 
@@ -167,14 +191,15 @@ Gate checklist (each Gn): features implemented vs tracker; tests passed; docs up
 
 | Block | Weight toward Phase 1 | How its % is computed |
 |---|---|---|
-| Module 1 | 10 % | Σ(weight of **Done** features) / Σ(weight of all M1 features) × 10 |
-| Module 2 | 15 % | same (× 15) |
-| Module 3 | 22 % | same (× 22) |
-| Module 4 | 25 % | same (× 25) |
-| Module 5 | 22 % | same (× 22) |
+| Module 1 | 9 % | Σ(weight of **Done** features) / Σ(weight of all M1 features) × 9 |
+| Module 2 | 13 % | same (× 13) |
+| Module 3 | 20 % | same (× 20) |
+| Module 4 | 22 % | same (× 22) |
+| Module 5 | 20 % | same (× 20) |
+| Module 13 | 10 % | same (× 10; 40 features, weighted score 108) |
 | Cross-cutting acceptance (T-X-01..04) | 6 % | 1.5 % each task |
 | **Total** | **100 %** | |
 
 Feature weight: Must = 3, Should = 2, Could = 1. A feature is **Done** only when: implemented, its test cases pass, documentation updated. Shell features (SH-*) are counted inside the module that delivers them: SH-F01, F02, F06, F07, F09, F10, F11 → Module 1; SH-F03, F08 → Module 2; SH-F04, F05 → Module 3. The live table is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
 
-Whole-project view: Phase 1 complete ⇒ 30 % of GitUni; Phase 2 (Modules 6–13) carries the remaining 70 %.
+Whole-project view: Phase 1 complete ⇒ 30 % of GitUni; Phase 2 (Modules 6–12) carries the remaining 70 %. **Weights above are proposed (`PROP-A`, `OQ-16`) — they re-base the earlier 10/15/22/25/22/6 split to make room for Module 13 and take effect when `G13-approval` is recorded.**

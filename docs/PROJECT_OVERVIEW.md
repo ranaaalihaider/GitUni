@@ -6,7 +6,7 @@
 
 Deliver the **analysis foundation** of GitUni: a signed-in user connects their GitHub account, picks a Next.js + TypeScript repository (public, or private with explicit authorization), runs a static analysis job, and then views per-file/repository metrics, an evidence-based typed dependency graph, and up to 12 automatically generated architecture diagrams (with commit-to-commit comparison overlay). Everything is backed by Supabase (Auth, Postgres + RLS, Storage, Realtime); nothing is static or dummy data.
 
-Phase 1 = **Modules 1–5** = 30% of the project.
+Phase 1 = **Modules 1–5 + Module 13** = 30% of the project.
 
 | Module | Name | One-line outcome |
 |---|---|---|
@@ -15,17 +15,18 @@ Phase 1 = **Modules 1–5** = 30% of the project.
 | M3 | Source Code Parsing and Static Analysis | Discovery, AST parsing, symbol extraction, metrics, code smells, coupling/cohesion, stored per-file/repo results |
 | M4 | Code Relationship Extraction and Graph Construction | One directed, typed, attributed graph per snapshot with layers, violations, features, findings, GNN-ready export, diff |
 | M5 | Automatic Diagram Generation and Visualization | 12 diagram types as stored views of the graph, interactive viewer, filters, comparison mode, SVG/PNG/Mermaid/DOT export |
+| M13 | Platform Administration | Restricted System Administrator panel: user account & status directory, audited enable/disable, analysis job monitoring, and sanitized failure inspection ([ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md)) |
 
 ## 1.2 Scope
 
 ### In scope
-- Everything in SRS Modules 1–5 (SRS §1.7.1–1.7.5), the Module 4 and Module 5 methodologies in the project brief, and the quality thresholds table the team added for Module 3 (see RULES §5.9).
+- Everything in SRS Modules 1–5 (SRS §1.7.1–1.7.5) and **Module 13** (SRS §1.7.13, `FR13.1–FR13.4`, `ER-25–ER-28`, `BO-10`), the Module 4 and Module 5 methodologies in the project brief, and the quality thresholds table the team added for Module 3 (see RULES §5.9).
 - Supabase project configuration, schema, RLS, auth, storage, realtime.
 - A **minimal application shell** (marked *"minimal shell, not Module 12"*): landing page (Stitch design), app layout/navigation, repository list with job status, an analysis results page with tabs (Metrics · Findings · Graph · Diagrams), snapshot selector, global loading/empty/error states.
 - Home screen built from the Stitch design (project `771381651572232023`, screen `node_3777899123899017934` "GitUni Home (GitHub Technical)").
 - Analysis worker (Node 22) and graph/diagram service (Python 3.12 + FastAPI) in Docker.
 
-### Out of scope (Modules 6–13)
+### Out of scope (Modules 6–12)
 | Module | Out of scope | Phase 1 relationship |
 |---|---|---|
 | M6 GNN assessment | Training, labelling, inference, Fleiss' Kappa | **Handover**: GNN-ready graph export (HO-01) |
@@ -35,7 +36,6 @@ Phase 1 = **Modules 1–5** = 30% of the project.
 | M10 Leaderboards | Rankings | **Input stored**: `leaderboard_opt_in` preference (M1-F20) |
 | M11 University analytics | Analytics, discovery | **Input stored**: university affiliation (M1-F17) |
 | M12 Dashboard, reports, AI assistant | Full dashboard, PDF reports, assistant | Only the minimal shell (SH-F01..F11) |
-| M13 Administration | Admin UI, audit of admin actions | **Input prepared**: `user_roles`, `account_status` enforcement (M1-F12, F22) |
 
 ## 1.3 What "done" means
 
@@ -114,7 +114,7 @@ Phase 1 is done when **every item** in [DEFINITION_OF_DONE.md](DEFINITION_OF_DON
 | DEP-03 | M9 builds repo-to-repo comparison on top of snapshots; Phase 1 supplies commit-pair diff only | Handover |
 | DEP-04 | M10/M11 rely on `profiles.category`, `leaderboard_opt_in`, `university_id`, `profile_visibility`; Phase 1 enforces Recruiter exclusion at DB level | Input stored |
 | DEP-05 | M12 reuses `GraphCanvas`, `InspectorPanel`, snapshot selector, diagram exports | Handover |
-| DEP-06 | M13 uses `user_roles`, `account_status`, `analysis_jobs.failure_*` (already stripped of tokens/source) | Input prepared |
+| DEP-06 | M13 (now in Phase 1) builds directly on `user_roles`, `is_admin()`, `account_status`, and `analysis_jobs` / `analysis_job_diagnostics` (closing gaps `G-1..G-8`) and hands over `admin_audit_log` + `job_diagnostic/1` (`HO-12`) to Phase 2 | Phase 1 / Handover |
 | DEP-07 | Phase 1 assumes **no trained model exists**: no assessment UI, no Weak/Average/Good output anywhere in Phase 1 | Assumption |
 
 ## 1.9 SRS coverage summary
@@ -126,4 +126,5 @@ Phase 1 is done when **every item** in [DEFINITION_OF_DONE.md](DEFINITION_OF_DON
 | M3 | FR5.1–FR5.9, ER-06, ER-07, PER-3, USE-4, REL-1, SI-4 |
 | M4 | FR6.1, FR6.2, FR6.3, FR6.6, FR6.7, ER-08, ER-09, PER-4, SI-5, CON-11 |
 | M5 | FR6.4, FR6.5, FR6.8, FR6.9, ER-10, UI-7/8/10/11/12, CON-11, LI-7 |
-| Out of scope (listed) | FR3.1–FR3.7 (M12; shell covers only a subset), FR7.x–FR12.x, ER-11–ER-21, ER-24 (leaderboard itself), ER-25–ER-28, PER-1/5/6/7 (PER-1/6 measured on shell/snapshot retrieval only), SEC-5, SEC-8, USE-2/7, REL-4, SI-6–SI-9 |
+| M13 | FR13.1–FR13.4, ER-25–ER-28, BO-10, Table 2.1 (System Administrator), SEC-1/2/3/4 (admin extensions), REL-3 (diagnostics), UI-2/5/6/9/12, USE-5/6 |
+| Out of scope (listed) | FR3.1–FR3.7 (M12; shell covers only a subset), FR7.x–FR12.x, ER-11–ER-21, ER-24 (leaderboard itself), PER-1/5/6/7 (PER-1/6 measured on shell/snapshot retrieval only), SEC-5, SEC-8, USE-2/7, REL-4, SI-6–SI-9 |

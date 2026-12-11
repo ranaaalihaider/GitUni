@@ -26,7 +26,8 @@ flowchart LR
 | `services/worker` (Node 22) | M2, M3, M4 | Claim jobs; GitHub retrieval + validation; file discovery; Tree-sitter + ts-morph extraction; metrics; smells; edge extraction; dependency-cruiser cross-check; call graph-service; **single atomic persist**; cleanup | Never exposes HTTP to browsers; never executes analyzed code; never runs `npm install` |
 | `services/graph-service` (Python 3.12, FastAPI, NetworkX, Graphviz) | M4, M5 | **Stateless** compute: layers, violations, node features, normalization, graph analysis, findings, GNN export, diff (M4); diagram building, layout, SVG/PNG/Mermaid/DOT rendering (M5) | Never writes to DB; for diagrams it only reads, using the caller's verified identity under RLS |
 | `packages/contracts` | all | Versioned JSON Schemas + TS types: `extraction`, `graph`, `gnn_export`, `diagram` | — |
-| `packages/config` | M3, M4, M5 | Editable YAML: `thresholds.yaml`, `nextjs-roles.yaml`, `layers.yaml`, `violations.yaml`, `diagram-options.yaml` | — |
+| `packages/config` | M3, M4, M5, M13 | Editable YAML: `thresholds.yaml`, `nextjs-roles.yaml`, `layers.yaml`, `violations.yaml`, `diagram-options.yaml`, `admin.yaml` | — |
+| Admin panel (`apps/web` `/admin/**` + `admin_*` RPCs) | M13 | System-Administrator views: user accounts & status, enable/disable with audit, job monitoring, sanitized failure inspection ([ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md)) | Never reads user content, analysis results, tokens or source; no job mutation; no role management |
 
 Module 3 / Module 4 split (shared architectural dependency, TD-04): M3 owns discovery, parsing, symbol extraction, per-file metrics, smells, and the **resolved import edge set** (needed for coupling, cycles, depth). M4 consumes M3 output and adds the other 14 relationship types, layers, violations, features, graph analysis, storage, export and the viewer. M4 does not re-parse files.
 
@@ -110,6 +111,7 @@ Rules: each file ≤ 300 LOC, each function ≤ 50 LOC (brief table) — enforce
 | `relationships` | M4 | `RELATION_EXTRACTION_FAILED` | Yes | — |
 | `graph_building` | M4 | `GRAPH_SERVICE_UNAVAILABLE` (retriable), `GRAPH_INVALID` (no) | per code | — |
 | `persisting` | M3/M4 | `PERSIST_FAILED` (transaction rolled back, nothing visible) | Yes | Rollback |
+| `queued` (account disabled by admin, M13) | M13 | `ACCOUNT_DISABLED` | Yes (owner can retry after re-enable) | Pending job failed by `admin_set_account_status`; `claim_next_job()` skips disabled owners |
 | `completed` | — | — | — | Temp dir deleted, snapshot visible |
 
 Global rules: every stage wrapped by a handler that (a) records `failure_code`, a **safe** message and an internal diagnostic with secrets/source stripped (RL-SEC-02), (b) sets `status = failed`, (c) always deletes the temp directory, (d) never touches previously completed snapshots (REL-2). Automatic retries: up to 2 attempts for retriable failures with exponential backoff (30 s, 120 s); manual retry button creates a new job linked by `parent_job_id`.
@@ -164,5 +166,9 @@ Invariants: (1) `completed` ⇔ a snapshot row exists; (2) a failed job never ow
 | `GET /api/analyses/[id]/evidence?path=&from=&to=` | Live source snippet | M3 |
 | `POST /api/diagrams`, `GET /api/diagrams/[id]/export?format=` | Diagram generate/export | M5 |
 | `POST /api/comparisons`, `GET /api/comparisons/[id]` | Commit comparison | M2/M4/M5 |
+| `/admin`, `/admin/users`, `/admin/jobs`, `/admin/jobs/[id]`, `/admin/audit` | Administration screens (admin only; 404 for others) | M13 |
+| `GET /api/admin/users`, `GET /api/admin/users/stats`, `GET /api/admin/users/[id]`, `POST /api/admin/users/[id]/{reveal-email,status,auth-sync}` | User accounts, enable/disable, audited e-mail reveal, ban sync retry | M13 |
+| `GET /api/admin/jobs`, `/api/admin/jobs/summary`, `/api/admin/jobs/failures`, `/api/admin/jobs/[id]` | Job monitoring and sanitized failure inspection | M13 |
+| `GET /api/admin/audit`, `/api/admin/audit/export`, `/api/admin/audit/verify` | Audit log viewer, CSV export, hash-chain verification | M13 |
 
 All endpoints: authenticate with `getUser()` (server-verified), authorize through RLS or an explicit ownership check, validate input with Zod, return safe errors `{ code, message }`.

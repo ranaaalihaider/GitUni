@@ -7,12 +7,12 @@
 Phase 1 (30% of GitUni) may be declared **Complete** only when **every** checkbox below is verified with evidence:
 
 ### A. Feature & module completion
-- [ ] **DoD-01:** All **206 features** across Minimal Shell (`SH-F01..F11`) and Modules 1–5 (`P1-M1` through `P1-M5`) in [FEATURE_REQUIREMENTS.md](FEATURE_REQUIREMENTS.md) are implemented against real Supabase/worker/graph-service backends with **zero static or dummy data** (or, for any `Could` stretch item deferred, formal written supervisor sign-off is logged in `TECHNICAL_DECISIONS.md`).
-- [ ] **DoD-02:** Sequential module review gates **G1, G2, G3, G4, G5-approval (PROP-1..4), and G5** have been completed in order and recorded in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
+- [ ] **DoD-01:** All **246 features** across Minimal Shell (`SH-F01..F11`), Modules 1–5 (`P1-M1` through `P1-M5`), and Module 13 (`P1-M13-F01..F40`) in [FEATURE_REQUIREMENTS.md](FEATURE_REQUIREMENTS.md) are implemented against real Supabase/worker/graph-service backends with **zero static or dummy data** (or, for any `Could` stretch item deferred, formal written supervisor sign-off is logged in `TECHNICAL_DECISIONS.md`).
+- [ ] **DoD-02:** Sequential module review gates **G1, G2, G3, G4, G5-approval (PROP-1..4), G5, G13-approval (PROP-A..H), and G13** have been completed in order and recorded in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
 
 ### B. Quality, testing & NFR verification
 - [ ] **DoD-03:** GitUni's own codebase passes `pnpm lint`, `pnpm typecheck` (`strict: true`, 0 `any`), `pytest`, `jscpd` (≤ 3% duplication), `gitleaks` (0 secrets), and ≥ 80% unit/integration test coverage on new code (`TD-09`).
-- [ ] **DoD-04:** 100% of unit, integration, RLS (`pgTAP`), and Playwright E2E test cases (`TC-M1-*` through `TC-M5-*` and `TC-SEC-01..06`) in [TESTING_AND_VALIDATION.md](TESTING_AND_VALIDATION.md) pass in CI.
+- [ ] **DoD-04:** 100% of unit, integration, RLS (`pgTAP`), and Playwright E2E test cases (`TC-M1-*` through `TC-M5-*`, `TC-M13-*`, and `TC-SEC-01..09`) in [TESTING_AND_VALIDATION.md](TESTING_AND_VALIDATION.md) pass in CI.
 - [ ] **DoD-05:** Reference-tool parity checks pass with zero unexplained divergence against `cloc`, ESLint `complexity`, `eslint-plugin-sonarjs`, and `dependency-cruiser` (`TESTING §9.8`).
 - [ ] **DoD-06:** Determinism checks pass: 3 repeated runs on fixtures produce identical `graph_hash`, `gnn_export_sha256`, `definition_hash`, and SVG bytes (`TC-M4-I-12`, `TC-M5-U-05`).
 - [ ] **DoD-07:** Automated evidence verification (`M5-F39`) confirms 100% of generated diagrams contain only verified nodes/edges from the stored snapshot.
@@ -22,7 +22,7 @@ Phase 1 (30% of GitUni) may be declared **Complete** only when **every** checkbo
 - [ ] **DoD-09:** Landing page implements the Stitch reference `node_3777899123899017934` (*GitUni Home — GitHub Technical*), and all authenticated screens maintain the same design tokens, responsive layout (360 px–1920 px, optimized ≥ 1280 px per `UI-4`), and keyboard accessibility (`Lighthouse a11y ≥ 95`).
 - [ ] **DoD-10:** No analyzed repository source code, GitHub tokens, or Supabase secret keys exist in DB rows readable by clients, Storage buckets, logs, error payloads, diagram exports, or git history.
 - [ ] **DoD-11:** `docker compose up` starts `worker` and `graph-service` cleanly alongside `apps/web` and connects to Supabase project `uezfaiondgwlhirwotao`.
-- [ ] **DoD-12:** All Markdown files in `docs/` (including `DATABASE_SCHEMA.md`, `IMPLEMENTATION_PROGRESS.md`, `TECHNICAL_DECISIONS.md`, and `docs/modules/MODULE_1..5.md`) are 100% synchronized with the final schema and code.
+- [ ] **DoD-12:** All Markdown files in `docs/` (including `DATABASE_SCHEMA.md`, `ADMIN_SPECIFICATION.md`, `IMPLEMENTATION_PROGRESS.md`, `TECHNICAL_DECISIONS.md`, and `docs/modules/MODULE_1..5.md` + `MODULE_13.md`) are 100% synchronized with the final schema and code.
 
 ---
 
@@ -41,12 +41,13 @@ The Phase 1 supervisor/examiner evaluation demo follows this exact live sequence
 | **7. Architecture diagrams & exports** | Open **Diagrams** tab → switch through Folder, Dependency, Component Composition, Route Structure, Layered Architecture, Circular Dependency, Server/Client Boundary, API/Data-Flow, and ER diagrams (plus show an `unavailable` Class diagram reason if `< 3` classes) → expand/collapse a folder group → focus 2-hop neighbourhood → export **SVG**, **PNG**, and **Mermaid** | `FR6.4`, `FR6.5`, `FR6.8`, `FR6.9`, `ER-10`, `LI-7`, legend + commit metadata in exports |
 | **8. Two-commit comparison** | Select an earlier commit and the head commit of the repository → open comparison overlay on Layered Architecture & Dependency diagrams | Added (green), removed (red), modified (orange) nodes/edges, Δ violations/cycles summary (`M2-F23`, `M4-F50`, `M5-F34..37`) |
 | **9. Reanalysis & disconnect resilience** | Trigger **Reanalyze** (confirm prior snapshot remains untouched) and demonstrate that disconnecting GitHub preserves completed snapshots | `FR2.4`, `FR4.8`, `ER-23`, `REL-2` |
+| **10. Platform administration** | Sign in as a bootstrapped System Administrator → open `/admin/users` (show masked e-mails, statuses, audited e-mail reveal) → disable a test user with reason + typed confirmation (confirm immediate `/account-disabled` block and audit row) → re-enable user → open `/admin/jobs` & `/admin/jobs/[id]` on a failed job (show sanitized `job_diagnostic/1` with zero tokens/source) → verify hash chain on `/admin/audit` → confirm non-admin gets 404/403 | `FR13.1–FR13.4`, `ER-25–ER-28`, `BO-10`, `SEC-1`, `SEC-3` |
 
 ---
 
 ## 11.3 Deliverables handed to Phase 2
 
-Phase 2 modules (`M6`–`M13`) consume the following frozen, versioned artifacts without modifying Phase 1 tables:
+Phase 2 modules (`M6`–`M12`) consume the following frozen, versioned artifacts without modifying Phase 1 tables:
 
 | Handover ID | Artifact | Exact format & location | Consumed by |
 |---|---|---|---|
@@ -61,6 +62,7 @@ Phase 2 modules (`M6`–`M13`) consume the following frozen, versioned artifacts
 | `HO-09` | **Immutable snapshot & profile foundation** | `profiles` (`category`, `university_id`, `profile_visibility`, `leaderboard_opt_in`, `account_status`), `user_roles`, `analysis_jobs` (`failure_code`, sanitized `failure_diagnostic`), `analysis_snapshots`, `analysis_configs` | **M10, M11, M13** (leaderboards, university analytics, admin job/user management) |
 | `HO-10` | **Shared contracts package** | `packages/contracts` JSON Schemas (`extraction`, `graph`, `gnn_export`, `diagram` v1.0) with TypeScript & Python Pydantic bindings | **M6–M13** |
 | `HO-11` | **Headless batch analysis CLI** | `services/worker` CLI command (`pnpm --filter worker analyze-batch`) accepting a list of public repo URLs/commits or local directories and emitting `gnn_export.json.gz` datasets without UI clicks | **M6** (training/evaluation corpus construction & human-review labelling prep) |
+| `HO-12` | **Immutable admin audit log & `job_diagnostic/1` standard** | Append-only hash-chained `public.admin_audit_log` + `_admin_audit_write()` + `admin_*` `SECURITY DEFINER` RPC pattern + two-stage sanitized `job_diagnostic/1` contract | **M6, M10, M12** (GNN job failure diagnostics, leaderboard moderation audit, report/AI abuse review) |
 
 ---
 

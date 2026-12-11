@@ -1,6 +1,6 @@
 # 2. Feature List and Traceability
 
-**Contents:** [1 Legend](#1-legend) · [2 Shell](#2-minimal-shell-sh) · [3 M1](#3-module-1) · [4 M2](#4-module-2) · [5 M3](#5-module-3) · [6 M4](#6-module-4) · [7 M5](#7-module-5) · [8 Build sets](#8-build-sets) · [9 SRS traceability](#9-srs-traceability-matrix) · [10 Out-of-scope requirements](#10-requirements-out-of-scope)
+**Contents:** [1 Legend](#1-legend) · [2 Shell](#2-minimal-shell-sh) · [3 M1](#3-module-1) · [4 M2](#4-module-2) · [5 M3](#5-module-3) · [6 M4](#6-module-4) · [7 M5](#7-module-5) · [7a M13](#7a-module-13) · [8 Build sets](#8-build-sets) · [9 SRS traceability](#9-srs-traceability-matrix) · [10 Out-of-scope requirements](#10-requirements-out-of-scope)
 
 ## 1. Legend
 
@@ -257,14 +257,61 @@
 | P1-M5-F40 | Deterministic layout | Graphviz engine with fixed ordering/seeds; positions stored in definition | Must | Module 5 principle 4 | FB |
 | P1-M5-F41 | "Estimated" labelling | Banner/badge when evidence is heuristic (e.g. low layer confidence, API matching with basePath) | Must | Module 5 must-not, CON-11 | FB |
 
+## 7a. Module 13
+
+*Platform Administration* — FR13.x, ER-25..ER-28. Authoritative specification: [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md); tracker: [modules/MODULE_13.md](modules/MODULE_13.md). Added to Phase 1 on 2026-12-11.
+
+| ID | Name | Description | Pri | SRS | Set |
+|---|---|---|---|---|---|
+| P1-M13-F01 | Admin authority gate | `requireAdmin()` on every admin page/route + `admin_assert()` inside every RPC; non-admin pages 404, APIs 403; disabled admin = non-admin | Must | FR13.1 BR, SEC-1 | FB |
+| P1-M13-F02 | Admin bootstrap & role provisioning | `scripts/grant-admin.mjs` (grant/revoke); refuses unverified/disabled/no-profile/last admin; no UI or API path | Must | SEC-2, SECR-08 | FB |
+| P1-M13-F03 | Admin navigation & layout | Admin nav item only for admins, `/admin` layout with tabs, ADMIN ribbon, `noindex` | Must | UI-2/3 | FB |
+| P1-M13-F04 | Admin overview dashboard | User KPIs, queue health, latest failures, last audit rows | Should | ER-25/27 | FB |
+| P1-M13-F05 | Admin API hardening | Zod, pagination caps, safe error catalogue, no-store, same-origin, rate limits, request ids | Must | SEC-3 | FB |
+| P1-M13-F06 | Registered-user list | Server-side pagination (25/100) and sort | Must | FE-1, FR13.1, ER-25 | FB |
+| P1-M13-F07 | List columns | User, category, status badge, masked e-mail, GitHub status, joined, last sign-in, repo/job counters | Must | FE-1 | FB |
+| P1-M13-F08 | Search, filters & sort | Username/display-name prefix, exact e-mail match (no echo), status, category, admin, verified, GitHub | Must | FE-1 | FB |
+| P1-M13-F09 | User detail drawer | Operational metadata only: ids, status + since, counters, GitHub status, ≤ 20 auth events (no IP), ≤ 20 admin actions | Must | FE-1 | FB |
+| P1-M13-F10 | E-mail masking + audited reveal | Masked by default; explicit reveal audited and rate-limited | Must | SEC-2, BO-10 | FB |
+| P1-M13-F11 | User statistics strip | Totals by status/category, new 7 d / 30 d, admins | Should | FE-1 | FB |
+| P1-M13-F12 | Current-status presentation | Active/Disabled badge + derived chips (Unverified, Onboarding incomplete, Admin) | Must | FE-1, FR13.1 | FB |
+| P1-M13-F13 | Disable account | Reason code + text (10–500) + typed confirmation | Must | FE-2, FR13.2, ER-26 | FB |
+| P1-M13-F14 | Enable account | Symmetric to disable, reason required | Must | FE-2, FR13.2 | FB |
+| P1-M13-F15 | Action guardrails | No self-action, no admin targets, idempotent, row lock, mutation rate limit | Must | FR13.2 BR | FB |
+| P1-M13-F16 | Atomic status RPC | Status change + pending-job cancel + audit row in one transaction | Must | FR13.2 BR | FB |
+| P1-M13-F17 | Session containment | RLS + proxy immediate block; Auth ban/unban sync with retry; DB authoritative | Must | FR1.2 BR, SEC-4 | FB |
+| P1-M13-F18 | Queue interaction | Pending jobs → `ACCOUNT_DISABLED`; `claim_next_job()` skips disabled owners; processing jobs finish hidden | Must | EC-31, REL-2 | FB |
+| P1-M13-F19 | Immutable audit log | Append-only table, no client privileges, update/delete/truncate blocked | Must | FR13.2 BR, BO-10 | FB |
+| P1-M13-F20 | Audit coverage | Every admin mutation and sensitive read recorded (actor, target, action, reason, before/after, request id, hashed IP, UA family); role changes via trigger | Must | FR13.2 BR | FB |
+| P1-M13-F21 | Audit log viewer | Filters, pagination, expandable before/after | Must | FR13.2 BR | FB |
+| P1-M13-F22 | Audit CSV export | ≤ 10 000 rows, injection-safe, audited | Could | BO-10 | ST |
+| P1-M13-F23 | Tamper-evident hash chain | `row_hash` chain + *Verify chain* | Should | BO-10 | ST |
+| P1-M13-F24 | Analysis-jobs monitor list | All users' jobs, paginated | Must | FE-3, FR13.3, ER-27 | FB |
+| P1-M13-F25 | Job operational fields | Status badge, stage/progress, trigger, attempt, queue wait, duration, worker (short), heartbeat age, failure code | Must | FR13.3 BR, UI-6 | FB |
+| P1-M13-F26 | Job filters & sort | Status, stage, trigger, failure code, user, repo, date range, stale/stuck | Must | FE-3 | FB |
+| P1-M13-F27 | Queue-health summary & banner | Counts, oldest pending, failure rate, p50/p90, healthy/degraded/down | Must | FE-3, UI-6 | FB |
+| P1-M13-F28 | Near-real-time refresh | 5 s visibility-aware polling, pause, back-off | Should | UI-12 | FB |
+| P1-M13-F29 | Stale/stuck detection | Aligned with 120 s reaper and 15 min job timeout | Must | REL-5, EC-28 | FB |
+| P1-M13-F30 | Private-repository masking | `private · <repo-id8>` in all admin views | Must | FR13.3 BR, SEC-3 | FB |
+| P1-M13-F31 | Failed-job inventory | Failed jobs with code, safe message, stage, retriable, attempt | Must | FE-4, FR13.4, ER-28 | FB |
+| P1-M13-F32 | Job detail view | Timeline (all levels), stage timings, retry lineage, sanitized diagnostic card | Must | FE-4, ER-28 | FB |
+| P1-M13-F33 | Worker diagnostic writer | `job_diagnostic/1` allow-list + 7-step redaction, `error`/`warn` events, transactional with job failure | Must | FR13.4 BR, REL-3, SEC-3, ER-22 | FB |
+| P1-M13-F34 | Read-time payload guard | Second-pass redaction + source-like-block detector, fail closed, audited | Must | FR13.4 BR, SEC-3 | FB |
+| P1-M13-F35 | Hard data exclusions | Tokens, ciphertext, source/evidence, analysis results, secret-scan previews, profile free text, IP data never returned | Must | FR13.3/13.4 BR, SEC-1/3 | FB |
+| P1-M13-F36 | Failure analytics | Top codes, by stage, retriable ratio, 7-day trend | Should | FE-4 | ST |
+| P1-M13-F37 | Copy-safe support summary | Job id, code, stage, timestamps only | Could | FE-4 | ST |
+| P1-M13-F38 | Admin UI screens | `SCR-10..15` via Stitch + theme tokens; loading/empty/error; a11y; responsive | Must | UI-2/3/5/6/9/12, USE-5/6 | FB |
+| P1-M13-F39 | Access-denied logging | `auth_events.admin_access_denied` | Should | SEC-1, BO-10 | ST |
+| P1-M13-F40 | Step-up confirmation | Re-sign-in within 15 min before disabling | Could | SEC-4 | ST |
+
 ## 8. Build sets
 
 | Wave | Content |
 |---|---|
-| **Wave 1 (FB)** | SH-F01..F11; M1 all except F26; M2 all except F23; M3 all except F15, F25, F31, F33, F34; M4 FB items (nodes, runtime/type/dynamic/barrel/render/hook/db/external/route/containment edges, layers, violations, features, analysis, storage, viewer); M5 diagrams DG-01, DG-02, DG-04, DG-05, DG-09 plus F13–F26, F28–F30, F33, F38–F41 |
-| **Wave 2 (ST)** | M1-F26; M2-F23; M3-F15/F25/F31/F33/F34; M4-F06/F07/F12/F15/F16/F17/F18/F39/F50/F54; M5 DG-03/06/07/08/10/11/12, F27, F31, F32, F34–F37 |
+| **Wave 1 (FB)** | SH-F01..F11; M1 all except F26; M2 all except F23; M3 all except F15, F25, F31, F33, F34; M4 FB items (nodes, runtime/type/dynamic/barrel/render/hook/db/external/route/containment edges, layers, violations, features, analysis, storage, viewer); M5 diagrams DG-01, DG-02, DG-04, DG-05, DG-09 plus F13–F26, F28–F30, F33, F38–F41; M13 all except F22, F23, F36, F37, F39, F40 |
+| **Wave 2 (ST)** | M1-F26; M2-F23; M3-F15/F25/F31/F33/F34; M4-F06/F07/F12/F15/F16/F17/F18/F39/F50/F54; M5 DG-03/06/07/08/10/11/12, F27, F31, F32, F34–F37; M13 F22, F23, F36, F37, F39, F40 |
 
-Feature counts: SH 11 · M1 26 · M2 31 · M3 42 · M4 55 · M5 41 = **206 features**.
+Feature counts: SH 11 · M1 26 · M2 31 · M3 42 · M4 55 · M5 41 · M13 40 = **246 features** (206 before Module 13 joined Phase 1).
 
 ## 9. SRS traceability matrix
 
@@ -324,7 +371,13 @@ Feature counts: SH 11 · M1 26 · M2 31 · M3 42 · M4 55 · M5 41 = **206 featu
 | SI-1…SI-5 | M2-F09/F14; M2-F01; DB; M3 service; M4 service |
 | LI-2/3/4, CON-9/10 | M2-F01, F05, F24 |
 | LI-7, CON-11 | M5-F13, F41 |
+| FR13.1 / ER-25 / FE-1 | M13-F01, F06..F12 |
+| FR13.2 / ER-26 / FE-2 | M13-F13..F23 |
+| FR13.3 / ER-27 / FE-3 | M13-F24..F30 |
+| FR13.4 / ER-28 / FE-4 | M13-F31..F37 |
+| BO-10 | M13-F10, F19..F23, F39 |
+| SEC-1/2/3/4 (admin extensions) | M13-F01, F02, F05, F17, F33..F35, F40 |
 
 ## 10. Requirements out of scope
 
-FR3.1–FR3.7 (Module 12; SH-F01/F03/F04/F05 cover only navigation, repo list, detail container), FR7.1–FR7.9, FR8.x, FR9.x, FR10.x, FR11.x, FR12.x, ER-11…ER-21, ER-24 (leaderboard retrieval itself), ER-25…ER-28, PER-1/5/6/7 (PER-1 and PER-6 are measured on shell and snapshot retrieval as an adaptation), SEC-5, SEC-8, USE-2, USE-7, REL-4, SI-6…SI-9, BO-4…BO-10.
+FR3.1–FR3.7 (Module 12; SH-F01/F03/F04/F05 cover only navigation, repo list, detail container), FR7.1–FR7.9, FR8.x, FR9.x, FR10.x, FR11.x, FR12.x, ER-11…ER-21, ER-24 (leaderboard retrieval itself), PER-1/5/6/7 (PER-1 and PER-6 are measured on shell and snapshot retrieval as an adaptation), SEC-5, SEC-8, USE-2, USE-7, REL-4, SI-6…SI-9, BO-4…BO-10.

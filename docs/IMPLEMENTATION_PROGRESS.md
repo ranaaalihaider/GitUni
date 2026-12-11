@@ -6,11 +6,11 @@
 
 ## 1. Executive status
 
-- **Current Phase:** Phase 1 (Modules 1–5 = 30% of full GitUni project)
-- **Active Stage:** **Phase 1 Complete (Modules 1–5 Implemented, Verified & Ready for Final Sign-Off)**
-- **Last Updated:** `2026-12-09`
-- **Phase 1 Completion:** **`100.0%`** (`206 / 206` features implemented & verified)
-- **Whole-Project Completion:** **`30.0% / 30.0%`** (Phase 1 complete; Phase 2 Modules 6–13 ready for handover)
+- **Current Phase:** Phase 1 (Modules 1–5 + Module 13 = 30% of full GitUni project)
+- **Active Stage:** **Modules 1–5 Complete; Module 13 (Platform Administration) Specified & Awaiting `G13-approval`**
+- **Last Updated:** `2026-12-11`
+- **Phase 1 Completion:** **`90.0%`** (`206 / 246` features implemented & verified; remaining `10.0%` = Module 13)
+- **Whole-Project Completion:** **`27.0% / 30.0%`** (Modules 1–5 complete; Module 13 pending `G13-approval`; Phase 2 Modules 6–12 ready for handover)
 
 ---
 
@@ -20,13 +20,14 @@ Weights follow [MASTER_IMPLEMENTATION_PLAN.md §8.11](MASTER_IMPLEMENTATION_PLAN
 
 | Block | Tracker file | Features (`Done / Total`) | Phase 1 weight | Earned Phase 1 % | Status |
 |---|---|---|---|---|---|
-| **Module 1** (+ `SH-F01,02,06,07,09,10,11`) | [modules/MODULE_1.md](modules/MODULE_1.md) | `33 / 33` (`26 M1 + 7 SH`) | `10.0%` | **`10.0%`** | **Complete (`G1` Passed)** |
-| **Module 2** (+ `SH-F03,08`) | [modules/MODULE_2.md](modules/MODULE_2.md) | `33 / 33` (`31 M2 + 2 SH`) | `15.0%` | **`15.0%`** | **Complete (`G2` Passed)** |
-| **Module 3** (+ `SH-F04,05`) | [modules/MODULE_3.md](modules/MODULE_3.md) | `44 / 44` (`42 M3 + 2 SH`) | `22.0%` | **`22.0%`** | **Complete (`G3` Passed)** |
-| **Module 4** | [modules/MODULE_4.md](modules/MODULE_4.md) | `55 / 55` | `25.0%` | **`25.0%`** | **Complete (`G4` Passed)** |
-| **Module 5** | [modules/MODULE_5.md](modules/MODULE_5.md) | `41 / 41` | `22.0%` | **`22.0%`** | **Complete (`G5` Verified)** |
-| **Cross-Cutting Acceptance (`T-X-01..04`)** | [TESTING_AND_VALIDATION.md](TESTING_AND_VALIDATION.md) | `4 / 4` tasks | `6.0%` | **`6.0%`** | **Verified (Lint, Typecheck, Unit, Live DB RLS, Build, GNN Check)** |
-| **TOTAL (Phase 1 = 30% of GitUni)** | — | **`206 / 206` features** | **`100.0%`** | **`100.0%`** | **Phase 1 Complete!** |
+| **Module 1** (+ `SH-F01,02,06,07,09,10,11`) | [modules/MODULE_1.md](modules/MODULE_1.md) | `33 / 33` (`26 M1 + 7 SH`) | `9.0%` | **`9.0%`** | **Complete (`G1` Passed)** |
+| **Module 2** (+ `SH-F03,08`) | [modules/MODULE_2.md](modules/MODULE_2.md) | `33 / 33` (`31 M2 + 2 SH`) | `13.0%` | **`13.0%`** | **Complete (`G2` Passed)** |
+| **Module 3** (+ `SH-F04,05`) | [modules/MODULE_3.md](modules/MODULE_3.md) | `44 / 44` (`42 M3 + 2 SH`) | `20.0%` | **`20.0%`** | **Complete (`G3` Passed)** |
+| **Module 4** | [modules/MODULE_4.md](modules/MODULE_4.md) | `55 / 55` | `22.0%` | **`22.0%`** | **Complete (`G4` Passed)** |
+| **Module 5** | [modules/MODULE_5.md](modules/MODULE_5.md) | `41 / 41` | `20.0%` | **`20.0%`** | **Complete (`G5` Verified)** |
+| **Module 13** (Platform Administration) | [modules/MODULE_13.md](modules/MODULE_13.md) | `0 / 40` | `10.0%` | **`0.0%`** | **Spec Complete — Pending `G13-approval`** |
+| **Cross-Cutting Acceptance (`T-X-01..04`)** | [TESTING_AND_VALIDATION.md](TESTING_AND_VALIDATION.md) | `4 / 4` tasks (M1–M5) | `6.0%` | **`6.0%`** | **M1–M5 Verified (re-verify after `G13`)** |
+| **TOTAL (Phase 1 = 30% of GitUni)** | — | **`206 / 246` features** | **`100.0%`** | **`90.0%`** | **M1–M5 Complete; M13 Pending Approval** |
 
 ---
 
@@ -42,7 +43,9 @@ Weights follow [MASTER_IMPLEMENTATION_PLAN.md §8.11](MASTER_IMPLEMENTATION_PLAN
 | **`MS-4 / G4` Module 4** | `G3` | `55/55` features implemented (14 edge types, barrel resolution + factual hops, `graph_unresolved`, YAML layers & violations, 89 node features + P/Z/B, Louvain/Brandes/PageRank, `RV-01..55`, `AR-*` findings, 3-run `graph_hash` determinism, Storage `gnn_export.json.gz`, `graph_diffs`, Cytoscape Graph Explorer + Inspectors, `analyze-batch` CLI) | **Passed** | `2026-12-09` |
 | **`G5-approval`** | Review of [DIAGRAM_SPECIFICATION.md §6.0](DIAGRAM_SPECIFICATION.md) | Explicit approval of `PROP-1..4` | **Approved** | `2026-12-09` |
 | **`MS-5 / G5` Module 5** | `G4` + `G5-approval` | `41/41` features implemented (12 diagram types, availability engine, 150-node scaling + expand/collapse, zero-hallucination evidence verifier, immutable `diagram_definitions` cache, SVG/PNG/Mermaid/DOT + fail-closed secret scanner, two-commit comparison overlay & `/compare/[id]` UI) | **Passed** | `2026-12-09` |
-| **`MS-6` Phase 1 Handover** | `G5` | All 206 features verified, 0 lint/typecheck errors, all unit + 5 live DB/RLS suites passing, `next build` green, Python GNN export verified (`HO-01..HO-11`) | **Ready for Sign-Off** | `2026-12-09` |
+| **`G13-approval`** | Review of [MODULE_13.md §2](modules/MODULE_13.md) & [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md) | Explicit approval of `PROP-A..H` | **Pending** | — |
+| **`MS-5b / G13` Module 13** | `G2` + `G13-approval` | `40/40` features (admin authority gate, `admin_audit_log` + hash chain, `admin_*` RPCs, user status management, job monitoring, worker diagnostic sanitizer + read-time payload guard, `TC-M13-*` & `TC-SEC-07..09` green) | **Not Started** | — |
+| **`MS-6` Phase 1 Handover** | `G5` + `G13` | All 246 features verified, 0 lint/typecheck errors, all unit + 6 live DB/RLS suites passing, `next build` green, Python GNN export verified (`HO-01..HO-12`) | **Pending `G13`** | — |
 
 ---
 
@@ -65,13 +68,14 @@ Weights follow [MASTER_IMPLEMENTATION_PLAN.md §8.11](MASTER_IMPLEMENTATION_PLAN
 - **Module 3 (42/42):** `P1-M3-F01` through `P1-M3-F42` (`100%`).
 - **Module 4 (55/55):** `P1-M4-F01` through `P1-M4-F55` (`100%`).
 - **Module 5 (41/41):** `P1-M5-F01` through `P1-M5-F41` (`100%`).
+- **Module 13 (0/40):** Specification complete (`P1-M13-F01` through `P1-M13-F40` pending `G13-approval`).
 
 ---
 
 ## 6. Pending tasks queue
 
-- **Phase 1 (Modules 1–5):** **0 pending tasks — 206 / 206 features complete.**
-- **Next Phase (Phase 2 — Modules 6–13):** Ready to consume `HO-01..HO-11` (`gnn_export.json.gz`, `file_metrics`, `repo_vector`, `findings`, `graph_nodes`/`graph_edges`, `diagram_definitions`, `graph_diffs`, `schema_*`, `analyze-batch`).
+- **Phase 1 — Module 13 (`T-M13-00`–`T-M13-14`):** `G13-approval` (`PROP-A..H`) → migration `202612110001` (`admin_audit_log`, `admin_*` RPCs, `claim_next_job` active-owner guard, `reap_stale_jobs` diagnostic) → worker diagnostic sanitizer (`T-M13-05`) → web admin UI/APIs (`SCR-10..15`) → `TC-M13-*` & `TC-SEC-07..09` → Gate `G13`.
+- **Next Phase (Phase 2 — Modules 6–12):** Ready to consume `HO-01..HO-12` (`gnn_export.json.gz`, `file_metrics`, `repo_vector`, `findings`, `graph_nodes`/`graph_edges`, `diagram_definitions`, `graph_diffs`, `schema_*`, `analyze-batch`, `admin_audit_log` & `job_diagnostic/1`).
 
 ---
 

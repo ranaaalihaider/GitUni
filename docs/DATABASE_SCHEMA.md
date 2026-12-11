@@ -1,6 +1,6 @@
 # 4. Data Specification
 
-**Contents:** [1 Conventions](#1-conventions) · [2 Identity & profile](#2-identity-and-profile-tables) · [3 GitHub & repositories](#3-github-and-repository-tables) · [4 Analysis](#4-analysis-tables) · [5 Graph](#5-graph-tables) · [6 RLS](#6-row-level-security-summary) · [7 Graph node/edge schema](#7-graph-node-and-edge-schema) · [8 Layers & violations](#8-layer-taxonomy-violation-matrix-severity) · [9 Diagram definitions](#9-diagram-definition-structure) · [10 Node features](#10-node-features-for-the-gnn) · [11 Repo vector & findings](#11-repo-level-vector-and-findings-schema) · [12 Storage & versioning](#12-storage-and-versioning-rules) · [13 ERD](#13-entity-relationship-overview)
+**Contents:** [1 Conventions](#1-conventions) · [2 Identity & profile](#2-identity-and-profile-tables) · [3 GitHub & repositories](#3-github-and-repository-tables) · [4 Analysis](#4-analysis-tables) · [5 Graph](#5-graph-tables) · [6 RLS](#6-row-level-security-summary) · [7 Graph node/edge schema](#7-graph-node-and-edge-schema) · [8 Layers & violations](#8-layer-taxonomy-violation-matrix-severity) · [9 Diagram definitions](#9-diagram-definition-structure) · [10 Node features](#10-node-features-for-the-gnn) · [11 Repo vector & findings](#11-repo-level-vector-and-findings-schema) · [12 Storage & versioning](#12-storage-and-versioning-rules) · [13 ERD](#13-entity-relationship-overview) · [14 Platform administration (M13)](#14-platform-administration-schema-module-13)
 
 Tables below are specifications; exact DDL is written in `supabase/migrations/` during T-M0/T-M1…T-M5 and mirrored back here (IMPLEMENTATION_PROGRESS tracks "schema synced").
 
@@ -39,7 +39,7 @@ Trigger `handle_new_user` (security definer) on `auth.users` insert: creates the
 `id`, `name` (unique, citext), `country`, `is_user_submitted boolean`, `verified boolean default false`. Seeded list + user-submitted "Other" entries.
 
 ### `user_roles`
-`user_id` FK, `role` enum (`system_admin`), PK (`user_id`,`role`). **No client privileges at all**; written only via service role/SQL. Helper `is_admin()` is `security definer` (used by M13 later).
+`user_id` FK, `role` enum (`system_admin`), PK (`user_id`,`role`). **No client privileges at all**; written only via service role/SQL (`scripts/grant-admin.mjs`, Module 13). Helper `is_admin()` is `security definer` and gates every `admin_*` RPC (Module 13); every insert/delete is audited by trigger.
 
 ### `auth_events`
 `id`, `user_id` nullable, `event` (`signup`,`signin_ok`,`signin_fail`,`oauth_denied`,`reset_requested`,`reset_completed`,`signout`,`github_connected`,`github_disconnected`,`github_revoked`), `ip_hash` (salted SHA-256), `user_agent_family`, `meta jsonb` (never tokens/passwords/emails of others). Owner may `select` own rows; inserts via server only.
@@ -189,6 +189,7 @@ All tables have RLS **enabled** and forced. Helper functions (`security definer`
 | `universities` | none | all | INSERT (user-submitted, `verified=false`) | all |
 | `user_roles` | none | none | none | all |
 | `auth_events` | none | own | none (server inserts) | all |
+| `admin_audit_log` (M13) | none | none (admins read via `admin_list_audit`) | none | insert only via `_admin_audit_write()`; update/delete/truncate blocked |
 | `github_connections` | none | none (use `github_connections_public`) | none (server flows only) | all |
 | `repositories` | none | `owner_user_id = auth.uid()` | UPDATE own (`archived_at`); INSERT/DELETE through server routes | all |
 | `repository_commits`, `commit_comparisons` | none | via `owns_repository` | `commit_comparisons` INSERT via server | all |
@@ -471,3 +472,32 @@ erDiagram
   GRAPH_SNAPSHOTS ||--o{ GRAPH_DIFFS : "compared in"
   REPOSITORIES ||--o{ COMMIT_COMPARISONS : compares
 ```
+
+
+## 14. Platform administration schema (Module 13)
+
+Migration `supabase/migrations/202612110001_module13_platform_admin.sql`. Full column rules, triggers and RPC contracts: [ADMIN_SPECIFICATION.md §13.6–13.7](ADMIN_SPECIFICATION.md). *(Specified; not yet applied — see [modules/MODULE_13.md](modules/MODULE_13.md).)*
+
+### `admin_audit_log` (append-only, hash-chained)
+`id uuid PK`, `seq bigint identity unique`, `created_at`, `source` (`admin_ui`,`sql`,`system`), `actor_user_id` (no FK), `actor_label`, `action` (enum `admin_action`: `user_disabled`, `user_enabled`, `user_email_revealed`, `job_diagnostic_viewed`, `diagnostic_guard_triggered`, `audit_exported`, `admin_role_granted`, `admin_role_revoked`, `auth_sync_retried`), `target_type` (`user`,`job`,`role`,`audit`), `target_user_id` (no FK), `target_id`, `target_label`, `reason_code`, `reason_text` (≤ 500), `before_state jsonb`, `after_state jsonb`, `request_id`, `ip_hash`, `user_agent_family`, `meta jsonb`, `prev_hash`, `row_hash`. RLS enabled + forced; **zero** privileges for `anon`/`authenticated`; `UPDATE/DELETE/TRUNCATE` blocked by trigger; sole writer `public._admin_audit_write()`; read only via `admin_list_audit` / `admin_export_audit`.
+
+### Functions
+`admin_assert`, `admin_user_stats`, `admin_list_users`, `admin_get_user`, `admin_reveal_user_email`, `admin_set_account_status`, `admin_job_summary`, `admin_list_jobs`, `admin_get_job`, `admin_failure_breakdown`, `admin_list_audit`, `admin_export_audit`, `admin_verify_audit_chain` — all `SECURITY DEFINER`, `search_path=''`, executable by `authenticated` only, each beginning with `admin_assert()`.
+
+### Changes to existing objects
+| Object | Change |
+|---|---|
+| `user_roles` | trigger `audit_user_roles_change` (insert/delete → audit row, `source='sql'`) |
+| `claim_next_job()` | skips jobs whose owner `account_status <> 'active'` |
+| `reap_stale_jobs()` | writes a minimal `job_diagnostic/1` row when failing a job as `WORKER_LOST` |
+| `auth_event_type` | adds `admin_access_denied` |
+| `analysis_jobs.failure_code` | new catalogue value `ACCOUNT_DISABLED` |
+| `analysis_job_diagnostics.diagnostic` | now a validated `job_diagnostic/1` document (≤ 8 KB) written by the worker transaction |
+| Indexes | `analysis_jobs(created_at DESC,id)`, `(status,finished_at DESC)`, `(failure_code) WHERE status='failed'`; `profiles(created_at DESC,id)`, `(account_status,created_at DESC)` |
+
+### RLS addendum (extends §6)
+| Table / object | anon | authenticated | service role |
+|---|---|---|---|
+| `admin_audit_log` | none | **none** (admins use RPCs) | insert via `_admin_audit_write` only |
+| `admin_*` RPCs | none | EXECUTE; body enforces `is_admin()` | — |
+| `analysis_job_diagnostics` | none | none (unchanged; admins read via `admin_get_job`) | worker writes |

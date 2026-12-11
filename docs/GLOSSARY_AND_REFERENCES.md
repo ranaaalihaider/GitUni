@@ -7,6 +7,7 @@
 | Term | Definition in GitUni |
 |---|---|
 | **Abstractness (`A`)** | Ratio of abstract declarations (`interface`, `type` alias, `abstract class`) to total type/class declarations in a folder module (`RL-MET-14`). |
+| **Administrative Audit Log (`admin_audit_log`)** | Append-only, hash-chained PostgreSQL table recording every System Administrator mutation, sensitive read (e-mail reveal, diagnostic view, CSV export), role grant/revoke, and payload-guard trigger (`RL-ADM-10..12`, `SECR-49`). |
 | **Analysis Job** | A tracked asynchronous execution record (`analysis_jobs`) pinned to one repository and one 40-char commit SHA, moving through `pending → processing → completed \| failed`. |
 | **Analysis Snapshot** | An immutable, version-stamped record (`analysis_snapshots` + `graph_snapshots`) representing all static metrics, symbols, findings, and dependency graph data for one completed job. Never overwritten. |
 | **Analyzable File** | A discovered `.ts`, `.tsx`, `.js`, `.jsx`, or `.mjs` source file that is not excluded (`node_modules`, `.next`, `*.d.ts`, minified, generated) and parsed successfully (`ok` or `partial`). Denominators for architectural ratios additionally exclude test and config files (`RL-FEAT-01`). |
@@ -28,6 +29,7 @@
 | **Hub (`is_hub`)** | One of the top `clamp(round(0.05·n), 3, 10)` files in a repository ranked by `fan_in + fan_out` (`RL-FEAT-04`). |
 | **Import Binding Provenance** | Tracking an identifier back through local variable assignments and re-exports to its originating external package import (`RL-PARSE-04`), enabling DB-client and framework detection without `node_modules` installed. |
 | **Instability (`I`)** | `fan_out / (fan_in + fan_out)` in `[0, 1]` (`0` = maximally stable/depended-upon; `1` = maximally unstable/dependent) (`RL-MET-09`). |
+| **Job Diagnostic (`job_diagnostic/1`)** | Versioned, allow-listed, ≤ 8 KB JSON document stored in server-only `analysis_job_diagnostics` after a failed job, sanitized at write time (`RL-ADM-15/16`) and re-scanned at read time (`RL-ADM-17`) so tokens and private source never appear. |
 | **Layer** | Architectural responsibility tier assigned to every file: `presentation`, `state`, `logic`, `data`, `api`, `shared`, or `unknown`, determined via priority cascade `Content → Next.js Role → Folder` (`RL-LAYER`). |
 | **Layer Violation** | A dependency edge that breaks the allowed architectural direction (`presentation → state → logic → data`, all → `shared`, `api → logic/data/shared`) or crosses forbidden client/DB boundaries (`DATABASE_SCHEMA §8`, `RL-VIOL`). |
 | **LCOM4 (Lack of Cohesion of Methods)** | Number of connected components among a class's methods where edges connect methods sharing an instance field or calling one another (`1` = cohesive; `≥ 2` = split candidate) (`RL-MET-11`). |
@@ -37,6 +39,7 @@
 | **Profile Category** | User's chosen standard classification (`student`, `developer`, or `recruiter`). Grants equal access to general analysis features while governing university affiliation and Phase 2 leaderboard eligibility (`SRS §2.1`). |
 | **RLS (Row Level Security)** | PostgreSQL/Supabase engine-level access control enforcing per-row ownership and privacy predicates on every query. |
 | **SCC (Strongly Connected Component)** | Maximal set of ≥ 2 files where every file is reachable from every other file via runtime dependency edges; represents a circular dependency (`RL-GRAPH-01`). |
+| **System Administrator** | Privileged platform operator holding `user_roles.role = 'system_admin'` with an active profile (`public.is_admin()`). Accesses strictly operational Module 13 views (`/admin/**`) via allow-listed `admin_*` RPCs without viewing user content, analysis results, tokens, or source (`ADMIN_SPECIFICATION.md`). |
 | **Unresolved Reference** | An import, dynamic load, API fetch, or function call whose target cannot be proven statically with certainty; stored in `graph_unresolved` and never drawn as a verified graph edge. |
 | **WMC (Weighted Methods per Class)** | Sum of Cyclomatic Complexities of all methods declared in a class (`RL-MET-13`). |
 
@@ -48,13 +51,13 @@
 |---|---|---|
 | `§1.1–1.5` (`BO-1`–`BO-3`) | Overview, vision, problem statement, Phase 1 objectives | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
 | `§1.6`, `§1.6.1` (`LI-1`–`LI-14`) | Scope, limitations & constraints | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md), [RISKS_AND_MITIGATIONS.md](RISKS_AND_MITIGATIONS.md) |
-| `§1.7.1–1.7.5` | Module 1–5 feature definitions (`FE-1..6`) | [FEATURE_REQUIREMENTS.md](FEATURE_REQUIREMENTS.md), `docs/modules/MODULE_1..5.md` |
-| `§1.7.6–1.7.13` | Modules 6–13 (out of scope; handover interfaces) | [PROJECT_OVERVIEW.md §1.8](PROJECT_OVERVIEW.md), [DEFINITION_OF_DONE.md §11.3](DEFINITION_OF_DONE.md) |
+| `§1.7.1–1.7.5`, `§1.7.13` | Module 1–5 and Module 13 feature definitions (`FE-1..6`, `M13 FE-1..4`) | [FEATURE_REQUIREMENTS.md](FEATURE_REQUIREMENTS.md), `docs/modules/MODULE_1..5.md`, [MODULE_13.md](modules/MODULE_13.md), [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md) |
+| `§1.7.6–1.7.12` | Modules 6–12 (out of scope; handover interfaces) | [PROJECT_OVERVIEW.md §1.8](PROJECT_OVERVIEW.md), [DEFINITION_OF_DONE.md §11.3](DEFINITION_OF_DONE.md) |
 | `§1.9` (Table 1.2) | Tools and technologies | [SYSTEM_DESIGN.md §3.3](SYSTEM_DESIGN.md), [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md) |
 | `§2.1` (Table 2.1) | User classes (`Student`, `Developer`, `Recruiter`, `System Administrator`) | [SECURITY_AND_PRIVACY.md §7.7](SECURITY_AND_PRIVACY.md) |
 | `§2.2–2.3` (`OE-1..12`, `CON-1..18`) | Operating environment & design constraints | [PROJECT_OVERVIEW.md §1.7](PROJECT_OVERVIEW.md), [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) |
-| `§2.5` (Table 2.2 `M1–M6`, Table 2.3 `ER-01..10`, `ER-22..24`) | Interface mockups & backend Event–Response table | [FEATURE_REQUIREMENTS.md](FEATURE_REQUIREMENTS.md), [UI_UX_GUIDELINES.md](UI_UX_GUIDELINES.md) |
-| `§2.6` (Tables 2.4, 2.5, 2.7, 2.8, 2.9: `FR1.x`, `FR2.x`, `FR4.x`, `FR5.x`, `FR6.x`) | Functional requirements & business rules | [FEATURE_REQUIREMENTS.md §9](FEATURE_REQUIREMENTS.md), [RULES_AND_ALGORITHMS.md](RULES_AND_ALGORITHMS.md) |
+| `§2.5` (Table 2.2 `M1–M6`, Table 2.3 `ER-01..10`, `ER-22..28`) | Interface mockups & backend Event–Response table | [FEATURE_REQUIREMENTS.md](FEATURE_REQUIREMENTS.md), [UI_UX_GUIDELINES.md](UI_UX_GUIDELINES.md), [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md) |
+| `§2.6` (Tables 2.4, 2.5, 2.7, 2.8, 2.9, 2.16: `FR1.x`, `FR2.x`, `FR4.x`, `FR5.x`, `FR6.x`, `FR13.x`) | Functional requirements & business rules | [FEATURE_REQUIREMENTS.md §9](FEATURE_REQUIREMENTS.md), [RULES_AND_ALGORITHMS.md](RULES_AND_ALGORITHMS.md), [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md) |
 | `§2.7.1–2.7.4` (`REL-1..6`, `USE-1..7`, `PER-1..7`, `SEC-1..8`) | Non-functional requirements | [SECURITY_AND_PRIVACY.md §7.10](SECURITY_AND_PRIVACY.md), [TESTING_AND_VALIDATION.md §9.9](TESTING_AND_VALIDATION.md) |
 | `§2.8.1–2.8.4` (`UI-1..12`, `SI-1..5`, `HI-1..5`, `CI-1..8`) | External interface requirements | [UI_UX_GUIDELINES.md](UI_UX_GUIDELINES.md), [SYSTEM_DESIGN.md §3.7–3.8](SYSTEM_DESIGN.md) |
 

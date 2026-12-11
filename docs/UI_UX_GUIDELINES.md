@@ -73,7 +73,7 @@ Light mode is the Phase 1 standard (`darkMode: 'class'` reserved in Tailwind con
 
 1. **Top Navbar & Minimal Shell (`SH-F01`):**
    - Public view: GitUni node-graph SVG mark + brand title, quick jump links, `"Sign in"` and `"Sign in with GitHub"` (`bg-inverse-surface`).
-   - Authenticated shell (`UI-2`): Sticky `64px` top bar (brand, **Repository + Snapshot selector** per `UI-11`, active job indicator, user avatar menu) + collapsible left navigation (`Repositories`, `Compare`, `Settings`). No unbuilt Phase 2 items (Leaderboards, AI Assistant, Reports, Admin) appear as clickable dead links; if shown for context, they are omitted from authenticated nav in Phase 1.
+   - Authenticated shell (`UI-2`): Sticky `64px` top bar (brand, **Repository + Snapshot selector** per `UI-11`, active job indicator, user avatar menu) + collapsible left navigation (`Repositories`, `Compare`, `Settings`). No unbuilt Phase 2 items (Leaderboards, AI Assistant, Reports) appear as clickable dead links; if shown for context, they are omitted from authenticated nav in Phase 1. The **Admin** item (Module 13) is rendered only for users that pass `is_admin()`; admin screens carry a persistent amber **ADMIN** ribbon.
 2. **Status Badges (`UI-6`):**
    - `pending`: neutral pill (`bg-surface-container text-on-surface-variant`, clock icon).
    - `processing`: blue pill (`bg-secondary-container text-on-secondary-container`, subtle pulse dot + stage label e.g. `Parsing 142/210`).
@@ -104,6 +104,12 @@ Light mode is the Phase 1 standard (`darkMode: 'class'` reserved in Tailwind con
 | `SCR-07` | `/analyses/[id]/metrics` & `/analyses/[id]/findings` (+ file drawer & live source evidence modal) | `M5` | `SH-F04/05`, `M3-F41` | Stitch MCP generation (`T-M3-16`) |
 | `SCR-08` | `/analyses/[id]/graph` & `/analyses/[id]/diagrams` (canvas, filters, legend, node/edge inspector, export) | `M6` | `M4-F51..53`, `M5-F16..33` | Stitch MCP generation (`T-M4-16`, `T-M5-06`) |
 | `SCR-09` | `/compare/[id]` (two-commit comparison summary + diff diagram overlay) | `M6` / `M10` (diff subset) | `M5-F34..37` | Stitch MCP generation (`T-M5-10`) |
+| `SCR-10` | `/admin/**` shell (ADMIN ribbon, tabs Overview · Users · Jobs · Audit log) | — | `M13-F03` | Stitch MCP generation (`T-M13-06`) |
+| `SCR-11` | `/admin` overview (user KPIs, queue health, latest failures, last audit rows) | — | `M13-F04` | Stitch MCP generation (`T-M13-12`) |
+| `SCR-12` | `/admin/users` (stats strip, filters, table, detail drawer, enable/disable modal) | — | `M13-F06..F18` | Stitch MCP generation (`T-M13-07/08`) |
+| `SCR-13` | `/admin/jobs` (health banner, filters, live table) | — | `M13-F24..F30` | Stitch MCP generation (`T-M13-09`) |
+| `SCR-14` | `/admin/jobs/[id]` (timeline, stage timings, sanitized diagnostic card) | — | `M13-F31..F35` | Stitch MCP generation (`T-M13-10`) |
+| `SCR-15` | `/admin/audit` (filters, expandable rows, verify chain, CSV export) | — | `M13-F19..F23` | Stitch MCP generation (`T-M13-11`) |
 
 ---
 

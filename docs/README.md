@@ -1,7 +1,7 @@
-# GitUni – Phase 1 Development Documentation (Modules 1–5)
+# GitUni – Phase 1 Development Documentation (Modules 1–5 + Module 13)
 
-> **Status:** Planning complete, **no implementation code written yet.** Development starts only after this documentation set is reviewed.
-> **Last updated:** 2026-12-09 · **Source of truth:** `Main Document/SRS.pdf` (GitUni SRS, COMSATS Islamabad)
+> **Status:** Modules 1–5 implemented & verified; **Module 13 (Platform Administration)** added to Phase 1 scope (specification complete, awaiting `G13-approval`).
+> **Last updated:** 2026-12-11 · **Source of truth:** `Main Document/SRS.pdf` (GitUni SRS, COMSATS Islamabad)
 > **Phase weight:** Phase 1 = 30% of the whole GitUni project.
 
 ## Table of contents
@@ -20,6 +20,7 @@
 | 10 | Risks & mitigations | [RISKS_AND_MITIGATIONS.md](RISKS_AND_MITIGATIONS.md) | Risk register, honest limitations |
 | 11 | Definition of done & handover | [DEFINITION_OF_DONE.md](DEFINITION_OF_DONE.md) | Final checklist, demo script, Phase 2 handover |
 | 12 | Glossary & references | [GLOSSARY_AND_REFERENCES.md](GLOSSARY_AND_REFERENCES.md) | Terms, SRS sections, standards, tools |
+| 13 | Platform administration spec | [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md) | Module 13 architecture, DDL, `admin_*` RPCs, diagnostic sanitizer, threat model, UI |
 
 Supporting documents (requested in the project brief):
 
@@ -30,7 +31,7 @@ Supporting documents (requested in the project brief):
 | Technical decisions log | [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md) |
 | **Open questions & assumptions** | [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) |
 | Implementation progress (live) | [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md) |
-| Module trackers | [MODULE_1](modules/MODULE_1.md) · [MODULE_2](modules/MODULE_2.md) · [MODULE_3](modules/MODULE_3.md) · [MODULE_4](modules/MODULE_4.md) · [MODULE_5](modules/MODULE_5.md) |
+| Module trackers | [MODULE_1](modules/MODULE_1.md) · [MODULE_2](modules/MODULE_2.md) · [MODULE_3](modules/MODULE_3.md) · [MODULE_4](modules/MODULE_4.md) · [MODULE_5](modules/MODULE_5.md) · [MODULE_13](modules/MODULE_13.md) |
 
 ## ID conventions (used everywhere)
 
@@ -52,8 +53,8 @@ Supporting documents (requested in the project brief):
 
 ## Working agreements (from the project brief)
 
-1. Documentation and planning first; implementation is **module-by-module** (M1 → M5), each ending in a review gate (G1–G5) and a documentation update.
+1. Documentation and planning first; implementation is **module-by-module** (M1 → M5 → M13), each ending in a review gate (G1–G5, G13) and a documentation update.
 2. UI screens are generated through the already-integrated **Stitch MCP + skills** (see UI_UX_GUIDELINES), not hand-designed, to save tokens.
 3. A feature is marked complete **only** when implemented *and* its tests pass. `IMPLEMENTATION_PROGRESS.md` must always match reality.
-4. Module 5 coding is **blocked until the four pre-coding proposals in [DIAGRAM_SPECIFICATION.md §6.0](DIAGRAM_SPECIFICATION.md) are approved**.
+4. Module 5 coding is **blocked until the four pre-coding proposals in [DIAGRAM_SPECIFICATION.md §6.0](DIAGRAM_SPECIFICATION.md) are approved** (approved `2026-12-09`). Module 13 coding is **blocked until `PROP-A..H` in [MODULE_13.md §2](modules/MODULE_13.md) are approved (`G13-approval`)**.
 5. Credentials never enter documentation or git. See [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md).
