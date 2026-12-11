@@ -98,13 +98,24 @@ function extractSummaryMetrics(analysis: StaticAnalysisOutput, secretCount: numb
   };
 }
 
+function isSecretFinding(f: { readonly category: string; readonly rule_id: string }): boolean {
+  return f.category === "security_secret" || f.category === "security" || f.rule_id.startsWith("SEC-");
+}
+
+function readRedactedPreview(evidence: Record<string, unknown> | null | undefined): string | null {
+  if (!evidence) return null;
+  if (typeof evidence.redacted_preview === "string") return evidence.redacted_preview;
+  if (typeof evidence.maskedPreview === "string") return evidence.maskedPreview;
+  return null;
+}
+
 function buildPayload(
   settings: RepoNotificationSettings,
   ctx: { readonly repositoryFullName: string; readonly branch: string; readonly commitSha: string; readonly commitMessage: string | null; readonly scorecard: QualityScorecard },
   analysis: StaticAnalysisOutput,
   triggeredRules: readonly TriggeredRuleMatch[],
 ): RepoReportEmailPayload {
-  const secretFindings = analysis.findings.filter((f) => f.category === "security");
+  const secretFindings = analysis.findings.filter(isSecretFinding);
   return {
     repositoryFullName: ctx.repositoryFullName, branch: ctx.branch, commitSha: ctx.commitSha,
     commitMessage: ctx.commitMessage, analyzedAt: new Date().toISOString(),
@@ -113,9 +124,9 @@ function buildPayload(
     summary: extractSummaryMetrics(analysis, secretFindings.length),
     secretItems: secretFindings.slice(0, 12).map((s) => ({
       ruleId: s.rule_id, title: s.title, severity: s.severity, path: s.path ?? "(repository)", lineStart: s.line_start,
-      maskedPreview: typeof s.evidence?.maskedPreview === "string" ? s.evidence.maskedPreview : null,
+      maskedPreview: readRedactedPreview(s.evidence),
     })),
-    topFindings: analysis.findings.filter((f) => f.category !== "security").slice(0, 12).map((f) => ({
+    topFindings: analysis.findings.filter((f) => !isSecretFinding(f)).slice(0, 12).map((f) => ({
       ruleId: f.rule_id, severity: f.severity, category: f.category, title: f.title, path: f.path ?? "(repository)", lineStart: f.line_start,
     })),
   };
@@ -187,14 +198,16 @@ export async function dispatchRepoNotificationIfTriggered(
   const { settings, scorecard, alreadySent } = await loadDispatchInputs(pool, params.repositoryId, params.snapshotId);
   if (!settings || !settings.recipient_email || !scorecard || alreadySent) return;
 
+  const secretCount = params.analysis.findings.filter(isSecretFinding).length;
   const triggered = evaluateWorkerNotificationTriggers(settings, {
     overallScore: scorecard.overallScore,
     grade: scorecard.grade,
-    secretCount: params.analysis.findings.filter((f) => f.category === "security").length,
+    secretCount,
     layerViolationCount: Math.round(params.analysis.dependencyGraph.repoVector.violation_total ?? 0),
     circularDependencyCount: params.analysis.repoMetrics.cycleCount,
     criticalOrHighFindingsCount: params.analysis.findings.filter((f) => f.severity === "critical" || f.severity === "high").length,
   });
+  console.log(`[gituni-worker] alert check ${params.repositoryFullName}@${params.commitSha.slice(0, 7)}: score=${scorecard.overallScore}, secrets=${secretCount}, matched=${triggered.length}`);
   if (triggered.length === 0) return;
 
   const { rows: smtpRows } = await pool.query<SmtpRow>(`SELECT enabled, sender_name, smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass_enc, smtp_pass_iv, smtp_pass_auth_tag FROM public.platform_email_settings WHERE id = 1 LIMIT 1`);

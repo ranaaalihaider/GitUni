@@ -43,12 +43,23 @@ interface FindingSnapRow {
   readonly evidence: Record<string, unknown> | null;
 }
 
+function isSecretFinding(f: { readonly category: string; readonly rule_id: string }): boolean {
+  return f.category === "security_secret" || f.category === "security" || f.rule_id.startsWith("SEC-");
+}
+
+function readRedactedPreview(evidence: Record<string, unknown> | null): string | null {
+  if (!evidence) return null;
+  if (typeof evidence.redacted_preview === "string") return evidence.redacted_preview;
+  if (typeof evidence.maskedPreview === "string") return evidence.maskedPreview;
+  return null;
+}
+
 function buildSnapshotPayload(
   ctx: { readonly repoFullName: string; readonly settings: RepoNotificationSettings; readonly snap: Record<string, unknown> },
   extras: { readonly scorecard: QualityScorecard; readonly allFindings: readonly FindingSnapRow[]; readonly layerViolations: number },
 ): RepoReportEmailPayload {
   const metrics = ctx.snap.repo_metrics as RepoMetricsSummary;
-  const secretFindings = extras.allFindings.filter((f) => f.category === "security");
+  const secretFindings = extras.allFindings.filter(isSecretFinding);
   const critHigh = extras.allFindings.filter((f) => f.severity === "critical" || f.severity === "high").length;
   const matched = evaluateNotificationTriggers(ctx.settings, {
     overallScore: extras.scorecard.overallScore, grade: extras.scorecard.grade, secretCount: secretFindings.length,
@@ -71,9 +82,9 @@ function buildSnapshotPayload(
     },
     secretItems: secretFindings.slice(0, 12).map((s) => ({
       ruleId: s.rule_id, title: s.title, severity: s.severity, path: s.path, lineStart: s.line_start,
-      maskedPreview: typeof s.evidence?.maskedPreview === "string" ? s.evidence.maskedPreview : null,
+      maskedPreview: readRedactedPreview(s.evidence),
     })),
-    topFindings: extras.allFindings.filter((f) => f.category !== "security").slice(0, 12).map((f) => ({
+    topFindings: extras.allFindings.filter((f) => !isSecretFinding(f)).slice(0, 12).map((f) => ({
       ruleId: f.rule_id, severity: f.severity, category: f.category, title: f.title, path: f.path, lineStart: f.line_start,
     })),
   };
@@ -96,7 +107,7 @@ async function loadLatestSnapshotReportData(
 
   const [{ data: scoreRow }, { data: findingsRows }, { data: graphRow }] = await Promise.all([
     supabase.from("snapshot_quality_scores").select("scorecard").eq("snapshot_id", snap.id).maybeSingle(),
-    supabase.from("findings").select("rule_id, category, severity, title, path, line_start, evidence").eq("snapshot_id", snap.id).limit(80),
+    supabase.from("findings").select("rule_id, category, severity, title, path, line_start, evidence").eq("snapshot_id", snap.id).limit(500),
     supabase.from("dependency_graphs").select("repo_vector").eq("analysis_snapshot_id", snap.id).maybeSingle(),
   ]);
 
