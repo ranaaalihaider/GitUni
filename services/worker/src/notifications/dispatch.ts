@@ -1,14 +1,15 @@
 import crypto from "node:crypto";
 import type pg from "pg";
 import nodemailer from "nodemailer";
-import {
-  evaluateNotificationTriggers,
-  type QualityScorecard,
-  type RepoNotificationSettings,
-  type RepoReportEmailPayload,
+import type {
+  QualityScorecard,
+  RepoNotificationSettings,
+  RepoReportEmailPayload,
+  TriggeredRuleMatch,
 } from "@gituni/contracts";
 import type { StaticAnalysisOutput } from "../analysis/run-static-analysis.ts";
 import { generateWorkerRepoReportPdf } from "./report-pdf.ts";
+import { evaluateWorkerNotificationTriggers } from "./evaluate-triggers.ts";
 
 interface SmtpRow {
   readonly enabled: boolean;
@@ -101,7 +102,7 @@ function buildPayload(
   settings: RepoNotificationSettings,
   ctx: { readonly repositoryFullName: string; readonly branch: string; readonly commitSha: string; readonly commitMessage: string | null; readonly scorecard: QualityScorecard },
   analysis: StaticAnalysisOutput,
-  triggeredRules: ReturnType<typeof evaluateNotificationTriggers>,
+  triggeredRules: readonly TriggeredRuleMatch[],
 ): RepoReportEmailPayload {
   const secretFindings = analysis.findings.filter((f) => f.category === "security");
   return {
@@ -186,7 +187,7 @@ export async function dispatchRepoNotificationIfTriggered(
   const { settings, scorecard, alreadySent } = await loadDispatchInputs(pool, params.repositoryId, params.snapshotId);
   if (!settings || !settings.recipient_email || !scorecard || alreadySent) return;
 
-  const triggered = evaluateNotificationTriggers(settings, {
+  const triggered = evaluateWorkerNotificationTriggers(settings, {
     overallScore: scorecard.overallScore,
     grade: scorecard.grade,
     secretCount: params.analysis.findings.filter((f) => f.category === "security").length,
