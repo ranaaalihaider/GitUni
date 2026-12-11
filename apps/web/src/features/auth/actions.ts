@@ -17,11 +17,13 @@ import {
   isSignInRateLimited,
   recordAuthEvent,
 } from "@/lib/security/rate-limit";
+import { getDisableReasonByEmail, type AccountDisableDetails } from "@/lib/auth/disable-reason";
 
 export interface AuthActionResult {
   readonly ok: boolean;
   readonly message?: string;
   readonly error?: SafeErrorResponse;
+  readonly disabledDetails?: AccountDisableDetails | null;
   readonly redirectTo?: string;
 }
 
@@ -76,41 +78,45 @@ async function completeRegistration(input: {
   return { ok: true, message: "Account created. Check your inbox and click the verification link before signing in." };
 }
 
-export async function signInAction(
-  _prev: AuthActionResult | null,
-  formData: FormData
+async function resolvePostSignIn(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  userId: string,
+  email: string,
+  rawNext: string,
 ): Promise<AuthActionResult> {
-  const parsed = signInSchema.safeParse({
-    email: formData.get("email"),
-    password: formData.get("password"),
-  });
-  if (!parsed.success) {
-    return { ok: false, error: zodToSafeError(parsed.error) };
-  }
-  const { email, password } = parsed.data;
-  if (await isSignInRateLimited(email)) {
-    return {
-      ok: false,
-      error: {
-        code: "RATE_LIMITED",
-        message: "Too many failed sign-in attempts. Please wait 15 minutes and try again.",
-      },
-    };
-  }
-  const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error || !data.user) {
-    await recordAuthEvent({ event: "signin_fail", email });
-    return { ok: false, error: mapAuthError("signInAction", error?.message) };
-  }
-  await recordAuthEvent({ event: "signin_ok", userId: data.user.id, email });
+  const { data: accountStatus } = await supabase.rpc("get_my_account_status");
+  if (accountStatus === "disabled") return { ok: true, redirectTo: "/account-disabled" };
+  await recordAuthEvent({ event: "signin_ok", userId, email });
   const { data: isAdminFlag } = await supabase.rpc("is_admin");
-  const nextPath = sanitizeSafeRedirectPath(String(formData.get("next") ?? ""));
+  const nextPath = sanitizeSafeRedirectPath(rawNext);
   if (isAdminFlag === true) {
     const adminDest = nextPath.startsWith("/admin") || nextPath.startsWith("/settings") ? nextPath : "/admin";
     return { ok: true, redirectTo: adminDest };
   }
   return { ok: true, redirectTo: nextPath };
+}
+
+export async function signInAction(
+  _prev: AuthActionResult | null,
+  formData: FormData
+): Promise<AuthActionResult> {
+  const parsed = signInSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
+  if (!parsed.success) return { ok: false, error: zodToSafeError(parsed.error) };
+  const { email, password } = parsed.data;
+  if (await isSignInRateLimited(email)) {
+    return { ok: false, error: { code: "RATE_LIMITED", message: "Too many failed sign-in attempts. Please wait 15 minutes and try again." } };
+  }
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error || !data.user) {
+    await recordAuthEvent({ event: "signin_fail", email });
+    if ((error?.message ?? "").toLowerCase().includes("banned")) {
+      const disabledDetails = await getDisableReasonByEmail(email).catch(() => null);
+      return { ok: false, error: { code: "ACCOUNT_DISABLED", message: "Your account has been disabled by a System Administrator." }, disabledDetails };
+    }
+    return { ok: false, error: mapAuthError("signInAction", error?.message) };
+  }
+  return resolvePostSignIn(supabase, data.user.id, email, String(formData.get("next") ?? ""));
 }
 
 export async function signInWithGitHubAction(nextPath?: string): Promise<void> {

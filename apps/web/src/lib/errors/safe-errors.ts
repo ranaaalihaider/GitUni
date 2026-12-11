@@ -31,6 +31,12 @@ export function mapAuthError(
       message: "Too many attempts. Please wait a few minutes and try again.",
     };
   }
+  if (msg.includes("banned")) {
+    return {
+      code: "ACCOUNT_DISABLED",
+      message: "Your account has been disabled by a System Administrator.",
+    };
+  }
   if (msg.includes("email not confirmed")) {
     return {
       code: "EMAIL_NOT_VERIFIED",
