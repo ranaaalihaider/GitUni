@@ -16,12 +16,15 @@ export default async function AuthenticatedLayout({
   if (!ctx.profile.onboarding_completed) redirect("/onboarding/category");
 
   const supabase = await createServerSupabaseClient();
-  const { data: latestSnap } = await supabase
-    .from("analysis_snapshots")
-    .select("id")
-    .order("completed_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [{ data: latestSnap }, { data: isAdminFlag }] = await Promise.all([
+    supabase
+      .from("analysis_snapshots")
+      .select("id")
+      .order("completed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase.rpc("is_admin"),
+  ]);
 
   return (
     <AppShell
@@ -32,6 +35,7 @@ export default async function AuthenticatedLayout({
         avatarUrl: ctx.profile.avatar_url,
       }}
       latestSnapshotId={latestSnap?.id ? String(latestSnap.id) : null}
+      isAdmin={isAdminFlag === true}
     >
       {children}
     </AppShell>

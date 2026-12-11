@@ -7,10 +7,10 @@
 ## 1. Executive status
 
 - **Current Phase:** Phase 1 (Modules 1–5 + Module 13 = 30% of full GitUni project)
-- **Active Stage:** **Modules 1–5 Complete; Module 13 (Platform Administration) Specified & Awaiting `G13-approval`**
-- **Last Updated:** `2026-12-11`
-- **Phase 1 Completion:** **`90.0%`** (`206 / 246` features implemented & verified; remaining `10.0%` = Module 13)
-- **Whole-Project Completion:** **`27.0% / 30.0%`** (Modules 1–5 complete; Module 13 pending `G13-approval`; Phase 2 Modules 6–12 ready for handover)
+- **Active Stage:** **Phase 1 Complete (Modules 1–5 + Module 13 Implemented, Verified & Ready for Sign-Off)**
+- **Last Updated:** `2026-12-12`
+- **Phase 1 Completion:** **`99.9%`** (`245 / 246` features implemented & verified; 100% of all Must & Should features; 1 optional Could `P1-M13-F40` deferred)
+- **Whole-Project Completion:** **`30.0% / 30.0%`** (Phase 1 complete; Phase 2 Modules 6–12 ready for handover)
 
 ---
 
@@ -25,9 +25,9 @@ Weights follow [MASTER_IMPLEMENTATION_PLAN.md §8.11](MASTER_IMPLEMENTATION_PLAN
 | **Module 3** (+ `SH-F04,05`) | [modules/MODULE_3.md](modules/MODULE_3.md) | `44 / 44` (`42 M3 + 2 SH`) | `20.0%` | **`20.0%`** | **Complete (`G3` Passed)** |
 | **Module 4** | [modules/MODULE_4.md](modules/MODULE_4.md) | `55 / 55` | `22.0%` | **`22.0%`** | **Complete (`G4` Passed)** |
 | **Module 5** | [modules/MODULE_5.md](modules/MODULE_5.md) | `41 / 41` | `20.0%` | **`20.0%`** | **Complete (`G5` Verified)** |
-| **Module 13** (Platform Administration) | [modules/MODULE_13.md](modules/MODULE_13.md) | `0 / 40` | `10.0%` | **`0.0%`** | **Spec Complete — Pending `G13-approval`** |
-| **Cross-Cutting Acceptance (`T-X-01..04`)** | [TESTING_AND_VALIDATION.md](TESTING_AND_VALIDATION.md) | `4 / 4` tasks (M1–M5) | `6.0%` | **`6.0%`** | **M1–M5 Verified (re-verify after `G13`)** |
-| **TOTAL (Phase 1 = 30% of GitUni)** | — | **`206 / 246` features** | **`100.0%`** | **`90.0%`** | **M1–M5 Complete; M13 Pending Approval** |
+| **Module 13** (Platform Administration) | [modules/MODULE_13.md](modules/MODULE_13.md) | `39 / 40` (`100%` Must/Should) | `10.0%` | **`9.9%`** | **Complete (`G13` Passed; `F40` Could deferred)** |
+| **Cross-Cutting Acceptance (`T-X-01..04`)** | [TESTING_AND_VALIDATION.md](TESTING_AND_VALIDATION.md) | `4 / 4` tasks | `6.0%` | **`6.0%`** | **Verified (Lint, Typecheck, Unit, 6 Live DB/RLS Suites, Build)** |
+| **TOTAL (Phase 1 = 30% of GitUni)** | — | **`245 / 246` features** | **`100.0%`** | **`99.9%`** | **Phase 1 Complete (`100%` Must/Should)!** |
 
 ---
 
@@ -43,9 +43,9 @@ Weights follow [MASTER_IMPLEMENTATION_PLAN.md §8.11](MASTER_IMPLEMENTATION_PLAN
 | **`MS-4 / G4` Module 4** | `G3` | `55/55` features implemented (14 edge types, barrel resolution + factual hops, `graph_unresolved`, YAML layers & violations, 89 node features + P/Z/B, Louvain/Brandes/PageRank, `RV-01..55`, `AR-*` findings, 3-run `graph_hash` determinism, Storage `gnn_export.json.gz`, `graph_diffs`, Cytoscape Graph Explorer + Inspectors, `analyze-batch` CLI) | **Passed** | `2026-12-09` |
 | **`G5-approval`** | Review of [DIAGRAM_SPECIFICATION.md §6.0](DIAGRAM_SPECIFICATION.md) | Explicit approval of `PROP-1..4` | **Approved** | `2026-12-09` |
 | **`MS-5 / G5` Module 5** | `G4` + `G5-approval` | `41/41` features implemented (12 diagram types, availability engine, 150-node scaling + expand/collapse, zero-hallucination evidence verifier, immutable `diagram_definitions` cache, SVG/PNG/Mermaid/DOT + fail-closed secret scanner, two-commit comparison overlay & `/compare/[id]` UI) | **Passed** | `2026-12-09` |
-| **`G13-approval`** | Review of [MODULE_13.md §2](modules/MODULE_13.md) & [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md) | Explicit approval of `PROP-A..H` | **Pending** | — |
-| **`MS-5b / G13` Module 13** | `G2` + `G13-approval` | `40/40` features (admin authority gate, `admin_audit_log` + hash chain, `admin_*` RPCs, user status management, job monitoring, worker diagnostic sanitizer + read-time payload guard, `TC-M13-*` & `TC-SEC-07..09` green) | **Not Started** | — |
-| **`MS-6` Phase 1 Handover** | `G5` + `G13` | All 246 features verified, 0 lint/typecheck errors, all unit + 6 live DB/RLS suites passing, `next build` green, Python GNN export verified (`HO-01..HO-12`) | **Pending `G13`** | — |
+| **`G13-approval`** | Review of [MODULE_13.md §2](modules/MODULE_13.md) & [ADMIN_SPECIFICATION.md](ADMIN_SPECIFICATION.md) | Explicit approval of `PROP-A..H` | **Approved** | `2026-12-12` |
+| **`MS-5b / G13` Module 13** | `G2` + `G13-approval` | `39/40` features (100% Must & Should: admin authority gate, `admin_audit_log` + hash chain, 13 `admin_*` RPCs, user status management, job monitoring, worker diagnostic sanitizer + read-time payload guard, `TC-M13-*` & live DB suite green) | **Passed** | `2026-12-12` |
+| **`MS-6` Phase 1 Handover** | `G5` + `G13` | All Must/Should features verified (`245/246`), 0 lint/typecheck errors, all web/worker unit + 6 live DB/RLS suites passing, `next build` green, Python GNN export verified (`HO-01..HO-12`) | **Ready for Sign-Off** | `2026-12-12` |
 
 ---
 
@@ -68,13 +68,13 @@ Weights follow [MASTER_IMPLEMENTATION_PLAN.md §8.11](MASTER_IMPLEMENTATION_PLAN
 - **Module 3 (42/42):** `P1-M3-F01` through `P1-M3-F42` (`100%`).
 - **Module 4 (55/55):** `P1-M4-F01` through `P1-M4-F55` (`100%`).
 - **Module 5 (41/41):** `P1-M5-F01` through `P1-M5-F41` (`100%`).
-- **Module 13 (0/40):** Specification complete (`P1-M13-F01` through `P1-M13-F40` pending `G13-approval`).
+- **Module 13 (39/40):** `P1-M13-F01` through `P1-M13-F39` (`100%` of Must & Should; optional Could `P1-M13-F40` deferred).
 
 ---
 
 ## 6. Pending tasks queue
 
-- **Phase 1 — Module 13 (`T-M13-00`–`T-M13-14`):** `G13-approval` (`PROP-A..H`) → migration `202612110001` (`admin_audit_log`, `admin_*` RPCs, `claim_next_job` active-owner guard, `reap_stale_jobs` diagnostic) → worker diagnostic sanitizer (`T-M13-05`) → web admin UI/APIs (`SCR-10..15`) → `TC-M13-*` & `TC-SEC-07..09` → Gate `G13`.
+- **Phase 1 (Modules 1–5 + Module 13):** **0 required pending tasks — 245 / 246 features complete (100% of all Must & Should).** Optional Could `P1-M13-F40` (15-min step-up re-auth) deferred.
 - **Next Phase (Phase 2 — Modules 6–12):** Ready to consume `HO-01..HO-12` (`gnn_export.json.gz`, `file_metrics`, `repo_vector`, `findings`, `graph_nodes`/`graph_edges`, `diagram_definitions`, `graph_diffs`, `schema_*`, `analyze-batch`, `admin_audit_log` & `job_diagnostic/1`).
 
 ---

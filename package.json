@@ -14,7 +14,7 @@
     "test": "npm --workspace=@gituni/web run test && npm --workspace=@gituni/worker run test",
     "worker:start": "npm --workspace=@gituni/worker run start",
     "db:migrate": "node scripts/run-migrations.mjs",
-    "db:test": "node scripts/test-db-rls.mjs && node scripts/test-module2-db.mjs && node scripts/test-module3-db.mjs && node scripts/test-module4-db.mjs && node scripts/test-module5-db.mjs"
+    "db:test": "node scripts/test-db-rls.mjs && node scripts/test-module2-db.mjs && node scripts/test-module3-db.mjs && node scripts/test-module4-db.mjs && node scripts/test-module5-db.mjs && node scripts/test-module13-db.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",

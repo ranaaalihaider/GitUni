@@ -7,6 +7,7 @@ const PROTECTED_PREFIXES = [
   "/onboarding",
   "/compare",
   "/analyses",
+  "/admin",
 ];
 
 const AUTH_PAGES = ["/login", "/register"];

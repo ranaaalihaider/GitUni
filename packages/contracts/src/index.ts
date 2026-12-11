@@ -12,7 +12,8 @@ export type AuthEventType =
   | "signout"
   | "github_connected"
   | "github_disconnected"
-  | "github_revoked";
+  | "github_revoked"
+  | "admin_access_denied";
 
 export type GitHubConnectionStatus = "active" | "revoked" | "disconnected" | "error";
 export type RepoValidationStatus = "pending" | "accepted" | "rejected";
@@ -162,6 +163,7 @@ export * from "./analysis";
 export * from "./graph";
 export * from "./diagrams";
 export * from "./quality";
+export * from "./admin";
 
 export interface SafeErrorResponse {
   readonly code: string;

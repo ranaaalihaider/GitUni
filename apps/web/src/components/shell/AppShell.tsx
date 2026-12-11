@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, FolderGit2, GitCompare, KeyRound, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, X } from "lucide-react";
+import { ChevronRight, FolderGit2, GitCompare, KeyRound, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, ShieldCheck, X } from "lucide-react";
 import type { ProfileCategory } from "@gituni/contracts";
 import { signOutAction } from "@/features/auth/actions";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -20,6 +20,7 @@ export interface AppShellUser {
 export interface AppShellProps {
   readonly user: AppShellUser;
   readonly latestSnapshotId?: string | null;
+  readonly isAdmin?: boolean;
   readonly children: ReactNode;
 }
 
@@ -31,11 +32,11 @@ interface NavItem {
   readonly badge?: string;
 }
 
-function buildNavItems(latestSnapshotId: string | null | undefined): readonly NavItem[] {
+function buildNavItems(latestSnapshotId: string | null | undefined, isAdmin: boolean): readonly NavItem[] {
   const graphHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/graph` : "/repositories";
   const diagramsHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/diagrams` : "/repositories";
   const secretsHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/secrets` : "/repositories";
-  return [
+  const items: NavItem[] = [
     { key: "repositories", href: "/repositories", label: "Repositories", icon: FolderGit2 },
     { key: "graph", href: graphHref, label: "Graph", icon: Network },
     { key: "diagrams", href: diagramsHref, label: "Diagrams", icon: Shapes, badge: "18" },
@@ -43,6 +44,10 @@ function buildNavItems(latestSnapshotId: string | null | undefined): readonly Na
     { key: "compare", href: "/compare", label: "Compare", icon: GitCompare },
     { key: "settings", href: "/settings/profile", label: "Settings", icon: Settings },
   ];
+  if (isAdmin) {
+    items.push({ key: "admin", href: "/admin", label: "Admin", icon: ShieldCheck });
+  }
+  return items;
 }
 
 function isNavItemActive(key: string, pathname: string): boolean {
@@ -52,10 +57,12 @@ function isNavItemActive(key: string, pathname: string): boolean {
   if (key === "repositories") return pathname === "/repositories" || pathname.startsWith("/repositories/");
   if (key === "compare") return pathname === "/compare" || pathname.startsWith("/compare/");
   if (key === "settings") return pathname.startsWith("/settings");
+  if (key === "admin") return pathname === "/admin" || pathname.startsWith("/admin/");
   return false;
 }
 
 function resolveSectionLabel(pathname: string): string {
+  if (pathname.startsWith("/admin")) return "admin";
   if (pathname.includes("/diagrams")) return "diagrams";
   if (pathname.includes("/graph")) return "graph";
   if (pathname.includes("/secrets")) return "secrets";
@@ -189,12 +196,12 @@ function TopCommandBar({ user, pathname, mobileOpen, sidebarExpanded, onToggleMo
   );
 }
 
-export function AppShell({ user, latestSnapshotId, children }: AppShellProps) {
+export function AppShell({ user, latestSnapshotId, isAdmin = false, children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarPinned, setSidebarPinned] = useState(false);
   const [sidebarHovered, setSidebarHovered] = useState(false);
-  const navItems = buildNavItems(latestSnapshotId);
+  const navItems = buildNavItems(latestSnapshotId, isAdmin);
   const sidebarExpanded = sidebarPinned || sidebarHovered;
 
   useEffect(() => {

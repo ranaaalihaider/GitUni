@@ -1,0 +1,25 @@
+version: 1.0.0
+pagination:
+  default: 25
+  max: 100
+jobs:
+  stale_heartbeat_seconds: 120
+  stuck_processing_minutes: 15
+  pending_backlog_minutes: 10
+  poll_seconds: 5
+audit:
+  csv_max_rows: 10000
+  diagnostic_view_dedupe_minutes: 10
+rate_limit:
+  admin_api_per_minute: 60
+  mutation_per_minute: 10
+  reveal_email_per_minute: 5
+reason_codes:
+  - policy_violation
+  - abuse_or_spam
+  - security_concern
+  - user_request
+  - inactive_cleanup
+  - reinstated_after_review
+  - error_correction
+  - other

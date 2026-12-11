@@ -11,6 +11,8 @@ import { retrieveCommitArchive, RetrievalError, sweepStaleWorkDirs } from "./ret
 import { analyzeLocalDirectory, StaticAnalysisError } from "./analysis/run-static-analysis.ts";
 import { GraphIntegrityError } from "./graph/validate-and-export.ts";
 import { saveSnapshotAtomic } from "./persist/save-snapshot.ts";
+import { recordJobFailure } from "./diagnostics/record-failure.ts";
+import { redactDiagnosticText } from "./diagnostics/redact.ts";
 
 dotenv.config({ path: path.resolve("../../.env.local") });
 dotenv.config({ path: path.resolve(".env.local") });
@@ -25,6 +27,8 @@ interface ClaimedJobRow {
   readonly user_id: string;
   readonly commit_sha: string;
   readonly branch: string;
+  readonly attempt?: number;
+  readonly extractor_version?: string;
 }
 
 function decryptGitHubToken(row: { readonly access_token_enc: Buffer; readonly token_iv: Buffer; readonly token_auth_tag: Buffer }): string {
@@ -37,13 +41,6 @@ function decryptGitHubToken(row: { readonly access_token_enc: Buffer; readonly t
 
 async function logJobEvent(pool: pg.Pool, jobId: string, stage: string, message: string): Promise<void> {
   await pool.query(`INSERT INTO public.analysis_job_events (job_id, stage, level, message) VALUES ($1, $2, 'info', $3)`, [jobId, stage, message]);
-}
-
-async function failJob(pool: pg.Pool, jobId: string, err: { readonly code: string; readonly message: string; readonly isRetriable: boolean }): Promise<void> {
-  await pool.query(
-    `UPDATE public.analysis_jobs SET status = 'failed', stage = 'failed', failure_code = $2, failure_message = $3, is_retriable = $4, finished_at = now() WHERE id = $1`,
-    [jobId, err.code, err.message, err.isRetriable]
-  );
 }
 
 async function loadJobMeta(pool: pg.Pool, job: ClaimedJobRow) {
@@ -90,12 +87,31 @@ export async function processClaimedJob(pool: pg.Pool, job: ClaimedJobRow): Prom
     workDir = await runStages(pool, job, state);
     console.log(`[gituni-worker] completed job ${job.id}`);
   } catch (err) {
-    console.error(`[gituni-worker] failed job ${job.id}:`, err instanceof Error ? err.message : err);
+    const safeLog = redactDiagnosticText(err instanceof Error ? err.message : String(err)).text.slice(0, 240);
+    console.error(`[gituni-worker] failed job ${job.id}:`, safeLog);
+    const errorClass =
+      err instanceof RetrievalError ? "RetrievalError"
+        : err instanceof StaticAnalysisError ? "StaticAnalysisError"
+        : err instanceof GraphIntegrityError ? "GraphIntegrityError"
+        : state.stage === "persisting" ? "PersistError"
+        : "UnknownError";
     const mapped =
       err instanceof RetrievalError || err instanceof StaticAnalysisError || err instanceof GraphIntegrityError
         ? err
         : { code: "ANALYSIS_FAILED", message: "Repository analysis failed safely.", isRetriable: true };
-    await failJob(pool, job.id, mapped).catch(() => {});
+    await recordJobFailure(pool, {
+      jobId: job.id,
+      stage: state.stage,
+      attempt: job.attempt ?? 1,
+      workerId: WORKER_ID,
+      extractorVersion: job.extractor_version,
+      workDir: workDir ?? undefined,
+      failureCode: mapped.code,
+      safeMessage: mapped.message,
+      isRetriable: mapped.isRetriable,
+      errorClass,
+      rawError: err,
+    }).catch(() => {});
   } finally {
     clearInterval(timer);
     if (workDir) await fsp.rm(workDir, { recursive: true, force: true }).catch(() => {});
