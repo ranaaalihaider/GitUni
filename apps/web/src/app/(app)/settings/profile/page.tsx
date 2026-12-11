@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
-import { Code2, GraduationCap, Shield, User } from "lucide-react";
+import { Code2, GraduationCap, Shield, ShieldCheck, User } from "lucide-react";
 import { getAuthenticatedProfile, listUniversities } from "@/features/profile/queries";
 import { getPublicGitHubConnection } from "@/lib/github/connection-store";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ProfileIdentityCard } from "@/features/profile/ProfileIdentityCard";
 import { UniversityAffiliationCard } from "@/features/profile/UniversityAffiliationCard";
 import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
@@ -26,6 +27,7 @@ function IdentitySummaryCard(props: {
   readonly username: string | null;
   readonly email: string;
   readonly avatarUrl: string | null;
+  readonly isAdmin: boolean;
   readonly isStudent: boolean;
   readonly ghConnected: boolean;
 }) {
@@ -45,60 +47,83 @@ function IdentitySummaryCard(props: {
           <span className="flex items-center gap-2"><User className="w-4 h-4 text-primary" aria-hidden="true" />Profile information</span>
           <span className="w-1.5 h-1.5 rounded-full bg-secondary" aria-hidden="true" />
         </a>
-        {props.isStudent ? (
+        {!props.isAdmin && props.isStudent ? (
           <a href="#university" className="px-3 py-2 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-2 transition-colors">
             <GraduationCap className="w-4 h-4" aria-hidden="true" />University affiliation
           </a>
         ) : null}
-        <a href="#github-access" className="px-3 py-2 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center justify-between transition-colors">
-          <span className="flex items-center gap-2"><Code2 className="w-4 h-4" aria-hidden="true" />GitHub access</span>
-          {props.ghConnected ? <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-success-container text-on-success-container font-semibold">Connected</span> : null}
-        </a>
-        <a href="#privacy" className="px-3 py-2 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-2 transition-colors">
-          <Shield className="w-4 h-4" aria-hidden="true" />Privacy &amp; leaderboards
-        </a>
+        {!props.isAdmin ? (
+          <>
+            <a href="#github-access" className="px-3 py-2 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center justify-between transition-colors">
+              <span className="flex items-center gap-2"><Code2 className="w-4 h-4" aria-hidden="true" />GitHub access</span>
+              {props.ghConnected ? <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-success-container text-on-success-container font-semibold">Connected</span> : null}
+            </a>
+            <a href="#privacy" className="px-3 py-2 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-2 transition-colors">
+              <Shield className="w-4 h-4" aria-hidden="true" />Privacy &amp; leaderboards
+            </a>
+          </>
+        ) : null}
       </nav>
     </section>
+  );
+}
+
+function SettingsHeader({ isAdmin, category }: { readonly isAdmin: boolean; readonly category: string | null }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline-variant pb-5">
+      <div>
+        <h1 className="font-headline text-headline-lg-mobile sm:text-headline-lg text-on-surface tracking-tight">
+          {isAdmin ? "Administrator Account Settings" : "Profile & Account Settings"}
+        </h1>
+        <p className="font-body text-body-md text-on-surface-variant mt-1">
+          {isAdmin
+            ? "Manage your administrator display identity and avatar. Operational platform controls live in the Admin Console."
+            : "Manage your identity, self-declared academic affiliation, GitHub integration, and public visibility controls."}
+        </p>
+      </div>
+      {isAdmin ? (
+        <span className="inline-flex items-center gap-1.5 font-mono text-xs px-3 py-1.5 rounded bg-warning-container text-on-warning-container border border-warning/40 font-semibold">
+          <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+          System Admin · Dedicated Role
+        </span>
+      ) : category ? (
+        <span className="font-mono text-xs px-3 py-1.5 rounded bg-secondary-container text-on-secondary-container border border-secondary/35 font-semibold capitalize">
+          {category} · Fixed Category
+        </span>
+      ) : null}
+    </div>
   );
 }
 
 export default async function ProfileSettingsPage({ searchParams }: ProfileSettingsPageProps) {
   const ctx = await getAuthenticatedProfile();
   if (!ctx) redirect("/login");
-  const [universities, connection, params] = await Promise.all([
-    listUniversities(),
-    getPublicGitHubConnection(ctx.userId),
-    searchParams,
-  ]);
+  const supabase = await createServerSupabaseClient();
+  const [{ data: isAdminFlag }, params] = await Promise.all([supabase.rpc("is_admin"), searchParams]);
+  const isAdmin = isAdminFlag === true;
+  const [universities, connection] = isAdmin
+    ? [[], null]
+    : await Promise.all([listUniversities(), getPublicGitHubConnection(ctx.userId)]);
   const displayName = ctx.profile.display_name || ctx.profile.username || "GitUni User";
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline-variant pb-5">
-        <div>
-          <h1 className="font-headline text-headline-lg-mobile sm:text-headline-lg text-on-surface tracking-tight">
-            Profile &amp; Account Settings
-          </h1>
-          <p className="font-body text-body-md text-on-surface-variant mt-1">
-            Manage your identity, self-declared academic affiliation, GitHub integration, and public visibility controls.
-          </p>
-        </div>
-        {ctx.profile.category ? (
-          <span className="font-mono text-xs px-3 py-1.5 rounded bg-secondary-container text-on-secondary-container border border-secondary/35 font-semibold capitalize">
-            {ctx.profile.category} · Fixed Category
-          </span>
-        ) : null}
-      </div>
-
+      <SettingsHeader isAdmin={isAdmin} category={ctx.profile.category} />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-4 flex flex-col gap-5 lg:sticky lg:top-16">
-          <IdentitySummaryCard displayName={displayName} username={ctx.profile.username} email={ctx.email} avatarUrl={ctx.profile.avatar_url} isStudent={ctx.profile.category === "student"} ghConnected={connection?.status === "active"} />
-          <GitHubConnectionCard connection={connection} nextPath="/settings/profile" statusMessage={params.gh_connected === "1" ? "GitHub account connected successfully." : undefined} errorMessage={params.gh_error} />
+          <IdentitySummaryCard displayName={displayName} username={ctx.profile.username} email={ctx.email} avatarUrl={ctx.profile.avatar_url} isAdmin={isAdmin} isStudent={ctx.profile.category === "student"} ghConnected={connection?.status === "active"} />
+          {!isAdmin ? (
+            <GitHubConnectionCard connection={connection} nextPath="/settings/profile" statusMessage={params.gh_connected === "1" ? "GitHub account connected successfully." : undefined} errorMessage={params.gh_error} />
+          ) : null}
         </div>
         <div className="lg:col-span-8 flex flex-col gap-5">
-          <ProfileIdentityCard email={ctx.email} profile={ctx.profile} />
-          <UniversityAffiliationCard profile={ctx.profile} universities={universities} />
-          <PrivacySettingsCard profile={ctx.profile} />
+          <ProfileIdentityCard email={ctx.email} profile={ctx.profile} isAdmin={isAdmin} />
+          {!isAdmin ? (
+            <>
+              <UniversityAffiliationCard profile={ctx.profile} universities={universities} />
+              <PrivacySettingsCard profile={ctx.profile} />
+            </>
+          ) : null}
         </div>
       </div>
     </div>

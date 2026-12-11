@@ -44,6 +44,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/reset-password", url.origin));
   }
 
+  const { data: isAdminFlag } = await supabase.rpc("is_admin");
+  if (isAdminFlag === true) {
+    const adminDest = nextPath.startsWith("/admin") || nextPath.startsWith("/settings") ? nextPath : "/admin";
+    return NextResponse.redirect(new URL(adminDest, url.origin));
+  }
+
   const { data: profile } = await supabase
     .from("profiles")
     .select("onboarding_completed, username, category")

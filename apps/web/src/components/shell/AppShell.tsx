@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, FolderGit2, GitCompare, KeyRound, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, ShieldCheck, X } from "lucide-react";
+import { Activity, ChevronRight, FileCheck2, FolderGit2, GitCompare, KeyRound, LayoutDashboard, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, ShieldCheck, Users, X } from "lucide-react";
 import type { ProfileCategory } from "@gituni/contracts";
 import { signOutAction } from "@/features/auth/actions";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -33,10 +33,19 @@ interface NavItem {
 }
 
 function buildNavItems(latestSnapshotId: string | null | undefined, isAdmin: boolean): readonly NavItem[] {
+  if (isAdmin) {
+    return [
+      { key: "admin-overview", href: "/admin", label: "Overview", icon: LayoutDashboard },
+      { key: "admin-users", href: "/admin/users", label: "Users", icon: Users },
+      { key: "admin-jobs", href: "/admin/jobs", label: "Analysis Jobs", icon: Activity },
+      { key: "admin-audit", href: "/admin/audit", label: "Audit Log", icon: FileCheck2 },
+      { key: "settings", href: "/settings/profile", label: "Settings", icon: Settings },
+    ];
+  }
   const graphHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/graph` : "/repositories";
   const diagramsHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/diagrams` : "/repositories";
   const secretsHref = latestSnapshotId ? `/analyses/${latestSnapshotId}/secrets` : "/repositories";
-  const items: NavItem[] = [
+  return [
     { key: "repositories", href: "/repositories", label: "Repositories", icon: FolderGit2 },
     { key: "graph", href: graphHref, label: "Graph", icon: Network },
     { key: "diagrams", href: diagramsHref, label: "Diagrams", icon: Shapes, badge: "18" },
@@ -44,33 +53,36 @@ function buildNavItems(latestSnapshotId: string | null | undefined, isAdmin: boo
     { key: "compare", href: "/compare", label: "Compare", icon: GitCompare },
     { key: "settings", href: "/settings/profile", label: "Settings", icon: Settings },
   ];
-  if (isAdmin) {
-    items.push({ key: "admin", href: "/admin", label: "Admin", icon: ShieldCheck });
-  }
-  return items;
 }
 
 function isNavItemActive(key: string, pathname: string): boolean {
+  if (key === "admin-overview") return pathname === "/admin";
+  if (key === "admin-users") return pathname === "/admin/users" || pathname.startsWith("/admin/users/");
+  if (key === "admin-jobs") return pathname === "/admin/jobs" || pathname.startsWith("/admin/jobs/");
+  if (key === "admin-audit") return pathname === "/admin/audit" || pathname.startsWith("/admin/audit/");
   if (key === "graph") return pathname.endsWith("/graph") || pathname.includes("/graph/");
   if (key === "diagrams") return pathname.endsWith("/diagrams") || pathname.includes("/diagrams/");
   if (key === "secrets") return pathname.endsWith("/secrets") || pathname.includes("/secrets/");
   if (key === "repositories") return pathname === "/repositories" || pathname.startsWith("/repositories/");
   if (key === "compare") return pathname === "/compare" || pathname.startsWith("/compare/");
   if (key === "settings") return pathname.startsWith("/settings");
-  if (key === "admin") return pathname === "/admin" || pathname.startsWith("/admin/");
   return false;
 }
 
-function resolveSectionLabel(pathname: string): string {
-  if (pathname.startsWith("/admin")) return "admin";
+function resolveSectionLabel(pathname: string, isAdmin: boolean): string {
+  if (pathname === "/admin") return "Admin Overview";
+  if (pathname.startsWith("/admin/users")) return "Admin · Users";
+  if (pathname.startsWith("/admin/jobs")) return "Admin · Jobs";
+  if (pathname.startsWith("/admin/audit")) return "Admin · Audit";
+  if (pathname.startsWith("/admin")) return "Admin";
   if (pathname.includes("/diagrams")) return "diagrams";
   if (pathname.includes("/graph")) return "graph";
   if (pathname.includes("/secrets")) return "secrets";
   if (pathname.includes("/findings")) return "findings";
   if (pathname.includes("/metrics")) return "metrics";
   if (pathname.startsWith("/compare")) return "compare";
-  if (pathname.startsWith("/settings")) return "settings";
-  return "repositories";
+  if (pathname.startsWith("/settings")) return isAdmin ? "Admin · Settings" : "settings";
+  return isAdmin ? "Admin Overview" : "repositories";
 }
 
 function SidebarNavLinks({ pathname, items, expanded }: { readonly pathname: string; readonly items: readonly NavItem[]; readonly expanded: boolean }) {
@@ -110,13 +122,14 @@ function SidebarNavLinks({ pathname, items, expanded }: { readonly pathname: str
 
 function CollapsibleSidebar(props: {
   readonly pathname: string;
+  readonly homeHref: string;
   readonly items: readonly NavItem[];
   readonly expanded: boolean;
   readonly pinned: boolean;
   readonly onHoverChange: (hovered: boolean) => void;
   readonly onTogglePin: () => void;
 }) {
-  const { pathname, items, expanded, pinned, onHoverChange, onTogglePin } = props;
+  const { pathname, homeHref, items, expanded, pinned, onHoverChange, onTogglePin } = props;
   const PinIcon = pinned ? PanelLeftClose : PanelLeftOpen;
   const pinLabel = pinned ? "Close sidebar" : "Pin sidebar open";
   return (
@@ -130,7 +143,7 @@ function CollapsibleSidebar(props: {
     >
       <div className={`flex flex-col w-full ${expanded ? "items-stretch" : "items-center"}`}>
         <div className={`w-full h-14 shrink-0 bg-surface-container-lowest border-b border-outline-variant flex items-center ${expanded ? "justify-between px-3.5" : "justify-center"}`}>
-          <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center gap-2 rounded-lg transition-transform hover:scale-[1.02]">
+          <Link href={homeHref} title="GitUni Home" aria-label="GitUni home" className="inline-flex items-center gap-2 rounded-lg transition-transform hover:scale-[1.02]">
             <BrandMark size={30} />
             {expanded ? <BrandWordmark className="text-base" /> : null}
           </Link>
@@ -156,15 +169,15 @@ function CollapsibleSidebar(props: {
   );
 }
 
-function TopCommandBar({ user, pathname, mobileOpen, sidebarExpanded, onToggleMobile }: { readonly user: AppShellUser; readonly pathname: string; readonly mobileOpen: boolean; readonly sidebarExpanded: boolean; readonly onToggleMobile: () => void }) {
-  const section = resolveSectionLabel(pathname);
+function TopCommandBar({ user, pathname, isAdmin, homeHref, mobileOpen, sidebarExpanded, onToggleMobile }: { readonly user: AppShellUser; readonly pathname: string; readonly isAdmin: boolean; readonly homeHref: string; readonly mobileOpen: boolean; readonly sidebarExpanded: boolean; readonly onToggleMobile: () => void }) {
+  const section = resolveSectionLabel(pathname, isAdmin);
   return (
     <header className="sticky top-0 z-40 h-14 border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4">
       <div className="flex items-center gap-2.5 min-w-0">
         <button type="button" aria-label={mobileOpen ? "Close menu" : "Open menu"} onClick={onToggleMobile} className="md:hidden p-1.5 rounded border border-outline-variant bg-surface-container text-on-surface">
           {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
         </button>
-        <Link href="/repositories" title="GitUni Home" aria-label="GitUni home" className={`inline-flex items-center gap-2 shrink-0 transition-transform hover:scale-[1.02] ${sidebarExpanded ? "md:hidden" : ""}`}>
+        <Link href={homeHref} title="GitUni Home" aria-label="GitUni home" className={`inline-flex items-center gap-2 shrink-0 transition-transform hover:scale-[1.02] ${sidebarExpanded ? "md:hidden" : ""}`}>
           <BrandMark size={28} className="md:hidden" />
           <BrandWordmark className="text-base" />
         </Link>
@@ -175,7 +188,12 @@ function TopCommandBar({ user, pathname, mobileOpen, sidebarExpanded, onToggleMo
       </div>
       <div className="flex items-center gap-2.5 font-mono text-xs shrink-0">
         <ThemeToggle />
-        {user.category ? (
+        {isAdmin ? (
+          <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-warning-container text-on-warning-container border border-warning/40 font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+            System Admin
+          </span>
+        ) : user.category ? (
           <span className="hidden lg:inline-flex px-2 py-0.5 rounded bg-secondary-container text-on-secondary-container border border-secondary/35 font-semibold capitalize">
             {user.category}
           </span>
@@ -202,6 +220,7 @@ export function AppShell({ user, latestSnapshotId, isAdmin = false, children }: 
   const [sidebarPinned, setSidebarPinned] = useState(false);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const navItems = buildNavItems(latestSnapshotId, isAdmin);
+  const homeHref = isAdmin ? "/admin" : "/repositories";
   const sidebarExpanded = sidebarPinned || sidebarHovered;
 
   useEffect(() => {
@@ -219,9 +238,9 @@ export function AppShell({ user, latestSnapshotId, isAdmin = false, children }: 
 
   return (
     <div className="min-h-screen flex bg-app-canvas text-on-surface">
-      <CollapsibleSidebar pathname={pathname} items={navItems} expanded={sidebarExpanded} pinned={sidebarPinned} onHoverChange={setSidebarHovered} onTogglePin={toggleSidebarPin} />
+      <CollapsibleSidebar pathname={pathname} homeHref={homeHref} items={navItems} expanded={sidebarExpanded} pinned={sidebarPinned} onHoverChange={setSidebarHovered} onTogglePin={toggleSidebarPin} />
       <div className="flex-1 flex flex-col min-w-0">
-        <TopCommandBar user={user} pathname={pathname} mobileOpen={mobileOpen} sidebarExpanded={sidebarExpanded} onToggleMobile={() => setMobileOpen((p) => !p)} />
+        <TopCommandBar user={user} pathname={pathname} isAdmin={isAdmin} homeHref={homeHref} mobileOpen={mobileOpen} sidebarExpanded={sidebarExpanded} onToggleMobile={() => setMobileOpen((p) => !p)} />
         {mobileOpen ? (
           <nav aria-label="Mobile navigation" className="md:hidden bg-header text-on-header border-b border-outline-variant px-4 py-2.5 flex flex-wrap gap-1.5">
             {navItems.map(({ key, href, label, icon: Icon }) => (

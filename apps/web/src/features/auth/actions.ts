@@ -104,7 +104,12 @@ export async function signInAction(
     return { ok: false, error: mapAuthError("signInAction", error?.message) };
   }
   await recordAuthEvent({ event: "signin_ok", userId: data.user.id, email });
+  const { data: isAdminFlag } = await supabase.rpc("is_admin");
   const nextPath = sanitizeSafeRedirectPath(String(formData.get("next") ?? ""));
+  if (isAdminFlag === true) {
+    const adminDest = nextPath.startsWith("/admin") || nextPath.startsWith("/settings") ? nextPath : "/admin";
+    return { ok: true, redirectTo: adminDest };
+  }
   return { ok: true, redirectTo: nextPath };
 }
 
@@ -178,8 +183,13 @@ export async function resetPasswordAction(
     return { ok: false, error: mapAuthError("resetPasswordAction", error.message) };
   }
   await recordAuthEvent({ event: "reset_completed", userId: userData.user.id });
+  const { data: isAdminFlag } = await supabase.rpc("is_admin");
   await supabase.auth.signOut({ scope: "others" });
-  return { ok: true, message: "Password updated. Other sessions have been signed out.", redirectTo: "/repositories" };
+  return {
+    ok: true,
+    message: "Password updated. Other sessions have been signed out.",
+    redirectTo: isAdminFlag === true ? "/admin" : "/repositories",
+  };
 }
 
 export async function signOutAction(scope: "local" | "global" = "local"): Promise<void> {

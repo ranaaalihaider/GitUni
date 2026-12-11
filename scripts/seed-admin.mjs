@@ -15,7 +15,7 @@ const email = (getArg("--email") || process.env.SEED_ADMIN_EMAIL || "").toLowerC
 const password = getArg("--password") || process.env.SEED_ADMIN_PASSWORD || "";
 const displayName = getArg("--name") || process.env.SEED_ADMIN_NAME || "System Administrator";
 const requestedUsername = (getArg("--username") || process.env.SEED_ADMIN_USERNAME || "").toLowerCase();
-const category = getArg("--category") || "developer";
+const category = getArg("--category") || null;
 
 if (!email || !email.includes("@") || !password) {
   console.error(
@@ -86,16 +86,16 @@ async function main() {
 
     await db.query(
       `INSERT INTO public.profiles (id, username, display_name, category, bio, account_status, onboarding_completed)
-       VALUES ($1, $2, $3, $4, $5, 'active', true)
+       VALUES ($1, $2, $3, $4, $5, 'active', $6)
        ON CONFLICT (id) DO UPDATE SET
          username = COALESCE(public.profiles.username, EXCLUDED.username),
          display_name = EXCLUDED.display_name,
-         category = COALESCE(public.profiles.category, EXCLUDED.category),
+         category = EXCLUDED.category,
          bio = COALESCE(public.profiles.bio, EXCLUDED.bio),
          account_status = 'active',
-         onboarding_completed = true,
+         onboarding_completed = EXCLUDED.onboarding_completed,
          updated_at = now()`,
-      [userId, handle, displayName, category, "GitUni System Administrator"],
+      [userId, handle, displayName, category, "GitUni System Administrator", Boolean(category)],
     );
 
     await db.query(

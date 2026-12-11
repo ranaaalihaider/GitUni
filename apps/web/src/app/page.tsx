@@ -9,12 +9,13 @@ import {
 } from "@/features/landing/HealthTiersSection";
 
 export default async function HomePage() {
-  const { user } = await getVerifiedUser();
+  const { supabase, user } = await getVerifiedUser();
   const isAuthenticated = Boolean(user);
+  const isAdmin = isAuthenticated ? (await supabase.rpc("is_admin")).data === true : false;
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
-      <PublicNavbar isAuthenticated={isAuthenticated} />
+      <PublicNavbar isAuthenticated={isAuthenticated} isAdmin={isAdmin} />
       <main className="flex-1">
         <HeroSection isAuthenticated={isAuthenticated} />
         <PipelineAndDiagramsSection />

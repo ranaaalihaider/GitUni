@@ -99,10 +99,10 @@ function UserRow({ u, onSelect }: { readonly u: AdminUserListItem; readonly onSe
           <Badge tone={u.account_status === "active" ? "success" : "error"}>{u.account_status}</Badge>
           {u.is_admin ? <Badge tone="warning">Admin</Badge> : null}
           {!u.email_verified ? <Badge tone="warning">Unverified</Badge> : null}
-          {!u.onboarding_completed ? <Badge tone="neutral">Onboarding</Badge> : null}
+          {!u.onboarding_completed && !u.is_admin ? <Badge tone="neutral">Onboarding</Badge> : null}
         </div>
       </td>
-      <td className="py-3 px-3 capitalize text-on-surface-variant">{u.category ?? "—"}</td>
+      <td className="py-3 px-3 capitalize text-on-surface-variant">{u.is_admin ? "System Admin" : (u.category ?? "—")}</td>
       <td className="py-3 px-3 font-mono text-on-surface-variant">{u.email_masked}</td>
       <td className="py-3 px-3 font-mono text-on-surface-variant">{u.github_status}</td>
       <td className="py-3 px-3 font-mono text-on-surface-variant"><div>{u.created_at.slice(0, 10)}</div><div className="text-[11px]">{u.last_sign_in_at?.slice(0, 10) ?? "never"}</div></td>

@@ -4,6 +4,7 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 export interface PublicNavbarProps {
   readonly isAuthenticated: boolean;
+  readonly isAdmin?: boolean;
 }
 
 const NAV_LINKS: readonly { readonly href: string; readonly label: string }[] = [
@@ -13,7 +14,7 @@ const NAV_LINKS: readonly { readonly href: string; readonly label: string }[] = 
   { href: "#authenticity", label: "Judging Rules" },
 ];
 
-export function PublicNavbar({ isAuthenticated }: PublicNavbarProps) {
+export function PublicNavbar({ isAuthenticated, isAdmin = false }: PublicNavbarProps) {
   return (
     <header className="sticky top-0 z-50 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/80 shadow-header">
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -36,10 +37,10 @@ export function PublicNavbar({ isAuthenticated }: PublicNavbarProps) {
           <ThemeToggle />
           {isAuthenticated ? (
             <Link
-              href="/repositories"
+              href={isAdmin ? "/admin" : "/repositories"}
               className="inline-flex items-center justify-center h-9 px-4 rounded-md bg-primary text-on-primary font-label text-label-lg shadow-btn-primary hover:opacity-90 transition-opacity duration-state-change"
             >
-              Open Workspace
+              {isAdmin ? "Admin Console" : "Open Workspace"}
             </Link>
           ) : (
             <>

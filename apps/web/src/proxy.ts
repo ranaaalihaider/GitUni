@@ -10,12 +10,23 @@ const PROTECTED_PREFIXES = [
   "/admin",
 ];
 
+const USER_ONLY_PREFIXES = [
+  "/repositories",
+  "/onboarding",
+  "/compare",
+  "/analyses",
+];
+
 const AUTH_PAGES = ["/login", "/register"];
 
-function isProtectedPath(pathname: string): boolean {
-  return PROTECTED_PREFIXES.some(
+function matchesPrefix(pathname: string, prefixes: readonly string[]): boolean {
+  return prefixes.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
+}
+
+function isProtectedPath(pathname: string): boolean {
+  return matchesPrefix(pathname, PROTECTED_PREFIXES);
 }
 
 function createProxySupabase(request: NextRequest, response: NextResponse) {
@@ -58,9 +69,20 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/verify-email", request.url));
   }
 
-  const { data: statusData } = await supabase.rpc("get_my_account_status");
+  const [{ data: statusData }, { data: isAdminData }] = await Promise.all([
+    supabase.rpc("get_my_account_status"),
+    supabase.rpc("is_admin"),
+  ]);
   if (statusData === "disabled" && pathname !== "/account-disabled") {
     return NextResponse.redirect(new URL("/account-disabled", request.url));
+  }
+
+  const isAdmin = isAdminData === true;
+  if (isAdmin) {
+    if (AUTH_PAGES.includes(pathname) || matchesPrefix(pathname, USER_ONLY_PREFIXES)) {
+      return NextResponse.redirect(new URL("/admin", request.url));
+    }
+    return response;
   }
 
   const { data: profile } = await supabase
