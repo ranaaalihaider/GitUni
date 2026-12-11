@@ -52,6 +52,17 @@ async function main() {
     const admStats = await adminUser.client.rpc("admin_user_stats");
     assert.ok(!admStats.error && typeof admStats.data.total === "number", `active admin must read admin_user_stats: ${admStats.error?.message}`);
 
+    const admSummary = await adminUser.client.rpc("admin_job_summary", {
+      p_window_hours: 24,
+      p_stale_seconds: 120,
+      p_stuck_minutes: 15,
+      p_backlog_minutes: 10,
+    });
+    assert.ok(!admSummary.error && admSummary.data && Array.isArray(admSummary.data.workers_inferred), `admin_job_summary must succeed: ${admSummary.error?.message}`);
+
+    const admBreak = await adminUser.client.rpc("admin_failure_breakdown", { p_days: 7 });
+    assert.ok(!admBreak.error && admBreak.data && Array.isArray(admBreak.data.by_code), `admin_failure_breakdown must succeed: ${admBreak.error?.message}`);
+
     // TC-M13-I-02: No broadened RLS & no admin tables in Realtime publication
     const { data: leakedProfiles } = await adminUser.client.from("profiles").select("id").eq("id", targetUser.userId);
     assert.equal((leakedProfiles ?? []).length, 0, "admin JWT must NOT read other users' profiles directly via RLS");
@@ -84,12 +95,6 @@ async function main() {
         default_branch: "main",
         validation_status: "accepted",
       })
-      .select("id")
-      .single();
-
-    const { data: pendingJob } = await svc
-      .from("analysis_jobs")
-      .insert({ repository_id: privRepo.id, user_id: targetUser.userId, commit_sha: "a".repeat(40), branch: "main", status: "pending", stage: "queued" })
       .select("id")
       .single();
 
@@ -132,10 +137,16 @@ async function main() {
     assert.ok(admTarget.error?.message.includes("ADMIN_TARGET_PROTECTED"), "disabling another admin must fail");
 
     // TC-M13-I-05 & I-07: Atomic disable cancels pending job + blocks claim_next_job + blocks target RLS
+    const { data: pendingJob } = await svc
+      .from("analysis_jobs")
+      .insert({ repository_id: privRepo.id, user_id: targetUser.userId, commit_sha: "a".repeat(40), branch: "main", status: "pending", stage: "queued" })
+      .select("id")
+      .single();
+
     const { data: disRes, error: disErr } = await adminUser.client.rpc("admin_set_account_status", {
       p_target: targetUser.userId, p_new_status: "disabled", p_reason_code: "policy_violation", p_reason_text: "Automated Module 13 disable verification", p_ctx: {},
     });
-    assert.ok(!disErr && disRes.changed === true && disRes.cancelled_jobs === 1, `disable failed: ${disErr?.message}`);
+    assert.ok(!disErr && disRes.changed === true && disRes.cancelled_jobs === 1, `disable failed: ${disErr?.message} ${JSON.stringify(disRes)}`);
 
     const { data: pjAfter } = await svc.from("analysis_jobs").select("status, failure_code, is_retriable").eq("id", pendingJob.id).single();
     assert.equal(pjAfter.status, "failed");
