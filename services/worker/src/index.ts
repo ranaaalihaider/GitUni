@@ -13,6 +13,7 @@ import { GraphIntegrityError } from "./graph/validate-and-export.ts";
 import { saveSnapshotAtomic } from "./persist/save-snapshot.ts";
 import { recordJobFailure } from "./diagnostics/record-failure.ts";
 import { redactDiagnosticText } from "./diagnostics/redact.ts";
+import { dispatchRepoNotificationIfTriggered } from "./notifications/dispatch.ts";
 
 dotenv.config({ path: path.resolve("../../.env.local") });
 dotenv.config({ path: path.resolve(".env.local") });
@@ -72,7 +73,19 @@ async function runStages(pool: pg.Pool, job: ClaimedJobRow, state: { stage: stri
   state.stage = "persisting";
   state.progress = 85;
   await pool.query("SELECT public.heartbeat_job($1, $2, $3, $4)", [job.id, WORKER_ID, state.stage, state.progress]);
-  await saveSnapshotAtomic(pool, { jobId: job.id, repositoryId: job.repository_id, userId: job.user_id, commitSha: job.commit_sha, branch: job.branch, commitMessageFirstLine: meta.commitMessageFirstLine, isPrivate: meta.isPrivate, retrievingMs, totalStartMs: startedAt }, analysis);
+  const snapshotId = await saveSnapshotAtomic(pool, { jobId: job.id, repositoryId: job.repository_id, userId: job.user_id, commitSha: job.commit_sha, branch: job.branch, commitMessageFirstLine: meta.commitMessageFirstLine, isPrivate: meta.isPrivate, retrievingMs, totalStartMs: startedAt }, analysis);
+  await dispatchRepoNotificationIfTriggered(pool, {
+    repositoryId: job.repository_id,
+    repositoryFullName: `${meta.owner}/${meta.name}`,
+    userId: job.user_id,
+    snapshotId,
+    branch: job.branch,
+    commitSha: job.commit_sha,
+    commitMessage: meta.commitMessageFirstLine,
+    analysis,
+  }).catch((err) => {
+    console.error(`[gituni-worker] notification dispatch skipped/error:`, err instanceof Error ? err.message.slice(0, 120) : "unknown");
+  });
   return retrieved.workDir;
 }
 

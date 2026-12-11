@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, FileCheck2, LayoutDashboard, ShieldCheck, Users } from "lucide-react";
+import { Activity, FileCheck2, LayoutDashboard, Mail, ShieldCheck, Users } from "lucide-react";
 
 const ADMIN_TABS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/admin/users", label: "Users", icon: Users, exact: false },
   { href: "/admin/jobs", label: "Analysis Jobs", icon: Activity, exact: false },
   { href: "/admin/audit", label: "Audit Log", icon: FileCheck2, exact: false },
+  { href: "/admin/email", label: "Email / SMTP", icon: Mail, exact: false },
 ] as const;
 
 export function AdminShellHeader() {

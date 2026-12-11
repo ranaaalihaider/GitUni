@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ChevronRight, FileCheck2, FolderGit2, GitCompare, KeyRound, LayoutDashboard, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, ShieldCheck, Users, X } from "lucide-react";
+import { Activity, ChevronRight, FileCheck2, FolderGit2, GitCompare, KeyRound, LayoutDashboard, Mail, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, ShieldCheck, Users, X } from "lucide-react";
 import type { ProfileCategory } from "@gituni/contracts";
 import { signOutAction } from "@/features/auth/actions";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -39,6 +39,7 @@ function buildNavItems(latestSnapshotId: string | null | undefined, isAdmin: boo
       { key: "admin-users", href: "/admin/users", label: "Users", icon: Users },
       { key: "admin-jobs", href: "/admin/jobs", label: "Analysis Jobs", icon: Activity },
       { key: "admin-audit", href: "/admin/audit", label: "Audit Log", icon: FileCheck2 },
+      { key: "admin-email", href: "/admin/email", label: "Email / SMTP", icon: Mail },
       { key: "settings", href: "/settings/profile", label: "Settings", icon: Settings },
     ];
   }
@@ -55,17 +56,28 @@ function buildNavItems(latestSnapshotId: string | null | undefined, isAdmin: boo
   ];
 }
 
+const PREFIX_NAV_MATCH: Readonly<Record<string, string>> = {
+  "admin-users": "/admin/users",
+  "admin-jobs": "/admin/jobs",
+  "admin-audit": "/admin/audit",
+  "admin-email": "/admin/email",
+  repositories: "/repositories",
+  compare: "/compare",
+  settings: "/settings",
+};
+
+const SEGMENT_NAV_MATCH: Readonly<Record<string, string>> = {
+  graph: "/graph",
+  diagrams: "/diagrams",
+  secrets: "/secrets",
+};
+
 function isNavItemActive(key: string, pathname: string): boolean {
   if (key === "admin-overview") return pathname === "/admin";
-  if (key === "admin-users") return pathname === "/admin/users" || pathname.startsWith("/admin/users/");
-  if (key === "admin-jobs") return pathname === "/admin/jobs" || pathname.startsWith("/admin/jobs/");
-  if (key === "admin-audit") return pathname === "/admin/audit" || pathname.startsWith("/admin/audit/");
-  if (key === "graph") return pathname.endsWith("/graph") || pathname.includes("/graph/");
-  if (key === "diagrams") return pathname.endsWith("/diagrams") || pathname.includes("/diagrams/");
-  if (key === "secrets") return pathname.endsWith("/secrets") || pathname.includes("/secrets/");
-  if (key === "repositories") return pathname === "/repositories" || pathname.startsWith("/repositories/");
-  if (key === "compare") return pathname === "/compare" || pathname.startsWith("/compare/");
-  if (key === "settings") return pathname.startsWith("/settings");
+  const prefix = PREFIX_NAV_MATCH[key];
+  if (prefix) return pathname === prefix || pathname.startsWith(`${prefix}/`);
+  const segment = SEGMENT_NAV_MATCH[key];
+  if (segment) return pathname.endsWith(segment) || pathname.includes(`${segment}/`);
   return false;
 }
 
@@ -74,6 +86,7 @@ function resolveSectionLabel(pathname: string, isAdmin: boolean): string {
   if (pathname.startsWith("/admin/users")) return "Admin · Users";
   if (pathname.startsWith("/admin/jobs")) return "Admin · Jobs";
   if (pathname.startsWith("/admin/audit")) return "Admin · Audit";
+  if (pathname.startsWith("/admin/email")) return "Admin · Email";
   if (pathname.startsWith("/admin")) return "Admin";
   if (pathname.includes("/diagrams")) return "diagrams";
   if (pathname.includes("/graph")) return "graph";

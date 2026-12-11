@@ -164,6 +164,7 @@ export * from "./graph";
 export * from "./diagrams";
 export * from "./quality";
 export * from "./admin";
+export * from "./notifications";
 
 export interface SafeErrorResponse {
   readonly code: string;

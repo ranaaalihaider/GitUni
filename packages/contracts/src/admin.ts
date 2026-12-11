@@ -15,10 +15,12 @@ export type AdminAction =
   | "audit_exported"
   | "admin_role_granted"
   | "admin_role_revoked"
-  | "auth_sync_retried";
+  | "auth_sync_retried"
+  | "email_settings_updated"
+  | "email_test_sent";
 
 export type AdminAuditSource = "admin_ui" | "sql" | "system";
-export type AdminTargetType = "user" | "job" | "role" | "audit";
+export type AdminTargetType = "user" | "job" | "role" | "audit" | "system";
 
 export const ADMIN_REASON_CODES = [
   "policy_violation",

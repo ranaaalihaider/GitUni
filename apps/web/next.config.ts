@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@gituni/contracts"],
+  serverExternalPackages: ["pdfkit", "nodemailer"],
   images: {
     remotePatterns: [
       {

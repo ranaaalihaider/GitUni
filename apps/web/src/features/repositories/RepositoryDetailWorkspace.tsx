@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, BarChart3, GitBranch, GitCompare, Network, Play, RefreshCw, Shapes, Trash2 } from "lucide-react";
+import { AlertTriangle, BarChart3, GitBranch, GitCompare, Network, Play, RefreshCw, Settings, Shapes, Trash2 } from "lucide-react";
 import type {
   AnalysisJobRecord,
   BranchSummary,
@@ -17,6 +17,7 @@ import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 import { DeleteCommitAnalysisButton } from "@/features/analysis/DeleteCommitAnalysisButton";
 import { JobStatusBadge } from "./JobStatusBadge";
+import { RepoNotificationSettingsModal } from "./RepoNotificationSettingsModal";
 import { useRealtimeRepositoryJobs } from "./useJobRealtime";
 
 export interface RepositoryDetailWorkspaceProps {
@@ -234,6 +235,7 @@ function QueuedComparisonsCard({ comparisons, commitMessagesBySha }: { readonly 
 export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons, qualityByJobId, commitMessagesBySha }: RepositoryDetailWorkspaceProps) {
   const { jobs } = useRealtimeRepositoryJobs(repository.id, initialJobs);
   const actions = useRepositoryActions(repository);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const latestCompleted = jobs.find((j) => j.status === "completed");
   const latestBadge = latestCompleted ? qualityByJobId?.[latestCompleted.id] : undefined;
 
@@ -247,15 +249,27 @@ export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons
           </div>
           <p className="text-body-sm text-on-surface-variant">{repository.description ?? "Imported GitHub repository"}</p>
         </div>
-        <Button variant="danger" size="sm" onClick={actions.handleDelete}>
-          <Trash2 className="w-4 h-4" aria-hidden="true" />Delete repository data
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
+            <Settings className="w-4 h-4" aria-hidden="true" />Alert Settings
+          </Button>
+          <Button variant="danger" size="sm" onClick={actions.handleDelete}>
+            <Trash2 className="w-4 h-4" aria-hidden="true" />Delete repository data
+          </Button>
+        </div>
       </div>
       {actions.feedback ? <Alert tone={actions.feedback.tone}>{actions.feedback.text}</Alert> : null}
       <BranchCommitCard branches={actions.branches} branch={actions.branch} commits={actions.commits} selectedSha={actions.selectedSha} busy={actions.busy} onLoad={actions.loadBranchesAndCommits} onBranchChange={actions.setBranch} onShaChange={actions.setSelectedSha} onAnalyze={actions.runAnalysis} />
       <JobHistoryCard jobs={jobs} qualityByJobId={qualityByJobId} commitMessagesBySha={commitMessagesBySha} onRetry={actions.handleRetry} />
       <TwoCommitCompareCard commits={actions.commits} baseSha={actions.baseSha} headSha={actions.headSha} onBaseChange={actions.setBaseSha} onHeadChange={actions.setHeadSha} onCompare={actions.handleCompare} loading={actions.busy} />
       <QueuedComparisonsCard comparisons={comparisons} commitMessagesBySha={commitMessagesBySha} />
+      {settingsOpen ? (
+        <RepoNotificationSettingsModal
+          repositoryId={repository.id}
+          repositoryFullName={repository.full_name}
+          onClose={() => setSettingsOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

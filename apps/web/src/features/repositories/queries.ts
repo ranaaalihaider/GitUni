@@ -14,6 +14,7 @@ export interface RepositoryWithLatestJob {
   readonly latestJob: AnalysisJobRecord | null;
   readonly latestCommitMessage: string | null;
   readonly qualityBadge: QualityBadgeSummary | null;
+  readonly notificationsEnabled: boolean;
 }
 
 export async function listUserRepositories(includeArchived = false): Promise<readonly RepositoryWithLatestJob[]> {
@@ -26,7 +27,11 @@ export async function listUserRepositories(includeArchived = false): Promise<rea
   const list = (repos ?? []) as RepositoryRecord[];
   if (list.length === 0) return [];
 
-  const { data: jobs } = await supabase.from("analysis_jobs").select("*").in("repository_id", list.map((r) => r.id)).order("created_at", { ascending: false });
+  const [{ data: jobs }, { data: notifRows }] = await Promise.all([
+    supabase.from("analysis_jobs").select("*").in("repository_id", list.map((r) => r.id)).order("created_at", { ascending: false }),
+    supabase.from("repo_notification_settings").select("repository_id, enabled").in("repository_id", list.map((r) => r.id)).eq("enabled", true),
+  ]);
+  const enabledNotifRepoIds = new Set((notifRows ?? []).map((n) => String(n.repository_id)));
   const latestByRepo = new Map<string, AnalysisJobRecord>();
   for (const job of (jobs ?? []) as AnalysisJobRecord[]) {
     if (!latestByRepo.has(job.repository_id)) latestByRepo.set(job.repository_id, job);
@@ -46,6 +51,7 @@ export async function listUserRepositories(includeArchived = false): Promise<rea
       latestJob,
       latestCommitMessage: activeSha ? (commitMessages[`${repository.id}:${activeSha}`] ?? null) : null,
       qualityBadge: latestJob ? (badgesByJob[latestJob.id] ?? null) : null,
+      notificationsEnabled: enabledNotifRepoIds.has(repository.id),
     };
   });
 }

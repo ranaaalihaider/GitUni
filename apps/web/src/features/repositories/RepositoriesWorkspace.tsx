@@ -1,14 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowUpRight, Lock } from "lucide-react";
+import { Archive, ArrowUpRight, Lock, Settings } from "lucide-react";
 import type { GitHubConnectionPublic } from "@gituni/contracts";
 import { Badge } from "@/components/ui/Primitives";
 import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
 import type { RepositoryWithLatestJob } from "./queries";
 import { ImportRepositoryPanel } from "./ImportRepositoryPanel";
 import { JobStatusBadge } from "./JobStatusBadge";
+import { RepoNotificationSettingsModal } from "./RepoNotificationSettingsModal";
 import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 
 export interface RepositoriesWorkspaceProps {
@@ -18,7 +20,7 @@ export interface RepositoriesWorkspaceProps {
   readonly showArchived: boolean;
 }
 
-function RowActions({ repoId, archived, jobId, onToggleArchive }: { readonly repoId: string; readonly archived: boolean; readonly jobId: string | null; readonly onToggleArchive: () => void }) {
+function RowActions({ repoId, archived, jobId, alertsEnabled, onOpenSettings, onToggleArchive }: { readonly repoId: string; readonly archived: boolean; readonly jobId: string | null; readonly alertsEnabled: boolean; readonly onOpenSettings: () => void; readonly onToggleArchive: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2 font-mono text-xs shrink-0">
       {jobId ? (
@@ -40,6 +42,20 @@ function RowActions({ repoId, archived, jobId, onToggleArchive }: { readonly rep
       >
         Manage
       </Link>
+      <button
+        type="button"
+        aria-label="Repository alert settings"
+        title={alertsEnabled ? "Alert settings (active)" : "Repository alert & email settings"}
+        onClick={onOpenSettings}
+        className={`relative p-1.5 rounded-lg border transition-colors ${
+          alertsEnabled
+            ? "border-success/60 bg-success-container/40 text-on-success-container hover:border-success"
+            : "border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/50"
+        }`}
+      >
+        <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+        {alertsEnabled ? <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-success" aria-hidden="true" /> : null}
+      </button>
       <button type="button" aria-label={archived ? "Restore repository" : "Archive repository"} title={archived ? "Restore repository" : "Archive repository"} onClick={onToggleArchive} className="p-1.5 rounded-lg border border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface hover:border-primary/50 transition-colors">
         <Archive className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
@@ -47,7 +63,7 @@ function RowActions({ repoId, archived, jobId, onToggleArchive }: { readonly rep
   );
 }
 
-function RepositoryRow({ item, onToggleArchive }: { readonly item: RepositoryWithLatestJob; readonly onToggleArchive: (id: string, archive: boolean) => void }) {
+function RepositoryRow({ item, alertsEnabled, onOpenSettings, onToggleArchive }: { readonly item: RepositoryWithLatestJob; readonly alertsEnabled: boolean; readonly onOpenSettings: () => void; readonly onToggleArchive: (id: string, archive: boolean) => void }) {
   const { repository: r, latestJob, latestCommitMessage, qualityBadge } = item;
   const completedJobId = latestJob?.status === "completed" ? latestJob.id : null;
   const metaParts = [
@@ -83,14 +99,15 @@ function RepositoryRow({ item, onToggleArchive }: { readonly item: RepositoryWit
       <div className="shrink-0">
         {qualityBadge ? <QualityGradeBadge badge={qualityBadge} variant="meter" /> : <span className="font-mono text-xs text-on-surface-variant">—</span>}
       </div>
-      <RowActions repoId={r.id} archived={Boolean(r.archived_at)} jobId={completedJobId} onToggleArchive={() => onToggleArchive(r.id, !r.archived_at)} />
+      <RowActions repoId={r.id} archived={Boolean(r.archived_at)} jobId={completedJobId} alertsEnabled={alertsEnabled} onOpenSettings={onOpenSettings} onToggleArchive={() => onToggleArchive(r.id, !r.archived_at)} />
     </div>
   );
 }
 
 export function RepositoriesWorkspace({ connection, items, initialImportUrl, showArchived }: RepositoriesWorkspaceProps) {
   const router = useRouter();
-  const isConnected = connection?.status === "active";
+  const [settingsRepo, setSettingsRepo] = useState<{ readonly id: string; readonly fullName: string } | null>(null);
+  const [alertsMap, setAlertsMap] = useState<Record<string, boolean>>({});
 
   async function toggleArchive(id: string, archived: boolean) {
     await fetch(`/api/repositories/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived }) });
@@ -108,7 +125,7 @@ export function RepositoriesWorkspace({ connection, items, initialImportUrl, sho
           {showArchived ? "Hide archived" : "Show archived"}
         </Link>
       </div>
-      {isConnected ? <ImportRepositoryPanel initialUrl={initialImportUrl} /> : <GitHubConnectionCard connection={connection} nextPath="/repositories" />}
+      {connection?.status === "active" ? <ImportRepositoryPanel initialUrl={initialImportUrl} /> : <GitHubConnectionCard connection={connection} nextPath="/repositories" />}
       <section className="border border-outline-variant rounded-md overflow-hidden divide-y divide-outline-variant bg-surface-container-lowest shadow-card">
         <div className="px-5 py-2.5 bg-header text-on-header flex items-center justify-between font-mono text-[11px] uppercase tracking-wider">
           <span>IMPORTED ({items.length})</span>
@@ -117,9 +134,12 @@ export function RepositoriesWorkspace({ connection, items, initialImportUrl, sho
         {items.length === 0 ? (
           <div className="p-10 text-center font-mono text-xs text-on-surface-variant">No repositories imported yet. Paste a GitHub URL in the command bar above to start.</div>
         ) : (
-          items.map((item) => <RepositoryRow key={item.repository.id} item={item} onToggleArchive={toggleArchive} />)
+          items.map((item) => (
+            <RepositoryRow key={item.repository.id} item={item} alertsEnabled={alertsMap[item.repository.id] ?? item.notificationsEnabled} onOpenSettings={() => setSettingsRepo({ id: item.repository.id, fullName: item.repository.full_name })} onToggleArchive={toggleArchive} />
+          ))
         )}
       </section>
+      {settingsRepo ? <RepoNotificationSettingsModal repositoryId={settingsRepo.id} repositoryFullName={settingsRepo.fullName} onClose={() => setSettingsRepo(null)} onSaved={(enabled) => setAlertsMap((prev) => ({ ...prev, [settingsRepo.id]: enabled }))} /> : null}
     </div>
   );
 }
