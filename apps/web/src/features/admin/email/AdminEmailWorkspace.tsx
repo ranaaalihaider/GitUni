@@ -143,11 +143,11 @@ function DeliveryHistoryCard({ rows }: { readonly rows: AdminEmailSettingsPublic
 function useAdminEmailState(initialSettings: AdminEmailSettingsPublic) {
   const [settings, setSettings] = useState(initialSettings);
   const [form, setForm] = useState<EmailFormState>({
-    enabled: initialSettings.enabled, sender_name: initialSettings.sender_name || "GitUni Alerts",
-    smtp_user: initialSettings.smtp_user, smtp_password: "", provider: initialSettings.provider,
+    enabled: Boolean(initialSettings.enabled), sender_name: initialSettings.sender_name || "GitUni Alerts",
+    smtp_user: initialSettings.smtp_user ?? "", smtp_password: "", provider: initialSettings.provider === "smtp" ? "smtp" : "gmail",
     smtp_host: initialSettings.smtp_host || "smtp.gmail.com", smtp_port: initialSettings.smtp_port || 465, smtp_secure: initialSettings.smtp_secure ?? true,
   });
-  const [testEmail, setTestEmail] = useState(initialSettings.smtp_user);
+  const [testEmail, setTestEmail] = useState(initialSettings.smtp_user ?? "");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [banner, setBanner] = useState<{ readonly tone: "success" | "error"; readonly text: string } | null>(null);
