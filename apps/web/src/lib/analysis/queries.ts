@@ -8,7 +8,7 @@ import type {
 } from "@gituni/contracts";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { fetchAllPaged } from "@/lib/supabase/paginate";
-import { getOrCreateQualityBadgeForSnapshot } from "@/features/quality/service";
+import { getOrCreateQualityBadgeForSnapshot } from "@/lib/quality/service";
 import { getCommitMessagesForRepo } from "@/lib/repositories/commit-messages";
 
 export interface SnapshotHeaderContext {

@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Primitives";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { getSnapshotHeaderContext } from "@/features/analysis/queries";
-import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
-import { warmAllDefaultDiagrams } from "@/features/diagrams/service";
+import { getSnapshotHeaderContext } from "@/lib/analysis/queries";
+import { loadDiagramSnapshotData } from "@/lib/diagrams/queries";
+import { warmAllDefaultDiagrams } from "@/lib/diagrams/service";
 import { listAllDiagramAvailabilities } from "@/lib/diagrams/availability";
 import { DiagramsWorkspace } from "@/features/diagrams/DiagramsWorkspace";
 

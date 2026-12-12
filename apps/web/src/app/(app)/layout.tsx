@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/shell/AppShell";
-import { getAuthenticatedProfile } from "@/features/profile/queries";
+import { getAuthenticatedProfile } from "@/lib/profile/queries";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export interface AuthenticatedLayoutProps {

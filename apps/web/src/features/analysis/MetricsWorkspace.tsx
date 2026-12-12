@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ArrowUpDown, Search } from "lucide-react";
 import type { CodeSymbolRecord, FileMetricRecord } from "@gituni/contracts";
 import { Badge, Card } from "@/components/ui/Primitives";
-import { EvidenceModal, type EvidenceRequest } from "./EvidenceModal";
+import { EvidenceModal, type EvidenceRequest } from "@/components/shared/EvidenceModal";
 import { FileDetailDrawer } from "./FileDetailDrawer";
 
 type SortKey = "path" | "loc" | "cc_max" | "cognitive_max" | "maintainability_index" | "fan_out" | "duplication_ratio";

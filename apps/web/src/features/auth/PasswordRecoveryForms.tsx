@@ -9,7 +9,7 @@ import {
   forgotPasswordAction,
   resetPasswordAction,
   type AuthActionResult,
-} from "./actions";
+} from "@/lib/auth/actions";
 
 export interface ForgotPasswordFormProps {
   readonly defaultEmail?: string;

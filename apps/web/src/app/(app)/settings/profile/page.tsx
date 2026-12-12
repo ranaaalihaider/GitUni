@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
 import { Code2, GraduationCap, Shield, ShieldCheck, User } from "lucide-react";
-import { getAuthenticatedProfile, listUniversities } from "@/features/profile/queries";
+import { getAuthenticatedProfile, listUniversities } from "@/lib/profile/queries";
 import { getPublicGitHubConnection } from "@/lib/github/connection-store";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ProfileIdentityCard } from "@/features/profile/ProfileIdentityCard";
 import { UniversityAffiliationCard } from "@/features/profile/UniversityAffiliationCard";
-import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
+import { GitHubConnectionCard } from "@/components/shared/GitHubConnectionCard";
 import { PrivacySettingsCard } from "@/features/profile/PrivacySettingsCard";
 import { ProfileAvatarUploader } from "@/features/profile/ProfileAvatarUploader";
 

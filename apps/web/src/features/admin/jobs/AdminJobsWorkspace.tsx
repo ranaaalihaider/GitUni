@@ -11,7 +11,7 @@ import {
 } from "@gituni/contracts";
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import { JobStatusBadge } from "@/features/repositories/JobStatusBadge";
+import { JobStatusBadge } from "@/components/shared/JobStatusBadge";
 import { formatAgeSeconds, formatDurationMs } from "@/lib/admin/masking";
 
 export interface AdminJobsWorkspaceProps {

@@ -2,9 +2,9 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { DiagramOptions, DiagramType } from "@gituni/contracts";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
-import { findCachedDiagramBySnapshotId, getOrCreateCachedDiagram } from "@/features/diagrams/service";
+import { getCurrentAuthUserId } from "@/lib/auth/session";
+import { loadDiagramSnapshotData } from "@/lib/diagrams/queries";
+import { findCachedDiagramBySnapshotId, getOrCreateCachedDiagram } from "@/lib/diagrams/service";
 import { generateDiagramDefinition } from "@/lib/diagrams/generate";
 import { ALL_DIAGRAM_TYPES, hashDiagramOptions, normalizeDiagramOptions } from "@/lib/diagrams/types";
 import { DiagramVerificationError } from "@/lib/diagrams/verify";
@@ -45,9 +45,8 @@ export async function POST(request: NextRequest) {
     return handlePublicDiagramPost(snapshotId, diagramType, options as DiagramOptions | undefined);
   }
 
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ code: "UNAUTHORIZED", message: "Sign in required." }, { status: 401 });
+  const userId = await getCurrentAuthUserId();
+  if (!userId) return NextResponse.json({ code: "UNAUTHORIZED", message: "Sign in required." }, { status: 401 });
 
   const cached = await findCachedDiagramBySnapshotId({
     snapshotId,
@@ -67,7 +66,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await getOrCreateCachedDiagram({
-      userId: user.id,
+      userId,
       diagramType,
       headData,
       baseData,

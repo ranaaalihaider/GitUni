@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { getAuthenticatedProfile } from "@/features/profile/queries";
+import { getAuthenticatedProfile } from "@/lib/profile/queries";
 import { getPublicGitHubConnection } from "@/lib/github/connection-store";
-import { listUserRepositories } from "@/features/repositories/queries";
+import { listUserRepositories } from "@/lib/repositories/queries";
 import { RepositoriesWorkspace } from "@/features/repositories/RepositoriesWorkspace";
 
 export const dynamic = "force-dynamic";

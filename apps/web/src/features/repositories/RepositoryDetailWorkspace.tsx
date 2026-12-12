@@ -14,9 +14,9 @@ import type {
 } from "@gituni/contracts";
 import { Button } from "@/components/ui/Button";
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
-import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
-import { DeleteCommitAnalysisButton } from "@/features/analysis/DeleteCommitAnalysisButton";
-import { JobStatusBadge } from "./JobStatusBadge";
+import { QualityGradeBadge } from "@/components/shared/QualityGradeBadge";
+import { DeleteCommitAnalysisButton } from "@/components/shared/DeleteCommitAnalysisButton";
+import { JobStatusBadge } from "@/components/shared/JobStatusBadge";
 import { LiveJobProgressStrip } from "./LiveJobProgressStrip";
 import { RepoNotificationSettingsModal } from "./RepoNotificationSettingsModal";
 import { useRealtimeRepositoryJobs } from "./useJobRealtime";

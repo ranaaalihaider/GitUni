@@ -1,5 +1,5 @@
 import { Github } from "lucide-react";
-import { signInWithGitHubAction } from "./actions";
+import { signInWithGitHubAction } from "@/lib/auth/actions";
 
 export interface GitHubOAuthButtonProps {
   readonly nextPath?: string;

@@ -6,8 +6,8 @@ import type { ProfileRecord } from "@gituni/contracts";
 import { Shield } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Alert, Card } from "@/components/ui/Primitives";
-import { signOutAction } from "@/features/auth/actions";
-import { updatePrivacyAction, type ProfileActionResult } from "./actions";
+import { signOutAction } from "@/lib/auth/actions";
+import { updatePrivacyAction, type ProfileActionResult } from "@/lib/profile/actions";
 
 export interface PrivacyFieldsProps {
   readonly profile: ProfileRecord;

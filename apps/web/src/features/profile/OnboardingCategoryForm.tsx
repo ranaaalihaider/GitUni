@@ -6,8 +6,8 @@ import type { ProfileCategory, ProfileRecord, UniversityRecord } from "@gituni/c
 import { Button } from "@/components/ui/Button";
 import { FormField, TextInput } from "@/components/ui/FormField";
 import { Alert } from "@/components/ui/Primitives";
-import { CategorySelector } from "@/features/auth/CategorySelector";
-import { completeOnboardingAction, type ProfileActionResult } from "./actions";
+import { CategorySelector } from "@/components/shared/CategorySelector";
+import { completeOnboardingAction, type ProfileActionResult } from "@/lib/profile/actions";
 
 export interface OnboardingCategoryFormProps {
   readonly profile: ProfileRecord;

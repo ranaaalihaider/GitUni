@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getRepositoryDetail } from "@/features/repositories/queries";
+import { getRepositoryDetail } from "@/lib/repositories/queries";
 import { RepositoryDetailWorkspace } from "@/features/repositories/RepositoryDetailWorkspace";
 
 export const dynamic = "force-dynamic";

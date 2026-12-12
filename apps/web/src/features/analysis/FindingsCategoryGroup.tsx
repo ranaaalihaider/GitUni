@@ -4,7 +4,7 @@ import { Activity, AlertTriangle, ChevronDown, ChevronRight, Code2, Copy, FileCo
 import type { FindingRecord, FindingSeverity } from "@gituni/contracts";
 import { Badge, Card, type BadgeTone } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import type { EvidenceRequest } from "./EvidenceModal";
+import type { EvidenceRequest } from "@/components/shared/EvidenceModal";
 
 export interface CategoryStyleMeta {
   readonly label: string;

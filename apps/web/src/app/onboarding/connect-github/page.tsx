@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Github, ShieldCheck } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Card } from "@/components/ui/Primitives";
-import { getAuthenticatedProfile } from "@/features/profile/queries";
+import { getAuthenticatedProfile } from "@/lib/profile/queries";
 
 function ScopeNotice() {
   return (

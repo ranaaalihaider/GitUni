@@ -28,7 +28,7 @@ import type {
   AdminUserStats,
 } from "@gituni/contracts";
 import { Badge, Card } from "@/components/ui/Primitives";
-import { JobStatusBadge } from "@/features/repositories/JobStatusBadge";
+import { JobStatusBadge } from "@/components/shared/JobStatusBadge";
 import { formatAgeSeconds, formatDurationMs } from "@/lib/admin/masking";
 import { SevenDayActivityCard, UserCompositionCard } from "./AdminOverviewCharts";
 

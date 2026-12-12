@@ -3,7 +3,7 @@ import type { AdminSetAccountStatusResult } from "@gituni/contracts";
 import { adminSetStatusBodySchema, adminUuidSchema } from "@/lib/admin/dto";
 import { adminJsonResponse, requireAdminApi } from "@/lib/admin/guard";
 import { callAdminRpc } from "@/lib/admin/rpc";
-import { syncSupabaseAuthBanStatus } from "@/lib/supabase/auth-ban";
+import { syncAdminUserAuthBan } from "@/lib/admin/user-auth-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +45,7 @@ export async function POST(
   if (!res.ok) return res.response;
 
   const authSync = res.data.changed
-    ? await syncSupabaseAuthBanStatus(id, res.data.current)
+    ? await syncAdminUserAuthBan(id, res.data.current)
     : "skipped";
 
   return adminJsonResponse({ ...res.data, authSync });

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getVerifiedUser } from "@/lib/supabase/server";
 import { PublicNavbar } from "@/components/shell/PublicNavbar";
-import { getPublicProfileByUsername } from "@/features/profile/queries";
+import { getPublicProfileByUsername } from "@/lib/profile/queries";
 import { PublicProfileView } from "@/features/profile/PublicProfileView";
 
 export interface PublicProfilePageProps {

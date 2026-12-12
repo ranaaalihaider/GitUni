@@ -6,7 +6,7 @@ import { AlertCircle, AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight
 import type { AdminJobDetail, AdminJobEventItem, JobDiagnosticV1 } from "@gituni/contracts";
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import { JobStatusBadge } from "@/features/repositories/JobStatusBadge";
+import { JobStatusBadge } from "@/components/shared/JobStatusBadge";
 import { formatDurationMs } from "@/lib/admin/masking";
 
 function buildSupportSummary(job: AdminJobDetail): string {

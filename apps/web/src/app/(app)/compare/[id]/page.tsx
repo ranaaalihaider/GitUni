@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Alert, Card } from "@/components/ui/Primitives";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceSupabaseClient } from "@/lib/supabase/admin";
-import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
+import { loadDiagramSnapshotData } from "@/lib/diagrams/queries";
 import { listAllDiagramAvailabilities } from "@/lib/diagrams/availability";
 import { getCommitMessagesForRepo } from "@/lib/repositories/commit-messages";
 import { ComparisonWorkspace } from "@/features/diagrams/ComparisonWorkspace";

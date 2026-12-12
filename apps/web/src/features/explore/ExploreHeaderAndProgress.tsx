@@ -16,7 +16,7 @@ import {
 import type { QualityBadgeSummary } from "@gituni/contracts";
 import { Badge, Card } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
+import { QualityGradeBadge } from "@/components/shared/QualityGradeBadge";
 import { SAMPLE_REPOS } from "@/features/landing/landingData";
 export { PublicAnalyzingCard as AnalyzingProgressCard } from "./PublicAnalyzingCard";
 

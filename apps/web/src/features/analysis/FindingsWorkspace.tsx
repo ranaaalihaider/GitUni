@@ -6,7 +6,7 @@ import { AlertCircle, AlertTriangle, FileCode2, FolderTree, Info, KeyRound, Sear
 import type { FindingRecord, FindingSeverity } from "@gituni/contracts";
 import { Card } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import { EvidenceModal, type EvidenceRequest } from "./EvidenceModal";
+import { EvidenceModal, type EvidenceRequest } from "@/components/shared/EvidenceModal";
 import { FindingsGroupPanel, getCategoryMeta } from "./FindingsCategoryGroup";
 
 const SEV_ORDER: Record<FindingSeverity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };

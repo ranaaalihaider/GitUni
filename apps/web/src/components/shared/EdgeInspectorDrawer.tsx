@@ -4,7 +4,7 @@ import { Code2, X } from "lucide-react";
 import type { GraphEdgeRecord } from "@gituni/contracts";
 import { Alert, Badge } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import type { EvidenceRequest } from "@/features/analysis/EvidenceModal";
+import type { EvidenceRequest } from "@/components/shared/EvidenceModal";
 
 function EdgeEvidenceList({ edge, onOpenEvidence }: { readonly edge: GraphEdgeRecord; readonly onOpenEvidence: (req: EvidenceRequest) => void }) {
   return (

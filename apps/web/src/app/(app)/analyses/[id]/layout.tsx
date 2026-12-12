@@ -4,9 +4,9 @@ import { ArrowLeft, FolderGit2, GitCommit } from "lucide-react";
 import { Alert } from "@/components/ui/Primitives";
 import { SnapshotSelector } from "@/components/shell/SnapshotSelector";
 import { AnalysisTabsNav } from "@/features/analysis/AnalysisTabsNav";
-import { getSnapshotHeaderContext, type SnapshotHeaderContext } from "@/features/analysis/queries";
-import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
-import { DeleteCommitAnalysisButton } from "@/features/analysis/DeleteCommitAnalysisButton";
+import { getSnapshotHeaderContext, type SnapshotHeaderContext } from "@/lib/analysis/queries";
+import { QualityGradeBadge } from "@/components/shared/QualityGradeBadge";
+import { DeleteCommitAnalysisButton } from "@/components/shared/DeleteCommitAnalysisButton";
 import { CompareCommitTrigger } from "@/features/analysis/CompareCommitTrigger";
 
 function AnalysisCompactBar({ ctx }: { readonly ctx: SnapshotHeaderContext }) {

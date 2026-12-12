@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/Primitives";
 import {
   getAuthenticatedProfile,
   listUniversities,
-} from "@/features/profile/queries";
+} from "@/lib/profile/queries";
 import { OnboardingCategoryForm } from "@/features/profile/OnboardingCategoryForm";
 
 export default async function OnboardingCategoryPage() {

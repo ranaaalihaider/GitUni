@@ -5,7 +5,7 @@ import type { ProfileRecord, UniversityRecord } from "@gituni/contracts";
 import { Button } from "@/components/ui/Button";
 import { FormField, TextInput } from "@/components/ui/FormField";
 import { Alert, Card } from "@/components/ui/Primitives";
-import { updateUniversityAction, type ProfileActionResult } from "./actions";
+import { updateUniversityAction, type ProfileActionResult } from "@/lib/profile/actions";
 
 export interface UniversityAffiliationCardProps {
   readonly profile: ProfileRecord;

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { EmptyState } from "@/components/shell/PageState";
 import { Badge, Card } from "@/components/ui/Primitives";
-import { listUserComparisons } from "@/features/repositories/queries";
+import { listUserComparisons } from "@/lib/repositories/queries";
 import { getVerifiedUser } from "@/lib/supabase/server";
 import { getCommitMessagesBatch } from "@/lib/repositories/commit-messages";
 import { QuickComparePicker, type ComparableRepoItem } from "@/features/diagrams/QuickComparePicker";

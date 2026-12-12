@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ErrorState } from "@/components/shell/PageState";
-import { signOutAction } from "@/features/auth/actions";
+import { signOutAction } from "@/lib/auth/actions";
 
 export default function VerifyEmailPage() {
   return (

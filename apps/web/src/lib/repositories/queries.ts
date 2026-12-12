@@ -6,7 +6,7 @@ import type {
   RepositoryRecord,
 } from "@gituni/contracts";
 import { getVerifiedUser } from "@/lib/supabase/server";
-import { getQualityBadgesByJobIds } from "@/features/quality/service";
+import { getQualityBadgesByJobIds } from "@/lib/quality/service";
 import { getCommitMessagesBatch, getCommitMessagesForRepo } from "@/lib/repositories/commit-messages";
 
 export interface RepositoryWithLatestJob {

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Primitives";
-import { getSnapshotHeaderContext } from "@/features/analysis/queries";
-import { getGraphWorkspaceData } from "@/features/graph/queries";
+import { getSnapshotHeaderContext } from "@/lib/analysis/queries";
+import { getGraphWorkspaceData } from "@/lib/graph/queries";
 import { GraphExplorerWorkspace } from "@/features/graph/GraphExplorerWorkspace";
 
 export default async function AnalysisGraphPage({

@@ -1,24 +1,10 @@
-import { NextResponse } from "next/server";
-import { getVerifiedUser } from "@/lib/supabase/server";
+﻿import { NextResponse } from "next/server";
+import { checkSession } from "@/lib/auth/session";
 
 export async function GET() {
-  const { supabase, user } = await getVerifiedUser();
-  if (!user) {
-    return NextResponse.json(
-      { code: "UNAUTHORIZED", message: "Authentication required." },
-      { status: 401 }
-    );
+  const result = await checkSession();
+  if (!result.ok) {
+    return NextResponse.json({ code: result.code, message: result.message }, { status: result.status });
   }
-  const { data: status } = await supabase.rpc("get_my_account_status");
-  if (status === "disabled") {
-    return NextResponse.json(
-      { code: "ACCOUNT_DISABLED", message: "Account is disabled." },
-      { status: 403 }
-    );
-  }
-  return NextResponse.json({
-    authenticated: true,
-    userId: user.id,
-    emailVerified: Boolean(user.email_confirmed_at),
-  });
+  return NextResponse.json({ authenticated: true, userId: result.userId, emailVerified: result.emailVerified });
 }

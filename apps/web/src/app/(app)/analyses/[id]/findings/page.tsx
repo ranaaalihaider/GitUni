@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { FindingsWorkspace } from "@/features/analysis/FindingsWorkspace";
-import { getSnapshotFindings, getSnapshotHeaderContext } from "@/features/analysis/queries";
+import { getSnapshotFindings, getSnapshotHeaderContext } from "@/lib/analysis/queries";
 
 export default async function AnalysisFindingsPage({
   params,

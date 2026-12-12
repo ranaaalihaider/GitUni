@@ -6,8 +6,8 @@ import type { ProfileCategory } from "@gituni/contracts";
 import { Button } from "@/components/ui/Button";
 import { FormField, TextInput } from "@/components/ui/FormField";
 import { Alert } from "@/components/ui/Primitives";
-import { registerAction, type AuthActionResult } from "./actions";
-import { CategorySelector } from "./CategorySelector";
+import { registerAction, type AuthActionResult } from "@/lib/auth/actions";
+import { CategorySelector } from "@/components/shared/CategorySelector";
 
 export interface RegisterFormProps {
   readonly defaultCategory?: ProfileCategory | "";

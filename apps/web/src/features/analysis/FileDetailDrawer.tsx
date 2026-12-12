@@ -4,7 +4,7 @@ import { Code2, X } from "lucide-react";
 import type { CodeSymbolRecord, FileMetricRecord } from "@gituni/contracts";
 import { Badge } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import type { EvidenceRequest } from "./EvidenceModal";
+import type { EvidenceRequest } from "@/components/shared/EvidenceModal";
 
 export interface FileDetailDrawerProps {
   readonly file: FileMetricRecord | null;

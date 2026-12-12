@@ -5,7 +5,7 @@ import { CheckCircle2, Code2, FileCode2, FileWarning, KeyRound, Lock, Search, Sh
 import type { FindingRecord } from "@gituni/contracts";
 import { Badge, Card } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import { EvidenceModal, type EvidenceRequest } from "./EvidenceModal";
+import { EvidenceModal, type EvidenceRequest } from "@/components/shared/EvidenceModal";
 
 const DETECTION_LAYERS = [
   { key: "provider_signature", label: "Provider Signatures", short: "Provider Key", desc: "Groq, OpenAI, GitHub, AWS, Supabase, Stripe, Webhook, Google, Slack, JWTs & Private Keys." },

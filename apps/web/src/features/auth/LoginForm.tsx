@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { FormField, TextInput } from "@/components/ui/FormField";
 import { Alert } from "@/components/ui/Primitives";
 import type { AccountDisableDetails } from "@/lib/auth/disable-reason";
-import { signInAction, type AuthActionResult } from "./actions";
+import { signInAction, type AuthActionResult } from "@/lib/auth/actions";
 
 export interface LoginFormProps {
   readonly nextPath: string;

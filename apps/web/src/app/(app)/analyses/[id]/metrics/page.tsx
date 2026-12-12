@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Primitives";
 import { MetricsSummaryCards } from "@/features/analysis/MetricsSummaryCards";
 import { MetricsWorkspace } from "@/features/analysis/MetricsWorkspace";
-import { getSnapshotFilesAndSymbols, getSnapshotHeaderContext } from "@/features/analysis/queries";
-import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
+import { getSnapshotFilesAndSymbols, getSnapshotHeaderContext } from "@/lib/analysis/queries";
+import { QualityGradeBadge } from "@/components/shared/QualityGradeBadge";
 
 export default async function AnalysisMetricsPage({
   params,

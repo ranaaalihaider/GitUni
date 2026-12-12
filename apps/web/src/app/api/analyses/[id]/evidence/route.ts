@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { authorizeSnapshotFile } from "@/lib/analysis/evidence-route-service";
 import { getDecryptedGitHubToken } from "@/lib/github/connection-store";
-import { getPublicAnalysis, isPublicSnapshotId } from "@/lib/public-analysis/store";
 
 const MAX_SNIPPET_LINES = 80;
 
@@ -40,45 +39,6 @@ async function fetchLiveFileSource(params: {
   return { ok: true, content: await res.text() };
 }
 
-async function authorizeSnapshotFile(snapshotId: string, filePath: string) {
-  if (isPublicSnapshotId(snapshotId)) {
-    const pub = getPublicAnalysis(snapshotId);
-    if (!pub) return { error: NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis session expired. Re-run analysis to view live code." }, { status: 404 }) };
-    if (!pub.allowedEvidencePaths.has(filePath)) {
-      return { error: NextResponse.json({ code: "FILE_NOT_IN_SNAPSHOT", message: "Requested file is not part of this analysis snapshot." }, { status: 404 }) };
-    }
-    return { userId: null as string | null, commitSha: pub.meta.commitSha, isPrivate: false, owner: pub.meta.owner, repo: pub.meta.name };
-  }
-
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: NextResponse.json({ code: "UNAUTHORIZED", message: "Authentication required." }, { status: 401 }) };
-
-  const { data: snap } = await supabase
-    .from("analysis_snapshots")
-    .select("id, commit_sha, is_private, repositories!inner(owner_login, name)")
-    .eq("id", snapshotId)
-    .maybeSingle();
-  if (!snap) return { error: NextResponse.json({ code: "NOT_FOUND", message: "Analysis snapshot not found." }, { status: 404 }) };
-
-  const [{ data: metricRow }, { data: findingRow }, { data: schemaRow }] = await Promise.all([
-    supabase.from("file_metrics").select("path").eq("snapshot_id", snapshotId).eq("path", filePath).maybeSingle(),
-    supabase.from("findings").select("path").eq("snapshot_id", snapshotId).eq("path", filePath).limit(1).maybeSingle(),
-    supabase.from("schema_entities").select("source_path").eq("snapshot_id", snapshotId).eq("source_path", filePath).limit(1).maybeSingle(),
-  ]);
-  if (!metricRow && !findingRow && !schemaRow) {
-    return { error: NextResponse.json({ code: "FILE_NOT_IN_SNAPSHOT", message: "Requested file is not part of this analysis snapshot." }, { status: 404 }) };
-  }
-  const repoInfo = Array.isArray(snap.repositories) ? snap.repositories[0] : snap.repositories;
-  return {
-    userId: user.id,
-    commitSha: String(snap.commit_sha),
-    isPrivate: Boolean(snap.is_private),
-    owner: String(repoInfo?.owner_login ?? ""),
-    repo: String(repoInfo?.name ?? ""),
-  };
-}
-
 export async function GET(
   request: NextRequest,
   context: { readonly params: Promise<{ readonly id: string }> }
@@ -88,8 +48,11 @@ export async function GET(
   if (!filePath || filePath.includes("..")) {
     return NextResponse.json({ code: "INVALID_PATH", message: "Valid file path is required." }, { status: 400 });
   }
-  const authz = await authorizeSnapshotFile(id, filePath);
-  if ("error" in authz) return authz.error;
+  const authResult = await authorizeSnapshotFile(id, filePath);
+  if (!authResult.ok) {
+    return NextResponse.json({ code: authResult.code, message: authResult.message }, { status: authResult.status });
+  }
+  const authz = authResult.access;
 
   const activeToken = authz.userId ? await getDecryptedGitHubToken(authz.userId) : null;
   if (authz.isPrivate && !activeToken?.token) {

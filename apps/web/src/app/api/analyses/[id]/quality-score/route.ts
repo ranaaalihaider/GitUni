@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { getOrCreateQualityScoreDetail } from "@/features/quality/service";
-import { generateGroqQualitySummary } from "@/features/quality/groq-summary";
+import { getCurrentAuthUserId } from "@/lib/auth/session";
+import { getOrCreateQualityScoreDetail } from "@/lib/quality/service";
+import { generateGroqQualitySummary } from "@/lib/quality/groq-summary";
 import { getPublicAnalysis, isPublicSnapshotId } from "@/lib/public-analysis/store";
 
 async function handlePublicQualityScore(id: string, forceRegenerate: boolean) {
@@ -28,9 +28,8 @@ async function handlePublicQualityScore(id: string, forceRegenerate: boolean) {
 
 async function handleQualityScore(id: string, forceRegenerate: boolean) {
   if (isPublicSnapshotId(id)) return handlePublicQualityScore(id, forceRegenerate);
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  const userId = await getCurrentAuthUserId();
+  if (!userId) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "Sign in required." }, { status: 401 });
   }
   try {

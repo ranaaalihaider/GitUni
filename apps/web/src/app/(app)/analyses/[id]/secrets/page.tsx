@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { SecretsWorkspace } from "@/features/analysis/SecretsWorkspace";
-import { getSnapshotFindings, getSnapshotHeaderContext } from "@/features/analysis/queries";
+import { getSnapshotFindings, getSnapshotHeaderContext } from "@/lib/analysis/queries";
 
 export default async function AnalysisSecretsPage({
   params,

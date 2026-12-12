@@ -3,7 +3,7 @@ import type { AdminUserDetail } from "@gituni/contracts";
 import { adminUuidSchema } from "@/lib/admin/dto";
 import { adminJsonResponse, requireAdminApi } from "@/lib/admin/guard";
 import { callAdminRpc } from "@/lib/admin/rpc";
-import { syncSupabaseAuthBanStatus } from "@/lib/supabase/auth-ban";
+import { syncAdminUserAuthBan } from "@/lib/admin/user-auth-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,7 @@ export async function POST(
   const userRes = await callAdminRpc<AdminUserDetail>(auth.session, "admin_get_user", { p_user_id: id });
   if (!userRes.ok) return userRes.response;
 
-  const outcome = await syncSupabaseAuthBanStatus(id, userRes.data.account_status);
+  const outcome = await syncAdminUserAuthBan(id, userRes.data.account_status);
   await callAdminRpc(auth.session, "admin_record_auth_sync_retry", {
     p_target: id,
     p_outcome: outcome,

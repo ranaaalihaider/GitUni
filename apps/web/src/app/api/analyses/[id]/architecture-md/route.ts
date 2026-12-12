@@ -1,19 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { getSnapshotFindings, getSnapshotHeaderContext } from "@/features/analysis/queries";
-import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
+import { getCurrentAuthUserId } from "@/lib/auth/session";
+import { getSnapshotFindings, getSnapshotHeaderContext } from "@/lib/analysis/queries";
+import { loadDiagramSnapshotData } from "@/lib/diagrams/queries";
 import { ExportSecurityError } from "@/lib/diagrams/exporters";
-import { synthesizeArchitectureWiki } from "@/lib/wiki/synthesize";
-import { renderArchMapMarkdown } from "@/lib/wiki/markdown-export";
+import { synthesizeArchitectureWiki } from "@/lib/architecture-doc/synthesize";
+import { renderArchMapMarkdown } from "@/lib/architecture-doc/markdown-export";
 
 export async function GET(
   _request: NextRequest,
   context: { readonly params: Promise<{ readonly id: string }> }
 ) {
   const { id } = await context.params;
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ code: "UNAUTHORIZED", message: "Sign in required." }, { status: 401 });
+  const userId = await getCurrentAuthUserId();
+  if (!userId) return NextResponse.json({ code: "UNAUTHORIZED", message: "Sign in required." }, { status: 401 });
 
   const ctx = await getSnapshotHeaderContext(id);
   if (!ctx) return NextResponse.json({ code: "NOT_FOUND", message: "Snapshot not found." }, { status: 404 });

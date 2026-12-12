@@ -23,7 +23,7 @@ import { FindingsWorkspace } from "@/features/analysis/FindingsWorkspace";
 import { SecretsWorkspace } from "@/features/analysis/SecretsWorkspace";
 import { GraphExplorerWorkspace } from "@/features/graph/GraphExplorerWorkspace";
 import { DiagramsWorkspace } from "@/features/diagrams/DiagramsWorkspace";
-import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
+import { QualityGradeBadge } from "@/components/shared/QualityGradeBadge";
 import {
   AnalyzingProgressCard,
   ExploreTopBar,

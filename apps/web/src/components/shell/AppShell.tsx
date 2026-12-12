@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, ChevronRight, FileCheck2, FolderGit2, GitCompare, KeyRound, LayoutDashboard, Mail, Menu, Network, PanelLeftClose, PanelLeftOpen, Settings, Shapes, ShieldCheck, Users, X } from "lucide-react";
 import type { ProfileCategory } from "@gituni/contracts";
-import { signOutAction } from "@/features/auth/actions";
+import { signOutAction } from "@/lib/auth/actions";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { BrandMark, BrandWordmark } from "@/components/ui/BrandLogo";
 

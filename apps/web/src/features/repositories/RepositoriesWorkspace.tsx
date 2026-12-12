@@ -7,13 +7,13 @@ import { Archive, ArrowUpRight, Lock, Settings } from "lucide-react";
 import type { AnalysisJobRecord, AnalysisJobStatus, GitHubConnectionPublic, QualityBadgeSummary } from "@gituni/contracts";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { Badge } from "@/components/ui/Primitives";
-import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
-import type { RepositoryWithLatestJob } from "./queries";
+import { GitHubConnectionCard } from "@/components/shared/GitHubConnectionCard";
+import type { RepositoryWithLatestJob } from "@/lib/repositories/queries";
 import { ImportRepositoryPanel } from "./ImportRepositoryPanel";
-import { JobStatusBadge } from "./JobStatusBadge";
+import { JobStatusBadge } from "@/components/shared/JobStatusBadge";
 import { LiveJobProgressStrip } from "./LiveJobProgressStrip";
 import { RepoNotificationSettingsModal } from "./RepoNotificationSettingsModal";
-import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
+import { QualityGradeBadge } from "@/components/shared/QualityGradeBadge";
 
 export interface RepositoriesWorkspaceProps {
   readonly connection: GitHubConnectionPublic | null;

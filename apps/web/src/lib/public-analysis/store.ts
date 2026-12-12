@@ -82,8 +82,28 @@ interface EphemeralStore {
   readonly rateHits: Map<string, number[]>;
 }
 
-const TTL_MS = 30 * 60 * 1000;
-const MAX_ENTRIES = 15;
+/**
+ * DEPLOYMENT SCOPE (single instance): this store is intentionally process-local RAM so public
+ * (no-login) analyses never touch the database. Consequences when scaling out:
+ *  - results and rate-limit counters are NOT shared between server instances/replicas;
+ *  - everything is lost on restart (by design - nothing is persisted).
+ * For multi-instance deployments use sticky sessions or back `checkPublicAnalyzeRateLimit`
+ * with a shared counter (e.g. Redis) at the edge / API gateway.
+ *
+ * Tunables (all optional, defaults shown):
+ *  PUBLIC_ANALYSIS_TTL_MINUTES=30, PUBLIC_ANALYSIS_MAX_ENTRIES=15,
+ *  PUBLIC_ANALYZE_RATE_LIMIT=10 (requests per window per IP), PUBLIC_ANALYZE_RATE_WINDOW_MINUTES=10
+ */
+function envPositiveInt(name: string, fallback: number): number {
+  const parsed = Number.parseInt(process.env[name] ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+const TTL_MS = envPositiveInt("PUBLIC_ANALYSIS_TTL_MINUTES", 30) * 60 * 1000;
+const MAX_ENTRIES = envPositiveInt("PUBLIC_ANALYSIS_MAX_ENTRIES", 15);
+const RATE_LIMIT_MAX = envPositiveInt("PUBLIC_ANALYZE_RATE_LIMIT", 10);
+const RATE_LIMIT_WINDOW_MS = envPositiveInt("PUBLIC_ANALYZE_RATE_WINDOW_MINUTES", 10) * 60 * 1000;
+const RATE_KEYS_SOFT_CAP = 5000;
 
 const GLOBAL_STORE_KEY = "__gituniPublicEphemeralStore";
 
@@ -160,9 +180,17 @@ export function getPublicDiagram(id: string): { readonly diagramType: string; re
   return hit ? { diagramType: hit.diagramType, definition: hit.definition } : null;
 }
 
-export function checkPublicAnalyzeRateLimit(ipKey: string, maxPerWindow = 10, windowMs = 10 * 60 * 1000): boolean {
+function pruneRateKeys(store: EphemeralStore, now: number, windowMs: number): void {
+  if (store.rateHits.size < RATE_KEYS_SOFT_CAP) return;
+  for (const [key, hits] of store.rateHits.entries()) {
+    if (hits.every((ts) => now - ts >= windowMs)) store.rateHits.delete(key);
+  }
+}
+
+export function checkPublicAnalyzeRateLimit(ipKey: string, maxPerWindow = RATE_LIMIT_MAX, windowMs = RATE_LIMIT_WINDOW_MS): boolean {
   const store = getStore();
   const now = Date.now();
+  pruneRateKeys(store, now, windowMs);
   const prev = (store.rateHits.get(ipKey) ?? []).filter((ts) => now - ts < windowMs);
   if (prev.length >= maxPerWindow) {
     store.rateHits.set(ipKey, prev);

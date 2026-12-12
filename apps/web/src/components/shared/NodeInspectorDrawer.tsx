@@ -4,7 +4,7 @@ import { Code2, X } from "lucide-react";
 import type { GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
 import { Badge } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
-import type { EvidenceRequest } from "@/features/analysis/EvidenceModal";
+import type { EvidenceRequest } from "@/components/shared/EvidenceModal";
 
 function InfoRow({ label, value }: { readonly label: string; readonly value: string | number }) {
   return (

@@ -4,11 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import type { GraphCycleRecord, GraphEdgeRecord, GraphNodeRecord, GraphSnapshotRecord, GraphUnresolvedRecord } from "@gituni/contracts";
 import { Badge, Card } from "@/components/ui/Primitives";
-import { EvidenceModal, type EvidenceRequest } from "@/features/analysis/EvidenceModal";
+import { EvidenceModal, type EvidenceRequest } from "@/components/shared/EvidenceModal";
 import { GraphCanvas } from "./GraphCanvas";
 import { LAYER_COLORS } from "./layout-and-styles";
-import { NodeInspectorDrawer } from "./NodeInspectorDrawer";
-import { EdgeInspectorDrawer } from "./EdgeInspectorDrawer";
+import { NodeInspectorDrawer } from "@/components/shared/NodeInspectorDrawer";
+import { EdgeInspectorDrawer } from "@/components/shared/EdgeInspectorDrawer";
 
 export interface GraphExplorerWorkspaceProps {
   readonly analysisSnapshotId: string;

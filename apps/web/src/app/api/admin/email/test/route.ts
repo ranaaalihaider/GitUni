@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { adminJsonResponse, requireAdminApi } from "@/lib/admin/guard";
+import { recordEmailAudit } from "@/lib/admin/email-service";
 import { adminEmailTestSchema } from "@/lib/notifications/validation";
 import { getDecryptedSmtpConfig, recordPlatformEmailTestOutcome } from "@/lib/notifications/smtp-store";
 import { sendAdminSmtpTestEmail } from "@/lib/notifications/email-renderer";
@@ -36,20 +37,12 @@ export async function POST(request: NextRequest) {
   try {
     await sendAdminSmtpTestEmail(cfg, targetEmail);
     await recordPlatformEmailTestOutcome("ok", null);
-    await auth.session.supabase.rpc("admin_record_email_audit", {
-      p_action: "email_test_sent",
-      p_meta: { status: "ok", provider: cfg.provider },
-      p_ctx: auth.session.ctx,
-    });
+    await recordEmailAudit(auth.session, "email_test_sent", { status: "ok", provider: cfg.provider });
     return adminJsonResponse({ ok: true, message: `Verified! A test email was sent to ${targetEmail}.` });
   } catch (err) {
     const safeMsg = sanitizeSmtpError(err);
     await recordPlatformEmailTestOutcome("error", safeMsg);
-    await auth.session.supabase.rpc("admin_record_email_audit", {
-      p_action: "email_test_sent",
-      p_meta: { status: "error", provider: cfg.provider },
-      p_ctx: auth.session.ctx,
-    });
+    await recordEmailAudit(auth.session, "email_test_sent", { status: "error", provider: cfg.provider });
     return adminJsonResponse({ code: "SMTP_TEST_FAILED", message: safeMsg, requestId: auth.session.requestId }, 400);
   }
 }

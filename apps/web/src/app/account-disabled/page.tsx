@@ -3,7 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { Card } from "@/components/ui/Primitives";
 import { getVerifiedUser } from "@/lib/supabase/server";
 import { getDisableReasonByUserId, type AccountDisableDetails } from "@/lib/auth/disable-reason";
-import { signOutAction } from "@/features/auth/actions";
+import { signOutAction } from "@/lib/auth/actions";
 
 export const dynamic = "force-dynamic";
 

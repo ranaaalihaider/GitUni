@@ -5,9 +5,9 @@ import type { DiagramDefinitionV1, DiagramDetailLevel, DiagramEdge, DiagramOptio
 import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import type { DiagramAvailability } from "@/lib/diagrams/availability";
 import { DIAGRAM_LABELS } from "@/lib/diagrams/types";
-import { NodeInspectorDrawer } from "@/features/graph/NodeInspectorDrawer";
-import { EdgeInspectorDrawer } from "@/features/graph/EdgeInspectorDrawer";
-import { EvidenceModal, type EvidenceRequest } from "@/features/analysis/EvidenceModal";
+import { NodeInspectorDrawer } from "@/components/shared/NodeInspectorDrawer";
+import { EdgeInspectorDrawer } from "@/components/shared/EdgeInspectorDrawer";
+import { EvidenceModal, type EvidenceRequest } from "@/components/shared/EvidenceModal";
 import { MermaidDiagramCanvas } from "./MermaidDiagramCanvas";
 import { GitDiagramCanvas } from "./GitDiagramCanvas";
 import { DiagramCanvas } from "./DiagramCanvas";
