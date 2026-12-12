@@ -4,6 +4,7 @@ import { createServiceSupabaseClient } from "@/lib/supabase/admin";
 import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
 import { generateGitDiagramSystemArchitecture, GITDIAGRAM_ENGINE_VERSION, type GitDiagramEdgeMeta } from "@/lib/diagrams/gitdiagram-engine";
 import { generateGitDiagramComparisonOverlay } from "@/lib/diagrams/gitdiagram-overlay";
+import { getPublicAnalysis, isPublicSnapshotId } from "@/lib/public-analysis/store";
 
 function unpackStoredPayload(raw: unknown): { nodePaths: Record<string, string>; edgeEvidence: GitDiagramEdgeMeta[] } {
   if (raw && typeof raw === "object" && "__nodes" in raw) {
@@ -25,7 +26,25 @@ async function resolveOwnedSnapshotId(id: string): Promise<string | null> {
   return snap ? String(snap.id) : null;
 }
 
+async function handlePublicGitDiagram(id: string, forceRegenerate: boolean) {
+  const pub = getPublicAnalysis(id);
+  if (!pub) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis expired. Re-run analysis." }, { status: 404 });
+  if (!forceRegenerate && pub.gitDiagram) {
+    return NextResponse.json({ ...pub.gitDiagram, cached: true });
+  }
+  const result = await generateGitDiagramSystemArchitecture(pub.diagramData);
+  pub.gitDiagram = {
+    mermaidCode: result.mermaidCode,
+    explanation: result.explanation,
+    nodePaths: result.nodePaths,
+    edgeEvidence: result.edgeEvidence,
+    model: result.model,
+  };
+  return NextResponse.json({ ...result, cached: false });
+}
+
 async function handleGitDiagramRequest(id: string, forceRegenerate: boolean, compareId?: string | null) {
+  if (isPublicSnapshotId(id)) return handlePublicGitDiagram(id, forceRegenerate);
   const snapshotId = await resolveOwnedSnapshotId(id);
   if (!snapshotId) return NextResponse.json({ code: "NOT_FOUND", message: "Snapshot not found or unauthorized." }, { status: 404 });
 

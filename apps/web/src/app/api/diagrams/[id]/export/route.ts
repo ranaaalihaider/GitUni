@@ -3,6 +3,7 @@ import type { DiagramDefinitionV1, DiagramExportFormat } from "@gituni/contracts
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceSupabaseClient } from "@/lib/supabase/admin";
 import { ExportSecurityError, renderDiagramDot, renderDiagramMermaid, renderDiagramSvg } from "@/lib/diagrams/exporters";
+import { getPublicDiagram, isPublicDiagramId } from "@/lib/public-analysis/store";
 
 const FORMATS = new Set<DiagramExportFormat>(["svg", "mermaid", "dot", "png"]);
 
@@ -16,6 +17,17 @@ export async function GET(request: NextRequest, context: { readonly params: Prom
   const { id } = await context.params;
   const format = (request.nextUrl.searchParams.get("format") ?? "svg") as DiagramExportFormat;
   if (!FORMATS.has(format)) return NextResponse.json({ code: "INVALID_FORMAT", message: "Supported formats: svg, png, mermaid, dot." }, { status: 400 });
+
+  if (isPublicDiagramId(id)) {
+    const pubDiag = getPublicDiagram(id);
+    if (!pubDiag) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public diagram expired." }, { status: 404 });
+    if (pubDiag.definition.status !== "available") return NextResponse.json({ code: "DIAGRAM_UNAVAILABLE", message: "Unavailable diagrams cannot be exported." }, { status: 409 });
+    const { body, contentType, ext } = serializeDiagramExport(pubDiag.definition, format);
+    return new NextResponse(body, {
+      status: 200,
+      headers: { "Content-Type": contentType, "Content-Disposition": `attachment; filename="gituni-${pubDiag.diagramType}-${pubDiag.definition.metadata.commit_sha.slice(0, 7)}.${ext}"`, "Cache-Control": "no-store" },
+    });
+  }
 
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();

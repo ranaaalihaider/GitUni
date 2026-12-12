@@ -25,7 +25,7 @@ function HeroUrlForm(props: {
         <div className="relative flex-1 flex items-center min-w-0">
           <span className="pl-3 pr-2 font-mono text-xs font-bold text-primary select-none shrink-0">$ gituni analyze</span>
           <input
-            type="url"
+            type="text"
             aria-label="GitHub repository URL"
             value={props.repoUrl}
             onFocus={() => props.onFocusChange(true)}
@@ -108,7 +108,7 @@ function FullHeroSlidePanel(props: {
 
 export function HeroSection({ isAuthenticated }: HeroSectionProps) {
   const router = useRouter();
-  const [repoUrl, setRepoUrl] = useState("https://github.com/vercel/next.js");
+  const [repoUrl, setRepoUrl] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [inputFocused, setInputFocused] = useState(false);
 
@@ -120,7 +120,12 @@ export function HeroSection({ isAuthenticated }: HeroSectionProps) {
 
   function handleAnalyze(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    router.push(isAuthenticated ? `/repositories?import=${encodeURIComponent(repoUrl.trim())}` : `/login?next=${encodeURIComponent("/repositories")}`);
+    const cleaned = repoUrl.trim();
+    if (!cleaned) {
+      router.push("/explore");
+      return;
+    }
+    router.push(isAuthenticated ? `/repositories?import=${encodeURIComponent(cleaned)}` : `/explore?repo=${encodeURIComponent(cleaned)}`);
   }
 
   return (

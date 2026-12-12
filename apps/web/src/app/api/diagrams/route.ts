@@ -1,28 +1,54 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { DiagramOptions, DiagramType } from "@gituni/contracts";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadDiagramSnapshotData } from "@/features/diagrams/queries";
 import { findCachedDiagramBySnapshotId, getOrCreateCachedDiagram } from "@/features/diagrams/service";
-import { ALL_DIAGRAM_TYPES } from "@/lib/diagrams/types";
+import { generateDiagramDefinition } from "@/lib/diagrams/generate";
+import { ALL_DIAGRAM_TYPES, hashDiagramOptions, normalizeDiagramOptions } from "@/lib/diagrams/types";
 import { DiagramVerificationError } from "@/lib/diagrams/verify";
+import { getPublicAnalysis, isPublicSnapshotId, putPublicDiagram } from "@/lib/public-analysis/store";
 
 const requestSchema = z.object({
-  snapshotId: z.string().uuid(),
+  snapshotId: z.string().min(4),
   compareSnapshotId: z.string().uuid().nullable().optional(),
   diagramType: z.enum(ALL_DIAGRAM_TYPES as [DiagramType, ...DiagramType[]]),
   options: z.record(z.string(), z.unknown()).optional(),
 });
 
-export async function POST(request: NextRequest) {
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ code: "UNAUTHORIZED", message: "Sign in required." }, { status: 401 });
+function handlePublicDiagramPost(snapshotId: string, diagramType: DiagramType, options?: DiagramOptions) {
+  const pub = getPublicAnalysis(snapshotId);
+  if (!pub) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis expired. Re-run analysis." }, { status: 404 });
+  const optionsHash = hashDiagramOptions(normalizeDiagramOptions(options));
+  const key = `${diagramType}::${optionsHash}`;
+  const hit = pub.diagramsByKey.get(key);
+  if (hit) return NextResponse.json({ id: hit.id, cached: true, definition: hit.definition });
+  try {
+    const generated = generateDiagramDefinition({ diagramType, headData: pub.diagramData, options });
+    const id = `pubdiag_${crypto.createHash("sha256").update(`${snapshotId}:${key}`).digest("hex").slice(0, 16)}`;
+    pub.diagramsByKey.set(key, { id, definition: generated.definition });
+    putPublicDiagram(id, diagramType, generated.definition);
+    return NextResponse.json({ id, cached: false, definition: generated.definition });
+  } catch (err) {
+    const message = err instanceof DiagramVerificationError ? err.message : "Diagram generation failed safely.";
+    return NextResponse.json({ code: "RENDER_ERROR", status: "failed", message }, { status: 500 });
+  }
+}
 
+export async function POST(request: NextRequest) {
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ code: "INVALID_REQUEST", message: "Invalid diagram parameters." }, { status: 400 });
 
   const { snapshotId, compareSnapshotId, diagramType, options } = parsed.data;
+  if (isPublicSnapshotId(snapshotId)) {
+    return handlePublicDiagramPost(snapshotId, diagramType, options as DiagramOptions | undefined);
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ code: "UNAUTHORIZED", message: "Sign in required." }, { status: 401 });
+
   const cached = await findCachedDiagramBySnapshotId({
     snapshotId,
     compareSnapshotId: compareSnapshotId ?? null,

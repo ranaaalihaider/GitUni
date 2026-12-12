@@ -8,10 +8,10 @@ export interface PublicNavbarProps {
 }
 
 const NAV_LINKS: readonly { readonly href: string; readonly label: string }[] = [
-  { href: "#features", label: "Capabilities" },
-  { href: "#pipeline", label: "Pipeline" },
-  { href: "#classification", label: "Verdicts" },
-  { href: "#authenticity", label: "Judging Rules" },
+  { href: "/#features", label: "Capabilities" },
+  { href: "/#pipeline", label: "Pipeline" },
+  { href: "/#classification", label: "Verdicts" },
+  { href: "/#authenticity", label: "Judging Rules" },
 ];
 
 export function PublicNavbar({ isAuthenticated, isAdmin = false }: PublicNavbarProps) {

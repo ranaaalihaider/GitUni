@@ -49,9 +49,9 @@ export interface JudgingRuleReference {
 }
 
 export const SAMPLE_REPOS: readonly string[] = [
-  "vercel/next.js",
-  "supabase/supabase",
-  "trpc/trpc",
+  "Aimen-Shahzad/typescript-nextjs-starter",
+  "vercel/commerce",
+  "shadcn-ui/taxonomy",
 ];
 
 export const HERO_SLIDES: readonly HeroSlideMeta[] = [

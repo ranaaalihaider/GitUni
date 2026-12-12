@@ -57,17 +57,19 @@ async function fetchTarballWithoutAuthLeak(
   owner: string,
   name: string,
   commitSha: string,
-  token: string
+  token?: string | null
 ): Promise<Response> {
   const initialUrl = `https://api.github.com/repos/${owner}/${name}/tarball/${commitSha}`;
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "GitUni-Static-Analyzer",
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(initialUrl, {
     method: "GET",
     redirect: "manual",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
+    headers,
     signal: AbortSignal.timeout(30_000),
   });
 
@@ -104,7 +106,7 @@ export async function retrieveCommitArchive(params: {
   readonly owner: string;
   readonly name: string;
   readonly commitSha: string;
-  readonly token: string;
+  readonly token?: string | null;
 }): Promise<RetrievalResult> {
   const workDir = path.join(getWorkerTmpRoot(), params.jobId);
   await fsp.mkdir(workDir, { recursive: true });

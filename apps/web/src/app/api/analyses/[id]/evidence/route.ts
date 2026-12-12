@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getDecryptedGitHubToken } from "@/lib/github/connection-store";
+import { getPublicAnalysis, isPublicSnapshotId } from "@/lib/public-analysis/store";
 
 const MAX_SNIPPET_LINES = 80;
 
@@ -40,6 +41,15 @@ async function fetchLiveFileSource(params: {
 }
 
 async function authorizeSnapshotFile(snapshotId: string, filePath: string) {
+  if (isPublicSnapshotId(snapshotId)) {
+    const pub = getPublicAnalysis(snapshotId);
+    if (!pub) return { error: NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis session expired. Re-run analysis to view live code." }, { status: 404 }) };
+    if (!pub.allowedEvidencePaths.has(filePath)) {
+      return { error: NextResponse.json({ code: "FILE_NOT_IN_SNAPSHOT", message: "Requested file is not part of this analysis snapshot." }, { status: 404 }) };
+    }
+    return { userId: null as string | null, commitSha: pub.meta.commitSha, isPrivate: false, owner: pub.meta.owner, repo: pub.meta.name };
+  }
+
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: NextResponse.json({ code: "UNAUTHORIZED", message: "Authentication required." }, { status: 401 }) };
@@ -81,7 +91,7 @@ export async function GET(
   const authz = await authorizeSnapshotFile(id, filePath);
   if ("error" in authz) return authz.error;
 
-  const activeToken = await getDecryptedGitHubToken(authz.userId);
+  const activeToken = authz.userId ? await getDecryptedGitHubToken(authz.userId) : null;
   if (authz.isPrivate && !activeToken?.token) {
     return NextResponse.json({ code: "GITHUB_RECONNECT_REQUIRED", message: "Private repository evidence requires an active GitHub connection." }, { status: 403 });
   }
