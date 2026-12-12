@@ -237,7 +237,8 @@ function QueuedComparisonsCard({ comparisons, commitMessagesBySha }: { readonly 
 }
 
 export function RepositoryDetailWorkspace({ repository, initialJobs, comparisons, qualityByJobId, commitMessagesBySha }: RepositoryDetailWorkspaceProps) {
-  const { jobs } = useRealtimeRepositoryJobs(repository.id, initialJobs);
+  const router = useRouter();
+  const { jobs } = useRealtimeRepositoryJobs(repository.id, initialJobs, () => router.refresh());
   const actions = useRepositoryActions(repository);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const latestCompleted = jobs.find((j) => j.status === "completed");

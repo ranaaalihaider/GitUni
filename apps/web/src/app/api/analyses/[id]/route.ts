@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getVerifiedUser } from "@/lib/supabase/server";
 import { createServiceSupabaseClient } from "@/lib/supabase/admin";
+import { getQualityBadgesByJobIds } from "@/features/quality/service";
 
 const uuidSchema = z.string().uuid();
 
@@ -30,7 +31,12 @@ export async function GET(
     .maybeSingle();
 
   if (!job) return NextResponse.json({ code: "NOT_FOUND", message: "Analysis job not found." }, { status: 404 });
-  return NextResponse.json(job, { headers: { "Cache-Control": "no-store" } });
+  let qualityBadge = null;
+  if (job.status === "completed") {
+    const badges = await getQualityBadgesByJobIds([id]).catch(() => ({} as Record<string, unknown>));
+    qualityBadge = badges[id] ?? null;
+  }
+  return NextResponse.json({ ...job, qualityBadge }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function DELETE(

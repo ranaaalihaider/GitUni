@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Archive, ArrowUpRight, Lock, Settings } from "lucide-react";
-import type { AnalysisJobStatus, GitHubConnectionPublic } from "@gituni/contracts";
+import type { AnalysisJobRecord, AnalysisJobStatus, GitHubConnectionPublic, QualityBadgeSummary } from "@gituni/contracts";
+import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { Badge } from "@/components/ui/Primitives";
 import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
 import type { RepositoryWithLatestJob } from "./queries";
@@ -65,50 +66,121 @@ function RowActions({ repoId, archived, jobId, alertsEnabled, onOpenSettings, on
 }
 
 interface LiveJobOverride {
+  readonly id: string;
   readonly status: AnalysisJobStatus;
   readonly stage: string;
   readonly progress: number;
+  readonly qualityBadge?: QualityBadgeSummary | null;
+  readonly badgeChecked?: boolean;
+}
+
+function pickEffectiveLiveJob(latestJob: RepositoryWithLatestJob["latestJob"], liveJob?: LiveJobOverride): LiveJobOverride | undefined {
+  if (!liveJob) return undefined;
+  if (latestJob && latestJob.id !== liveJob.id && (latestJob.status === "pending" || latestJob.status === "processing")) {
+    return undefined;
+  }
+  return liveJob;
+}
+
+function collectPendingJobEntries(items: readonly RepositoryWithLatestJob[], liveByRepo: Record<string, LiveJobOverride>) {
+  const out: Array<{ readonly repoId: string; readonly jobId: string }> = [];
+  for (const item of items) {
+    const live = pickEffectiveLiveJob(item.latestJob, liveByRepo[item.repository.id]);
+    const status = live?.status ?? item.latestJob?.status;
+    const jobId = live?.id ?? item.latestJob?.id;
+    const needsBadge = status === "completed" && !live?.badgeChecked && !live?.qualityBadge && !item.qualityBadge;
+    if (jobId && (status === "pending" || status === "processing" || needsBadge)) {
+      out.push({ repoId: item.repository.id, jobId });
+    }
+  }
+  return out;
+}
+
+function useRepoJobsRealtimeSubscription(
+  repoIdsKey: string,
+  setLiveByRepo: React.Dispatch<React.SetStateAction<Record<string, LiveJobOverride>>>,
+  onFinishedRef: React.MutableRefObject<() => void>,
+) {
+  useEffect(() => {
+    if (!repoIdsKey) return;
+    const repoSet = new Set(repoIdsKey.split(","));
+    const supabase = createBrowserSupabaseClient();
+    const channel = supabase
+      .channel("workspace-all-jobs")
+      .on("postgres_changes", { event: "*", schema: "public", table: "analysis_jobs" }, (payload) => {
+        if (payload.eventType === "DELETE") { onFinishedRef.current(); return; }
+        const row = payload.new as AnalysisJobRecord | undefined;
+        if (!row?.id || !repoSet.has(row.repository_id)) return;
+        setLiveByRepo((prev) => ({
+          ...prev,
+          [row.repository_id]: {
+            id: row.id,
+            status: row.status,
+            stage: row.stage,
+            progress: row.progress,
+            qualityBadge: prev[row.repository_id]?.id === row.id ? prev[row.repository_id]?.qualityBadge : undefined,
+            badgeChecked: prev[row.repository_id]?.id === row.id ? prev[row.repository_id]?.badgeChecked : false,
+          },
+        }));
+        if (row.status === "completed" || row.status === "failed") onFinishedRef.current();
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [repoIdsKey, setLiveByRepo, onFinishedRef]);
+}
+
+async function fetchJobOverrides(pairs: readonly { readonly repoId: string; readonly jobId: string }[]) {
+  let finishedAny = false;
+  const updates: Record<string, LiveJobOverride> = {};
+  await Promise.all(
+    pairs.map(async ({ repoId, jobId }) => {
+      const res = await fetch(`/api/analyses/${jobId}`, { cache: "no-store" }).catch(() => null);
+      if (!res?.ok) return;
+      const row = (await res.json().catch(() => null)) as LiveJobOverride | null;
+      if (!row) return;
+      updates[repoId] = {
+        id: jobId,
+        status: row.status,
+        stage: row.stage,
+        progress: row.progress,
+        qualityBadge: row.qualityBadge ?? null,
+        badgeChecked: row.status === "completed",
+      };
+      if (row.status === "completed" || row.status === "failed") finishedAny = true;
+    }),
+  );
+  return { updates, finishedAny };
 }
 
 function useActiveJobsPolling(items: readonly RepositoryWithLatestJob[], onAnyFinished: () => void) {
-  const [liveMap, setLiveMap] = useState<Record<string, LiveJobOverride>>({});
-  const activeJobIds = useMemo(
-    () =>
-      items
-        .map((i) => i.latestJob)
-        .filter((j): j is NonNullable<typeof j> => Boolean(j && (j.status === "pending" || j.status === "processing")))
-        .map((j) => j.id),
-    [items],
+  const [liveByRepo, setLiveByRepo] = useState<Record<string, LiveJobOverride>>({});
+  const onFinishedRef = useRef(onAnyFinished);
+  onFinishedRef.current = onAnyFinished;
+
+  const repoIdsKey = useMemo(() => items.map((i) => i.repository.id).join(","), [items]);
+  const activeKey = useMemo(
+    () => collectPendingJobEntries(items, liveByRepo).map((e) => `${e.repoId}:${e.jobId}`).join(","),
+    [items, liveByRepo],
   );
-  const key = activeJobIds.join(",");
+
+  useRepoJobsRealtimeSubscription(repoIdsKey, setLiveByRepo, onFinishedRef);
 
   useEffect(() => {
-    if (!key) return;
+    if (!activeKey) return;
     let cancelled = false;
-    const ids = key.split(",");
+    const pairs = activeKey.split(",").map((s) => { const [repoId, jobId] = s.split(":"); return { repoId: repoId!, jobId: jobId! }; });
     const poll = async () => {
-      let finishedAny = false;
-      const updates: Record<string, LiveJobOverride> = {};
-      await Promise.all(
-        ids.map(async (jobId) => {
-          const res = await fetch(`/api/analyses/${jobId}`, { cache: "no-store" }).catch(() => null);
-          if (!res?.ok) return;
-          const row = (await res.json().catch(() => null)) as LiveJobOverride | null;
-          if (!row) return;
-          updates[jobId] = { status: row.status, stage: row.stage, progress: row.progress };
-          if (row.status === "completed" || row.status === "failed") finishedAny = true;
-        }),
-      );
+      const { updates, finishedAny } = await fetchJobOverrides(pairs);
       if (cancelled) return;
-      setLiveMap((prev) => ({ ...prev, ...updates }));
-      if (finishedAny) onAnyFinished();
+      setLiveByRepo((prev) => ({ ...prev, ...updates }));
+      if (finishedAny) onFinishedRef.current();
     };
     void poll();
-    const timer = window.setInterval(() => void poll(), 2000);
+    const timer = window.setInterval(() => void poll(), 1500);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [key, onAnyFinished]);
+  }, [activeKey]);
 
-  return liveMap;
+  return liveByRepo;
 }
 
 function RepoRowSubtitle({ item, activeStatus, completedJobId }: { readonly item: RepositoryWithLatestJob; readonly activeStatus: AnalysisJobStatus | null; readonly completedJobId: string | null }) {
@@ -131,17 +203,20 @@ function RepoRowSubtitle({ item, activeStatus, completedJobId }: { readonly item
 }
 
 function resolveRowJobState(latestJob: RepositoryWithLatestJob["latestJob"], liveJob?: LiveJobOverride) {
+  const jobId = liveJob?.id ?? latestJob?.id ?? null;
   const status = liveJob?.status ?? latestJob?.status ?? null;
   const stage = liveJob?.stage ?? latestJob?.stage ?? "queued";
   const progress = liveJob?.progress ?? latestJob?.progress ?? 0;
-  const completedJobId = status === "completed" && latestJob ? latestJob.id : null;
+  const completedJobId = status === "completed" ? jobId : null;
   const isRunning = status === "pending" || status === "processing";
   return { status, stage, progress, completedJobId, isRunning };
 }
 
 function RepositoryRow({ item, liveJob, alertsEnabled, onOpenSettings, onToggleArchive }: { readonly item: RepositoryWithLatestJob; readonly liveJob?: LiveJobOverride; readonly alertsEnabled: boolean; readonly onOpenSettings: () => void; readonly onToggleArchive: (id: string, archive: boolean) => void }) {
   const { repository: r, latestJob, qualityBadge } = item;
-  const job = resolveRowJobState(latestJob, liveJob);
+  const activeLive = pickEffectiveLiveJob(latestJob, liveJob);
+  const job = resolveRowJobState(latestJob, activeLive);
+  const effectiveBadge = activeLive?.qualityBadge ?? qualityBadge;
 
   return (
     <div className={`px-5 py-4 transition-colors ${job.isRunning ? "bg-primary/[0.02]" : "hover:bg-surface-container/75"}`}>
@@ -155,7 +230,7 @@ function RepositoryRow({ item, liveJob, alertsEnabled, onOpenSettings, onToggleA
           <RepoRowSubtitle item={item} activeStatus={job.status} completedJobId={job.completedJobId} />
         </div>
         <div className="shrink-0">
-          {qualityBadge ? <QualityGradeBadge badge={qualityBadge} variant="meter" /> : <span className="font-mono text-xs text-on-surface-variant">—</span>}
+          {effectiveBadge ? <QualityGradeBadge badge={effectiveBadge} variant="meter" /> : <span className="font-mono text-xs text-on-surface-variant">—</span>}
         </div>
         <RowActions repoId={r.id} archived={Boolean(r.archived_at)} jobId={job.completedJobId} alertsEnabled={alertsEnabled} onOpenSettings={onOpenSettings} onToggleArchive={() => onToggleArchive(r.id, !r.archived_at)} />
       </div>
@@ -196,7 +271,7 @@ export function RepositoriesWorkspace({ connection, items, initialImportUrl, sho
           <div className="p-10 text-center font-mono text-xs text-on-surface-variant">No repositories imported yet. Paste a GitHub URL in the command bar above to start.</div>
         ) : (
           items.map((item) => (
-            <RepositoryRow key={item.repository.id} item={item} liveJob={item.latestJob ? liveJobs[item.latestJob.id] : undefined} alertsEnabled={alertsMap[item.repository.id] ?? item.notificationsEnabled} onOpenSettings={() => setSettingsRepo({ id: item.repository.id, fullName: item.repository.full_name })} onToggleArchive={toggleArchive} />
+            <RepositoryRow key={item.repository.id} item={item} liveJob={liveJobs[item.repository.id]} alertsEnabled={alertsMap[item.repository.id] ?? item.notificationsEnabled} onOpenSettings={() => setSettingsRepo({ id: item.repository.id, fullName: item.repository.full_name })} onToggleArchive={toggleArchive} />
           ))
         )}
       </section>

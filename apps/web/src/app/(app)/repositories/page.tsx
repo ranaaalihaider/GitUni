@@ -4,6 +4,8 @@ import { getPublicGitHubConnection } from "@/lib/github/connection-store";
 import { listUserRepositories } from "@/features/repositories/queries";
 import { RepositoriesWorkspace } from "@/features/repositories/RepositoriesWorkspace";
 
+export const dynamic = "force-dynamic";
+
 export interface RepositoriesPageProps {
   readonly searchParams: Promise<{
     readonly import?: string;

@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
@@ -10,6 +12,8 @@ import {
   FileCheck2,
   Gauge,
   Mail,
+  Pause,
+  Play,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -55,7 +59,7 @@ function HeroQuickLinks() {
   );
 }
 
-function CommandHeroBanner({ userStats, jobSummary }: { readonly userStats: AdminUserStats; readonly jobSummary: AdminJobSummary }) {
+function CommandHeroBanner({ userStats, jobSummary, livePaused, onToggleLive }: { readonly userStats: AdminUserStats; readonly jobSummary: AdminJobSummary; readonly livePaused: boolean; readonly onToggleLive: () => void }) {
   const successRate = `${((1 - jobSummary.failure_rate) * 100).toFixed(1)}%`;
   const healthMeta =
     jobSummary.health === "healthy"
@@ -72,7 +76,11 @@ function CommandHeroBanner({ userStats, jobSummary }: { readonly userStats: Admi
             <span className={`w-2 h-2 rounded-full ${healthMeta.dot} animate-pulse`} />
             {healthMeta.label}
           </span>
-          <span className="font-mono text-[11px] text-on-header/65">{jobSummary.workers_inferred.length} worker(s) active · {jobSummary.window_hours}h rolling window</span>
+          <button type="button" onClick={onToggleLive} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-on-header/10 border border-on-header/20 font-mono text-[10px] text-on-header/85 hover:bg-on-header/15">
+            {livePaused ? <Play className="w-2.5 h-2.5" aria-hidden="true" /> : <Pause className="w-2.5 h-2.5" aria-hidden="true" />}
+            {livePaused ? "Live Paused" : "Live · 5s"}
+          </button>
+          <span className="font-mono text-[11px] text-on-header/65">{jobSummary.workers_inferred.length} worker(s) active · {jobSummary.window_hours}h window</span>
         </div>
         <div>
           <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-on-header">Platform Operations Center</h1>
@@ -238,12 +246,22 @@ function RecentAuditCard({ rows }: { readonly rows: readonly AdminAuditItem[] })
 }
 
 export function AdminOverviewWorkspace(props: AdminOverviewWorkspaceProps) {
+  const router = useRouter();
+  const [livePaused, setLivePaused] = useState(false);
   const { userStats: u, jobSummary: j } = props;
   const failPct = `${(j.failure_rate * 100).toFixed(1)}%`;
 
+  useEffect(() => {
+    if (livePaused) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [livePaused, router]);
+
   return (
     <div className="space-y-5">
-      <CommandHeroBanner userStats={u} jobSummary={j} />
+      <CommandHeroBanner userStats={u} jobSummary={j} livePaused={livePaused} onToggleLive={() => setLivePaused((p) => !p)} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <MetricKpiCard label="Registered Users" value={u.total} sub={`${u.active} active · ${u.disabled} disabled · ${u.admins} admin(s)`} accentBorder="border-t-primary" iconBg="bg-primary/10 text-primary" icon={Users} />

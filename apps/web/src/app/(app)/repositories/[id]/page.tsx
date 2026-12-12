@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { getRepositoryDetail } from "@/features/repositories/queries";
 import { RepositoryDetailWorkspace } from "@/features/repositories/RepositoryDetailWorkspace";
 
+export const dynamic = "force-dynamic";
+
 export interface RepositoryDetailPageProps {
   readonly params: Promise<{ readonly id: string }>;
 }
