@@ -21,8 +21,8 @@ export function JobStatusBadge({ status, stage, progress }: JobStatusBadgeProps)
     return (
       <Badge tone="secondary">
         <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-        {stage ? `${stage}` : "Processing"}
-        {typeof progress === "number" ? ` (${progress}%)` : ""}
+        <span className="capitalize">{stage ? stage : "Analyzing"}</span>
+        {typeof progress === "number" ? ` · ${progress}%` : ""}
       </Badge>
     );
   }
@@ -35,9 +35,9 @@ export function JobStatusBadge({ status, stage, progress }: JobStatusBadgeProps)
     );
   }
   return (
-    <Badge tone="neutral">
-      <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-      Pending
+    <Badge tone="warning">
+      <Clock className="w-3.5 h-3.5 animate-pulse" aria-hidden="true" />
+      Queued · {typeof progress === "number" && progress > 0 ? `${progress}%` : "Starting"}
     </Badge>
   );
 }

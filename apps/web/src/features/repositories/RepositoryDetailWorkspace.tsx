@@ -17,6 +17,7 @@ import { Alert, Badge, Card } from "@/components/ui/Primitives";
 import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 import { DeleteCommitAnalysisButton } from "@/features/analysis/DeleteCommitAnalysisButton";
 import { JobStatusBadge } from "./JobStatusBadge";
+import { LiveJobProgressStrip } from "./LiveJobProgressStrip";
 import { RepoNotificationSettingsModal } from "./RepoNotificationSettingsModal";
 import { useRealtimeRepositoryJobs } from "./useJobRealtime";
 
@@ -87,22 +88,25 @@ function JobHistoryCard({ jobs, qualityByJobId, commitMessagesBySha, onRetry }: 
           {jobs.map((j) => {
             const msg = commitMessagesBySha?.[j.commit_sha];
             return (
-              <li key={j.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <JobStatusBadge status={j.status} stage={j.stage} progress={j.progress} />
-                    {qualityByJobId?.[j.id] ? <QualityGradeBadge badge={qualityByJobId[j.id]!} /> : null}
-                    <span className="font-mono text-mono-sm text-on-surface">{j.branch} @ {j.commit_sha.slice(0, 7)}</span>
-                    <Badge tone="neutral">{j.trigger}</Badge>
+              <li key={j.id} className="py-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <JobStatusBadge status={j.status} stage={j.stage} progress={j.progress} />
+                      {qualityByJobId?.[j.id] ? <QualityGradeBadge badge={qualityByJobId[j.id]!} /> : null}
+                      <span className="font-mono text-mono-sm text-on-surface">{j.branch} @ {j.commit_sha.slice(0, 7)}</span>
+                      <Badge tone="neutral">{j.trigger}</Badge>
+                    </div>
+                    {msg ? <p className="text-xs text-on-surface-variant truncate max-w-2xl" title={msg}>{msg}</p> : null}
+                    {j.failure_message ? <p className="text-body-sm text-error">{j.failure_message}</p> : null}
                   </div>
-                  {msg ? <p className="text-xs text-on-surface-variant truncate max-w-2xl" title={msg}>{msg}</p> : null}
-                  {j.failure_message ? <p className="text-body-sm text-error">{j.failure_message}</p> : null}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {j.status === "completed" ? <JobQuickLinks jobId={j.id} /> : null}
+                    {j.status === "failed" && j.is_retriable ? <Button size="sm" variant="outline" onClick={() => onRetry(j.id)}>Retry</Button> : null}
+                    <DeleteCommitAnalysisButton analysisId={j.id} commitSha={j.commit_sha} variant="icon" />
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  {j.status === "completed" ? <JobQuickLinks jobId={j.id} /> : null}
-                  {j.status === "failed" && j.is_retriable ? <Button size="sm" variant="outline" onClick={() => onRetry(j.id)}>Retry</Button> : null}
-                  <DeleteCommitAnalysisButton analysisId={j.id} commitSha={j.commit_sha} variant="icon" />
-                </div>
+                {j.status === "pending" || j.status === "processing" ? <LiveJobProgressStrip status={j.status} stage={j.stage} progress={j.progress} /> : null}
               </li>
             );
           })}

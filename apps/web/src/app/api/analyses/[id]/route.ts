@@ -11,6 +11,28 @@ interface DeleteRpcResult {
   readonly gnn_export_path?: string | null;
 }
 
+export async function GET(
+  _request: NextRequest,
+  context: { readonly params: Promise<{ readonly id: string }> },
+) {
+  const { supabase, user } = await getVerifiedUser();
+  if (!user) return NextResponse.json({ code: "UNAUTHORIZED", message: "Authentication required." }, { status: 401 });
+
+  const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return NextResponse.json({ code: "INVALID_ID", message: "Invalid analysis ID." }, { status: 400 });
+  }
+
+  const { data: job } = await supabase
+    .from("analysis_jobs")
+    .select("id, status, stage, progress, failure_message, finished_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!job) return NextResponse.json({ code: "NOT_FOUND", message: "Analysis job not found." }, { status: 404 });
+  return NextResponse.json(job, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function DELETE(
   _request: NextRequest,
   context: { readonly params: Promise<{ readonly id: string }> },

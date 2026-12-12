@@ -8,7 +8,6 @@ import {
   Clock,
   ExternalLink,
   KeyRound,
-  Loader2,
   Network,
   Play,
   RefreshCw,
@@ -19,6 +18,7 @@ import { Badge, Card } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
 import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 import { SAMPLE_REPOS } from "@/features/landing/landingData";
+export { PublicAnalyzingCard as AnalyzingProgressCard } from "./PublicAnalyzingCard";
 
 export type ExploreTab = "metrics" | "findings" | "secrets" | "graph" | "diagrams";
 
@@ -68,33 +68,6 @@ export function ExploreTopBar(props: {
         ))}
       </div>
     </div>
-  );
-}
-
-export function AnalyzingProgressCard({ repoUrl, stageIndex }: { readonly repoUrl: string; readonly stageIndex: number }) {
-  return (
-    <Card className="p-8 max-w-2xl mx-auto text-center space-y-5">
-      <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary/10 border border-primary/25 text-primary mx-auto">
-        <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
-      </div>
-      <div className="space-y-1">
-        <h1 className="font-headline text-headline-md text-on-surface">Analyzing Public Repository</h1>
-        <p className="font-mono text-xs text-primary break-all">{repoUrl}</p>
-      </div>
-      <div className="space-y-2 text-left max-w-md mx-auto">
-        {PROGRESS_STAGES.map((label, idx) => {
-          const done = idx < stageIndex;
-          const active = idx === stageIndex;
-          return (
-            <div key={label} className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs transition-colors ${active ? "border-primary/45 bg-primary/5 text-on-surface font-medium" : done ? "border-success/35 bg-success-container/30 text-on-success-container" : "border-outline-variant/60 text-on-surface-variant/70"}`}>
-              <span className={`w-2 h-2 rounded-full shrink-0 ${active ? "bg-primary animate-pulse" : done ? "bg-success" : "bg-outline-variant"}`} />
-              <span>{label}</span>
-            </div>
-          );
-        })}
-      </div>
-      <p className="font-mono text-[11px] text-on-surface-variant">Zero code execution · Nothing is stored in the database</p>
-    </Card>
   );
 }
 

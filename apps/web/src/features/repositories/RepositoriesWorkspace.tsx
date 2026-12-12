@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Archive, ArrowUpRight, Lock, Settings } from "lucide-react";
-import type { GitHubConnectionPublic } from "@gituni/contracts";
+import type { AnalysisJobStatus, GitHubConnectionPublic } from "@gituni/contracts";
 import { Badge } from "@/components/ui/Primitives";
 import { GitHubConnectionCard } from "@/features/profile/GitHubConnectionCard";
 import type { RepositoryWithLatestJob } from "./queries";
 import { ImportRepositoryPanel } from "./ImportRepositoryPanel";
 import { JobStatusBadge } from "./JobStatusBadge";
+import { LiveJobProgressStrip } from "./LiveJobProgressStrip";
 import { RepoNotificationSettingsModal } from "./RepoNotificationSettingsModal";
 import { QualityGradeBadge } from "@/features/quality/QualityGradeBadge";
 
@@ -63,43 +64,102 @@ function RowActions({ repoId, archived, jobId, alertsEnabled, onOpenSettings, on
   );
 }
 
-function RepositoryRow({ item, alertsEnabled, onOpenSettings, onToggleArchive }: { readonly item: RepositoryWithLatestJob; readonly alertsEnabled: boolean; readonly onOpenSettings: () => void; readonly onToggleArchive: (id: string, archive: boolean) => void }) {
-  const { repository: r, latestJob, latestCommitMessage, qualityBadge } = item;
-  const completedJobId = latestJob?.status === "completed" ? latestJob.id : null;
+interface LiveJobOverride {
+  readonly status: AnalysisJobStatus;
+  readonly stage: string;
+  readonly progress: number;
+}
+
+function useActiveJobsPolling(items: readonly RepositoryWithLatestJob[], onAnyFinished: () => void) {
+  const [liveMap, setLiveMap] = useState<Record<string, LiveJobOverride>>({});
+  const activeJobIds = useMemo(
+    () =>
+      items
+        .map((i) => i.latestJob)
+        .filter((j): j is NonNullable<typeof j> => Boolean(j && (j.status === "pending" || j.status === "processing")))
+        .map((j) => j.id),
+    [items],
+  );
+  const key = activeJobIds.join(",");
+
+  useEffect(() => {
+    if (!key) return;
+    let cancelled = false;
+    const ids = key.split(",");
+    const poll = async () => {
+      let finishedAny = false;
+      const updates: Record<string, LiveJobOverride> = {};
+      await Promise.all(
+        ids.map(async (jobId) => {
+          const res = await fetch(`/api/analyses/${jobId}`, { cache: "no-store" }).catch(() => null);
+          if (!res?.ok) return;
+          const row = (await res.json().catch(() => null)) as LiveJobOverride | null;
+          if (!row) return;
+          updates[jobId] = { status: row.status, stage: row.stage, progress: row.progress };
+          if (row.status === "completed" || row.status === "failed") finishedAny = true;
+        }),
+      );
+      if (cancelled) return;
+      setLiveMap((prev) => ({ ...prev, ...updates }));
+      if (finishedAny) onAnyFinished();
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [key, onAnyFinished]);
+
+  return liveMap;
+}
+
+function RepoRowSubtitle({ item, activeStatus, completedJobId }: { readonly item: RepositoryWithLatestJob; readonly activeStatus: AnalysisJobStatus | null; readonly completedJobId: string | null }) {
+  const { repository: r, latestCommitMessage } = item;
+  if (r.validation_status === "rejected" && r.validation_message) {
+    return <p className="font-mono text-xs text-error mt-0.5">{r.validation_message}</p>;
+  }
   const metaParts = [
-    completedJobId ? "snapshot ready" : latestJob?.status ?? "not analyzed",
+    completedJobId ? "snapshot ready" : activeStatus ?? "not analyzed",
     r.default_branch,
     r.last_commit_sha ? r.last_commit_sha.slice(0, 7) : null,
     r.validation_status === "accepted" ? "Next.js + TS" : r.validation_code ?? "rejected",
   ].filter(Boolean);
+  return (
+    <>
+      <p className="font-mono text-xs text-on-surface-variant mt-0.5 truncate">{metaParts.join(" · ")}</p>
+      {latestCommitMessage ? <p className="text-xs text-on-surface-variant/90 mt-0.5 truncate" title={latestCommitMessage}>“{latestCommitMessage}”</p> : null}
+    </>
+  );
+}
+
+function resolveRowJobState(latestJob: RepositoryWithLatestJob["latestJob"], liveJob?: LiveJobOverride) {
+  const status = liveJob?.status ?? latestJob?.status ?? null;
+  const stage = liveJob?.stage ?? latestJob?.stage ?? "queued";
+  const progress = liveJob?.progress ?? latestJob?.progress ?? 0;
+  const completedJobId = status === "completed" && latestJob ? latestJob.id : null;
+  const isRunning = status === "pending" || status === "processing";
+  return { status, stage, progress, completedJobId, isRunning };
+}
+
+function RepositoryRow({ item, liveJob, alertsEnabled, onOpenSettings, onToggleArchive }: { readonly item: RepositoryWithLatestJob; readonly liveJob?: LiveJobOverride; readonly alertsEnabled: boolean; readonly onOpenSettings: () => void; readonly onToggleArchive: (id: string, archive: boolean) => void }) {
+  const { repository: r, latestJob, qualityBadge } = item;
+  const job = resolveRowJobState(latestJob, liveJob);
 
   return (
-    <div className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-surface-container/75 transition-colors">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/repositories/${r.id}`} className="font-mono text-sm font-semibold text-on-surface hover:text-primary truncate transition-colors">
-            {r.full_name}
-          </Link>
-          {r.is_private ? <Badge tone="warning"><Lock className="w-3 h-3" aria-hidden="true" />Private</Badge> : null}
-          {latestJob && latestJob.status !== "completed" ? <JobStatusBadge status={latestJob.status} stage={latestJob.stage} progress={latestJob.progress} /> : null}
+    <div className={`px-5 py-4 transition-colors ${job.isRunning ? "bg-primary/[0.02]" : "hover:bg-surface-container/75"}`}>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={`/repositories/${r.id}`} className="font-mono text-sm font-semibold text-on-surface hover:text-primary truncate transition-colors">{r.full_name}</Link>
+            {r.is_private ? <Badge tone="warning"><Lock className="w-3 h-3" aria-hidden="true" />Private</Badge> : null}
+            {job.status && job.status !== "completed" ? <JobStatusBadge status={job.status} stage={job.stage} progress={job.progress} /> : null}
+          </div>
+          <RepoRowSubtitle item={item} activeStatus={job.status} completedJobId={job.completedJobId} />
         </div>
-        {r.validation_status === "rejected" && r.validation_message ? (
-          <p className="font-mono text-xs text-error mt-0.5">{r.validation_message}</p>
-        ) : (
-          <>
-            <p className="font-mono text-xs text-on-surface-variant mt-0.5 truncate">{metaParts.join(" · ")}</p>
-            {latestCommitMessage ? (
-              <p className="text-xs text-on-surface-variant/90 mt-0.5 truncate" title={latestCommitMessage}>
-                “{latestCommitMessage}”
-              </p>
-            ) : null}
-          </>
-        )}
+        <div className="shrink-0">
+          {qualityBadge ? <QualityGradeBadge badge={qualityBadge} variant="meter" /> : <span className="font-mono text-xs text-on-surface-variant">—</span>}
+        </div>
+        <RowActions repoId={r.id} archived={Boolean(r.archived_at)} jobId={job.completedJobId} alertsEnabled={alertsEnabled} onOpenSettings={onOpenSettings} onToggleArchive={() => onToggleArchive(r.id, !r.archived_at)} />
       </div>
-      <div className="shrink-0">
-        {qualityBadge ? <QualityGradeBadge badge={qualityBadge} variant="meter" /> : <span className="font-mono text-xs text-on-surface-variant">—</span>}
-      </div>
-      <RowActions repoId={r.id} archived={Boolean(r.archived_at)} jobId={completedJobId} alertsEnabled={alertsEnabled} onOpenSettings={onOpenSettings} onToggleArchive={() => onToggleArchive(r.id, !r.archived_at)} />
+      {job.isRunning && job.status ? <LiveJobProgressStrip status={job.status} stage={job.stage} progress={job.progress} /> : null}
     </div>
   );
 }
@@ -108,6 +168,7 @@ export function RepositoriesWorkspace({ connection, items, initialImportUrl, sho
   const router = useRouter();
   const [settingsRepo, setSettingsRepo] = useState<{ readonly id: string; readonly fullName: string } | null>(null);
   const [alertsMap, setAlertsMap] = useState<Record<string, boolean>>({});
+  const liveJobs = useActiveJobsPolling(items, () => router.refresh());
 
   async function toggleArchive(id: string, archived: boolean) {
     await fetch(`/api/repositories/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived }) });
@@ -135,7 +196,7 @@ export function RepositoriesWorkspace({ connection, items, initialImportUrl, sho
           <div className="p-10 text-center font-mono text-xs text-on-surface-variant">No repositories imported yet. Paste a GitHub URL in the command bar above to start.</div>
         ) : (
           items.map((item) => (
-            <RepositoryRow key={item.repository.id} item={item} alertsEnabled={alertsMap[item.repository.id] ?? item.notificationsEnabled} onOpenSettings={() => setSettingsRepo({ id: item.repository.id, fullName: item.repository.full_name })} onToggleArchive={toggleArchive} />
+            <RepositoryRow key={item.repository.id} item={item} liveJob={item.latestJob ? liveJobs[item.latestJob.id] : undefined} alertsEnabled={alertsMap[item.repository.id] ?? item.notificationsEnabled} onOpenSettings={() => setSettingsRepo({ id: item.repository.id, fullName: item.repository.full_name })} onToggleArchive={toggleArchive} />
           ))
         )}
       </section>
