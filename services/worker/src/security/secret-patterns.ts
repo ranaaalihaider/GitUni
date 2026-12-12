@@ -29,8 +29,10 @@ export const SECRET_PATTERN_RULES: readonly SecretPatternRule[] = [
 ];
 
 // Only match true template placeholders (exact/template syntax), NOT real-looking keys that happen to contain "dummy" or "test"
-const STRICT_TEMPLATE_RX = /^(?:your[_-]?[a-z0-9_-]*|replace[_-]?me|change[_-]?me|insert[_-]?[a-z0-9_-]*|placeholder|todo|fixme|example|sample|xxxx+|000000+|<[^>]+>|\$\{[^}]+\}|\[[^\]]+\])$/i;
-const CONN_TEMPLATE_RX = /:\/\/(?:user|username|postgres|root|admin):(?:pass|password|secret|changeme|your_password|<[^>]+>)@(?:localhost|127\.0\.0\.1|host|example\.com)/i;
+const STRICT_TEMPLATE_RX = /^(?:your[_-]?[a-z0-9_-]*|replace[_-]?[a-z0-9_-]*|change[_-]?[a-z0-9_-]*|insert[_-]?[a-z0-9_-]*|placeholder[_-]?[a-z0-9_-]*|todo|fixme|example[_-]?[a-z0-9_-]*|sample[_-]?[a-z0-9_-]*|xxxx+|000000+|<[^>]+>|\$\{[^}]+\}|\[[^\]]+\])$/i;
+const CONN_TEMPLATE_PASS_RX = /^(?:pass(?:word)?|pwd|secret|db[_-]?pass(?:word)?|postgres|root|admin|changeme)$/i;
+const CONN_TEMPLATE_USER_RX = /^(?:user(?:name)?|db[_-]?user(?:name)?|postgres|root|admin|your[_-]?[a-z0-9_-]*|replace[_-]?[a-z0-9_-]*|example[_-]?[a-z0-9_-]*|<[^>]+>|\$\{[^}]+\}|\[[^\]]+\])$/i;
+const CONN_TEMPLATE_HOST_RX = /^(?:localhost|127\.0\.0\.1|host|db|database|postgres|example\.com|your[_-]?[a-z0-9._-]*|<[^>]+>|\$\{[^}]+\})/i;
 const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PURE_HEX_40_RX = /^[0-9a-f]{40}$/i;
 const URL_NO_AUTH_RX = /^https?:\/\/[^@\s]+$/i;
@@ -55,7 +57,15 @@ export function isSafeNonSecretValue(raw: string): boolean {
 }
 
 export function isTemplateConnectionString(raw: string): boolean {
-  return CONN_TEMPLATE_RX.test(raw) || /\$\{[^}]+\}|<[^>]+>/.test(raw);
+  if (/\$\{[^}]+\}|<[^>]+>/.test(raw)) return true;
+  const m = /^[a-z0-9+]+:\/\/([^/:@\s]+):([^@\s]+)@([^/:?\s]+)/i.exec(raw.trim());
+  if (!m) return false;
+  const [, user = "", pass = "", host = ""] = m;
+  if (isStrictTemplatePlaceholder(pass)) return true;
+  if (CONN_TEMPLATE_PASS_RX.test(pass) && (CONN_TEMPLATE_USER_RX.test(user) || CONN_TEMPLATE_HOST_RX.test(host))) {
+    return true;
+  }
+  return false;
 }
 
 export function maskSecretValue(raw: string): string {

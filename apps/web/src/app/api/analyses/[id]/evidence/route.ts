@@ -51,13 +51,12 @@ async function authorizeSnapshotFile(snapshotId: string, filePath: string) {
     .maybeSingle();
   if (!snap) return { error: NextResponse.json({ code: "NOT_FOUND", message: "Analysis snapshot not found." }, { status: 404 }) };
 
-  const { data: metricRow } = await supabase
-    .from("file_metrics")
-    .select("path")
-    .eq("snapshot_id", snapshotId)
-    .eq("path", filePath)
-    .maybeSingle();
-  if (!metricRow) {
+  const [{ data: metricRow }, { data: findingRow }, { data: schemaRow }] = await Promise.all([
+    supabase.from("file_metrics").select("path").eq("snapshot_id", snapshotId).eq("path", filePath).maybeSingle(),
+    supabase.from("findings").select("path").eq("snapshot_id", snapshotId).eq("path", filePath).limit(1).maybeSingle(),
+    supabase.from("schema_entities").select("source_path").eq("snapshot_id", snapshotId).eq("source_path", filePath).limit(1).maybeSingle(),
+  ]);
+  if (!metricRow && !findingRow && !schemaRow) {
     return { error: NextResponse.json({ code: "FILE_NOT_IN_SNAPSHOT", message: "Requested file is not part of this analysis snapshot." }, { status: 404 }) };
   }
   const repoInfo = Array.isArray(snap.repositories) ? snap.repositories[0] : snap.repositories;

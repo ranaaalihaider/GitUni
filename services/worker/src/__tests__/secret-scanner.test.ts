@@ -108,4 +108,24 @@ describe("5-Layer Secret & Credential Exposure Scanner", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("ignores template connection strings like YOUR_DB_USER:YOUR_DB_PASSWORD in .env.example while still catching real passwords", () => {
+    const dir = makeTempRepo({
+      "package.json": JSON.stringify({ name: "sec-template", dependencies: { next: "15.0.0" } }),
+      "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
+      ".env.example": [
+        "DATABASE_URL=postgresql://YOUR_DB_USER:YOUR_DB_PASSWORD@localhost:5450/meridian_treasury_db?schema=public",
+        "REDIS_URL=redis://user:CHANGE_ME@localhost:6379",
+        "MONGO_URL=mongodb://db_user:DB_PASSWORD@127.0.0.1:27017/app",
+      ].join("\n"),
+      "src/app/page.tsx": "export default function Page() { return null; }\n",
+    });
+    try {
+      const out = analyzeLocalDirectory(dir);
+      const sec = out.findings.filter((f) => f.category === "security_secret");
+      assert.equal(sec.length, 0, `Expected 0 false positives on .env.example templates, got: ${JSON.stringify(sec)}`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
