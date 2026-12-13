@@ -50,7 +50,7 @@ function locateConfigFile(name: string): string {
     path.resolve(process.cwd(), `../../packages/config/${name}`),
     path.resolve(process.cwd(), `../packages/config/${name}`),
   ];
-  for (const c of candidates) if (fs.existsSync(c)) return c;
+  for (const c of candidates) if (fs.existsSync(/* turbopackIgnore: true */ c)) return c;
   throw new Error(`Unable to locate packages/config/${name}`);
 }
 
@@ -58,8 +58,8 @@ let cached: LoadedGraphConfigs | null = null;
 
 export function loadGraphConfigs(): LoadedGraphConfigs {
   if (cached) return cached;
-  const layersRaw = fs.readFileSync(locateConfigFile("layers.yaml"), "utf8");
-  const violRaw = fs.readFileSync(locateConfigFile("violations.yaml"), "utf8");
+  const layersRaw = fs.readFileSync(/* turbopackIgnore: true */ locateConfigFile("layers.yaml"), "utf8");
+  const violRaw = fs.readFileSync(/* turbopackIgnore: true */ locateConfigFile("violations.yaml"), "utf8");
   const layers = yaml.load(layersRaw) as LayersYamlConfig;
   const violations = yaml.load(violRaw) as ViolationsYamlConfig;
   const combinedHash = crypto.createHash("sha256").update(`${layersRaw}\n---\n${violRaw}`).digest("hex");

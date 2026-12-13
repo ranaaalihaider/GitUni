@@ -38,7 +38,7 @@ function locateThresholdsPath(): string {
     path.resolve(process.cwd(), "../packages/config/thresholds.yaml"),
   ];
   for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+    if (fs.existsSync(/* turbopackIgnore: true */ c)) return c;
   }
   throw new Error("Unable to locate packages/config/thresholds.yaml");
 }
@@ -48,7 +48,7 @@ let cachedConfig: ThresholdsConfig | null = null;
 export function loadThresholdsConfig(): ThresholdsConfig {
   if (cachedConfig) return cachedConfig;
   const filePath = locateThresholdsPath();
-  const rawYaml = fs.readFileSync(filePath, "utf8");
+  const rawYaml = fs.readFileSync(/* turbopackIgnore: true */ filePath, "utf8");
   const parsed = yaml.load(rawYaml) as Omit<ThresholdsConfig, "rawYaml" | "configHash">;
   const configHash = crypto.createHash("sha256").update(rawYaml).digest("hex");
   cachedConfig = { ...parsed, rawYaml, configHash };

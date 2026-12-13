@@ -1,22 +1,14 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
-// The guest analyzer runs in a separate Node process, outside Next's import graph.
-const publicAnalyzerDependencies = [
-  "typescript", "js-yaml", "argparse", "tar-stream", "b4a", "bare-*",
-  "fast-fifo", "streamx", "events-universal", "text-decoder", "teex",
-];
-
 const nextConfig: NextConfig = {
   transpilePackages: ["@gituni/contracts"],
-  serverExternalPackages: ["pdfkit", "nodemailer"],
+  serverExternalPackages: ["pdfkit", "nodemailer", "typescript", "tar-stream"],
   outputFileTracingRoot: path.join(__dirname, "../.."),
   outputFileTracingIncludes: {
     "/api/public/analyze": [
-      "../../services/worker/package.json",
-      "../../services/worker/src/**/*.ts",
       "../../packages/config/*.yaml",
-      ...publicAnalyzerDependencies.map((name) => `../../node_modules/${name}/**/*`),
+      "../../node_modules/typescript/lib/lib*.d.ts",
     ],
   },
   images: {
