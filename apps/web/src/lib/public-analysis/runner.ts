@@ -67,7 +67,7 @@ function resolveWorkerScriptPath(): string {
     path.resolve(process.cwd(), "../../services/worker/src/cli/analyze-public-repo.ts"),
   ];
   for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
+    if (fs.existsSync(/* turbopackIgnore: true */ p)) return p;
   }
   throw new Error("Public analyzer worker script not found.");
 }
@@ -215,21 +215,25 @@ export async function runEphemeralPublicAnalysis(
     if (cached) return { ok: true, entry: cached, fromCache: true };
   }
 
-  const scriptPath = resolveWorkerScriptPath();
-  const workerCwd = path.resolve(path.dirname(scriptPath), "../..");
   const outPath = path.join(os.tmpdir(), `gituni-pub-${crypto.randomBytes(8).toString("hex")}.json`);
 
   try {
+    const scriptPath = resolveWorkerScriptPath();
+    const workerCwd = path.resolve(path.dirname(scriptPath), "../..");
+    let processError: (NodeJS.ErrnoException & { signal?: string }) | undefined;
     await execFileAsync(process.execPath, ["--experimental-strip-types", scriptPath, ref.owner, ref.name, outPath], {
       cwd: workerCwd,
       timeout: 120_000,
       maxBuffer: 10 * 1024 * 1024,
       env: process.env,
-    }).catch(() => {});
+    }).catch((error: NodeJS.ErrnoException & { signal?: string }) => {
+      processError = error;
+    });
 
     const rawText = await fsp.readFile(outPath, "utf8").catch(() => "");
     if (!rawText) {
-      return { ok: false, status: 500, code: "ANALYSIS_FAILED", message: "Analysis timed out or failed to produce output. Please try a smaller public TypeScript/Next.js repository." };
+      console.error("[gituni] Public analyzer produced no result", { code: processError?.code, signal: processError?.signal });
+      return { ok: false, status: 500, code: "ANALYSIS_FAILED", message: "Public repository analysis did not finish. Please try again shortly." };
     }
     const parsed = JSON.parse(rawText) as RawWorkerOutput;
     if (!parsed.ok || !parsed.meta || !parsed.dependencyGraph || !parsed.scorecard || !parsed.repoMetrics) {
@@ -241,6 +245,9 @@ export async function runEphemeralPublicAnalysis(
     const entry = assemblePublicEntry(ref.normalizedKey, parsed);
     putPublicAnalysis(entry);
     return { ok: true, entry, fromCache: false };
+  } catch (error) {
+    console.error("[gituni] Could not load public analyzer or its result", error instanceof Error ? error.name : undefined);
+    return { ok: false, status: 500, code: "ANALYSIS_FAILED", message: "Public repository analysis is temporarily unavailable. Please try again shortly." };
   } finally {
     await fsp.rm(outPath, { force: true }).catch(() => {});
   }
