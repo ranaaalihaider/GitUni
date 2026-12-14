@@ -16,6 +16,7 @@ export interface GitDiagramCanvasHandle {
 
 export interface GitDiagramCanvasProps {
   readonly snapshotId: string;
+  readonly diagramToken?: string;
   readonly compareSnapshotId?: string | null;
   readonly onOpenFile: (path: string) => void;
   readonly onSelectEdge?: (edge: GitDiagramEdgeMeta) => void;
@@ -71,7 +72,7 @@ function bindGitDiagramNodeClicks(opts: {
   });
 }
 
-function useGitDiagramData(snapshotId: string, compareSnapshotId?: string | null) {
+function useGitDiagramData(snapshotId: string, compareSnapshotId?: string | null, diagramToken?: string) {
   const [data, setData] = useState<GitDiagramPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
@@ -85,7 +86,7 @@ function useGitDiagramData(snapshotId: string, compareSnapshotId?: string | null
       const qs = compareSnapshotId ? `?compareId=${encodeURIComponent(compareSnapshotId)}` : "";
       const res = await fetch(
         `/api/analyses/${snapshotId}/gitdiagram${qs}`,
-        regenerate ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ regenerate: true, compareId: compareSnapshotId ?? null }) } : undefined,
+        regenerate || diagramToken ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ regenerate, diagramToken, compareId: compareSnapshotId ?? null }) } : undefined,
       );
       const body = (await res.json().catch(() => ({}))) as GitDiagramPayload & { message?: string };
       if (!res.ok || !body.mermaidCode) setError(body.message ?? "Could not generate System Architecture diagram.");
@@ -96,7 +97,7 @@ function useGitDiagramData(snapshotId: string, compareSnapshotId?: string | null
       setLoading(false);
       setRegenerating(false);
     }
-  }, [snapshotId, compareSnapshotId]);
+  }, [snapshotId, compareSnapshotId, diagramToken]);
 
   useEffect(() => { void load(false); }, [load]);
   return { data, loading, regenerating, error, regenerate: () => { void load(true); } };
@@ -188,8 +189,8 @@ function useRenderedGitSvg(mermaidCode: string | undefined) {
   return { svgMarkup, renderErr };
 }
 
-export const GitDiagramCanvas = forwardRef<GitDiagramCanvasHandle, GitDiagramCanvasProps>(function GitDiagramCanvas({ snapshotId, compareSnapshotId, onOpenFile, onSelectEdge }, ref) {
-  const { data, loading, regenerating, error, regenerate } = useGitDiagramData(snapshotId, compareSnapshotId);
+export const GitDiagramCanvas = forwardRef<GitDiagramCanvasHandle, GitDiagramCanvasProps>(function GitDiagramCanvas({ snapshotId, compareSnapshotId, diagramToken, onOpenFile, onSelectEdge }, ref) {
+  const { data, loading, regenerating, error, regenerate } = useGitDiagramData(snapshotId, compareSnapshotId, diagramToken);
   const { svgMarkup, renderErr } = useRenderedGitSvg(data?.mermaidCode);
   const [toolMode, setToolMode] = useState<DiagramToolMode>("select");
   const [isPreview, setIsPreview] = useState(false);

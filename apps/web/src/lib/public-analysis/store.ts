@@ -1,4 +1,5 @@
 import "server-only";
+import { signGuestDiagram } from "./diagram-token";
 import type {
   CodeSymbolRecord,
   DiagramDefinitionV1,
@@ -203,6 +204,7 @@ export function checkPublicAnalyzeRateLimit(ipKey: string, maxPerWindow = RATE_L
 
 export function toClientPublicAnalysisPayload(entry: PublicAnalysisEntry) {
   return {
+    diagramToken: signGuestDiagram(entry.diagramData, entry.createdAtMs + TTL_MS),
     id: entry.id,
     analyzedAt: entry.analyzedAt,
     meta: entry.meta,

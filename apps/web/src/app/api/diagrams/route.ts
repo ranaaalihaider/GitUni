@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { readGuestDiagram } from "@/lib/public-analysis/diagram-token";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { DiagramOptions, DiagramType } from "@gituni/contracts";
@@ -12,22 +13,24 @@ import { getPublicAnalysis, isPublicSnapshotId, putPublicDiagram } from "@/lib/p
 
 const requestSchema = z.object({
   snapshotId: z.string().min(4),
+  diagramToken: z.string().optional(),
   compareSnapshotId: z.string().uuid().nullable().optional(),
   diagramType: z.enum(ALL_DIAGRAM_TYPES as [DiagramType, ...DiagramType[]]),
   options: z.record(z.string(), z.unknown()).optional(),
 });
 
-function handlePublicDiagramPost(snapshotId: string, diagramType: DiagramType, options?: DiagramOptions) {
+function handlePublicDiagramPost(snapshotId: string, diagramType: DiagramType, options?: DiagramOptions, diagramToken?: string) {
   const pub = getPublicAnalysis(snapshotId);
-  if (!pub) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis expired. Re-run analysis." }, { status: 404 });
+  const headData = pub?.diagramData ?? readGuestDiagram(snapshotId, diagramToken);
+  if (!headData) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis expired. Re-run analysis." }, { status: 404 });
   const optionsHash = hashDiagramOptions(normalizeDiagramOptions(options));
   const key = `${diagramType}::${optionsHash}`;
-  const hit = pub.diagramsByKey.get(key);
+  const hit = pub?.diagramsByKey.get(key);
   if (hit) return NextResponse.json({ id: hit.id, cached: true, definition: hit.definition });
   try {
-    const generated = generateDiagramDefinition({ diagramType, headData: pub.diagramData, options });
+    const generated = generateDiagramDefinition({ diagramType, headData, options });
     const id = `pubdiag_${crypto.createHash("sha256").update(`${snapshotId}:${key}`).digest("hex").slice(0, 16)}`;
-    pub.diagramsByKey.set(key, { id, definition: generated.definition });
+    pub?.diagramsByKey.set(key, { id, definition: generated.definition });
     putPublicDiagram(id, diagramType, generated.definition);
     return NextResponse.json({ id, cached: false, definition: generated.definition });
   } catch (err) {
@@ -42,7 +45,7 @@ export async function POST(request: NextRequest) {
 
   const { snapshotId, compareSnapshotId, diagramType, options } = parsed.data;
   if (isPublicSnapshotId(snapshotId)) {
-    return handlePublicDiagramPost(snapshotId, diagramType, options as DiagramOptions | undefined);
+    return handlePublicDiagramPost(snapshotId, diagramType, options as DiagramOptions | undefined, parsed.data.diagramToken);
   }
 
   const userId = await getCurrentAuthUserId();

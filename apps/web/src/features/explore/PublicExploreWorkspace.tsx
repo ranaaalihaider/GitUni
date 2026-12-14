@@ -33,6 +33,7 @@ import {
 } from "./ExploreHeaderAndProgress";
 
 interface PublicAnalysisPayload {
+  readonly diagramToken?: string;
   readonly id: string;
   readonly analyzedAt: string;
   readonly fromCache?: boolean;
@@ -103,7 +104,7 @@ function ActiveTabWorkspace({ data, tab }: { readonly data: PublicAnalysisPayloa
       />
     );
   }
-  return <DiagramsWorkspace analysisSnapshotId={data.id} availabilities={data.availabilities} graphNodes={data.nodes} graphEdges={data.edges} />;
+  return <DiagramsWorkspace diagramToken={data.diagramToken} analysisSnapshotId={data.id} availabilities={data.availabilities} graphNodes={data.nodes} graphEdges={data.edges} />;
 }
 
 function usePublicExploreController(initialRepoUrl: string) {

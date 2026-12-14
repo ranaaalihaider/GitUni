@@ -25,6 +25,7 @@ export interface DiagramsWorkspaceProps {
   readonly availabilities: readonly DiagramAvailability[];
   readonly graphNodes: readonly GraphNodeRecord[];
   readonly graphEdges: readonly GraphEdgeRecord[];
+  readonly diagramToken?: string;
   readonly initialDiagrams?: Readonly<Record<string, CachedDiagramPayload>>;
 }
 
@@ -71,9 +72,10 @@ function useDiagramFetch(params: {
   readonly compareSnapshotId?: string | null;
   readonly diagramType: DiagramType;
   readonly options: DiagramOptions;
+  readonly diagramToken?: string;
   readonly initialDiagrams?: Readonly<Record<string, CachedDiagramPayload>>;
 }) {
-  const { snapshotId, compareSnapshotId, diagramType, options, initialDiagrams } = params;
+  const { snapshotId, compareSnapshotId, diagramType, options, diagramToken, initialDiagrams } = params;
   const cacheRef = useRef<Map<string, CachedDiagramPayload>>(new Map());
   const cacheKey = `${snapshotId}::${compareSnapshotId ?? ""}::${diagramType}::${JSON.stringify(options)}`;
   const seeded = !compareSnapshotId && JSON.stringify(options) === DEFAULT_OPTS_KEY ? initialDiagrams?.[diagramType] : undefined;
@@ -96,7 +98,7 @@ function useDiagramFetch(params: {
     fetch("/api/diagrams", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ snapshotId, compareSnapshotId: compareSnapshotId ?? null, diagramType, options }),
+      body: JSON.stringify({ snapshotId, diagramToken, compareSnapshotId: compareSnapshotId ?? null, diagramType, options }),
     })
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as { id?: string; definition?: DiagramDefinitionV1; message?: string };
@@ -111,7 +113,7 @@ function useDiagramFetch(params: {
       .catch(() => { if (!cancelled) setError("Network error while generating diagram."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [cacheKey, snapshotId, compareSnapshotId, diagramType, options, initialDiagrams]);
+  }, [cacheKey, snapshotId, compareSnapshotId, diagramType, options, diagramToken, initialDiagrams]);
 
   return { loading, error, diagramId, definition };
 }
@@ -221,7 +223,7 @@ function useDiagramExport(params: {
   return { handleExportSvg, handleExportPng };
 }
 
-export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, availabilities, graphNodes, graphEdges, initialDiagrams }: DiagramsWorkspaceProps) {
+export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, availabilities, graphNodes, graphEdges, diagramToken, initialDiagrams }: DiagramsWorkspaceProps) {
   const [rendererMode, setRendererMode] = useState<DiagramRendererMode>("mermaid");
   const [activeChoice, setActiveChoice] = useState<WorkspaceDiagramChoice>("gitdiagram_system");
   const [options, setOptions] = useState<DiagramOptions>({ detailLevel: "folder", colorMode: "layer", showTests: false, showTypeOnly: false, showExternal: false, callDepth: 2 });
@@ -237,7 +239,7 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
   const gitDiagramRef = useRef<GitDiagramCanvasHandle | null>(null);
 
   const diagramType: DiagramType = activeChoice === "gitdiagram_system" ? "layered_architecture" : activeChoice;
-  const { loading, error, diagramId, definition } = useDiagramFetch({ snapshotId: analysisSnapshotId, compareSnapshotId, diagramType, options, initialDiagrams });
+  const { loading, error, diagramId, definition } = useDiagramFetch({ snapshotId: analysisSnapshotId, compareSnapshotId, diagramType, options, diagramToken, initialDiagrams });
   const patchOptions = useCallback((patch: Partial<DiagramOptions>) => setOptions((prev) => ({ ...prev, ...patch })), []);
   const handleToggleGroup = useCallback((groupId: string) => {
     setOptions((prev) => { const cur = new Set(prev.expandedGroups ?? []); if (cur.has(groupId)) cur.delete(groupId); else cur.add(groupId); return { ...prev, expandedGroups: [...cur] }; });
@@ -250,7 +252,7 @@ export function DiagramsWorkspace({ analysisSnapshotId, compareSnapshotId, avail
     <div className="space-y-3">
       <DiagramControlsBar snapshotId={analysisSnapshotId} availabilities={availabilities} activeType={activeChoice} onSelectType={(t) => { setActiveChoice(t); setFocusNodeId(null); setPathTargetId(null); }} rendererMode={rendererMode} onRendererMode={setRendererMode} options={options} onOptionsChange={patchOptions} searchQuery={searchQuery} onSearchQuery={setSearchQuery} focusHops={focusHops} onFocusHops={setFocusHops} diagramId={activeChoice === "gitdiagram_system" ? null : diagramId} canExport={activeChoice === "gitdiagram_system" || (definition?.status === "available" && definition.result === "has_content")} onExportSvg={handleExportSvg} onExportPng={() => { void handleExportPng(); }} />
       {activeChoice === "gitdiagram_system" ? (
-        <GitDiagramCanvas ref={gitDiagramRef} snapshotId={analysisSnapshotId} compareSnapshotId={compareSnapshotId} onOpenFile={(path) => setEvidence({ path, startLine: 1, endLine: 60, title: path })} onSelectEdge={(e) => setInspectedEdge(gitDiagramEdgeToRecord(e))} />
+        <GitDiagramCanvas diagramToken={diagramToken} ref={gitDiagramRef} snapshotId={analysisSnapshotId} compareSnapshotId={compareSnapshotId} onOpenFile={(path) => setEvidence({ path, startLine: 1, endLine: 60, title: path })} onSelectEdge={(e) => setInspectedEdge(gitDiagramEdgeToRecord(e))} />
       ) : (
         <>
           {activeChoice === "call" ? <CallStartPicker fileNodes={fileNodes} options={options} onChange={patchOptions} /> : null}

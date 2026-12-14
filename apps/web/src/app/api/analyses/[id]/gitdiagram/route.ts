@@ -1,3 +1,4 @@
+import { readGuestDiagram } from "@/lib/public-analysis/diagram-token";
 import { NextRequest, NextResponse } from "next/server";
 import { loadDiagramSnapshotData } from "@/lib/diagrams/queries";
 import { generateGitDiagramSystemArchitecture } from "@/lib/diagrams/gitdiagram-engine";
@@ -5,14 +6,15 @@ import { generateGitDiagramComparisonOverlay } from "@/lib/diagrams/gitdiagram-o
 import { getPublicAnalysis, isPublicSnapshotId } from "@/lib/public-analysis/store";
 import { getCachedGitDiagram, resolveOwnedSnapshotId, saveGitDiagram } from "@/lib/analysis/gitdiagram-route-service";
 
-async function handlePublicGitDiagram(id: string, forceRegenerate: boolean) {
+async function handlePublicGitDiagram(id: string, forceRegenerate: boolean, diagramToken?: string) {
   const pub = getPublicAnalysis(id);
-  if (!pub) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis expired. Re-run analysis." }, { status: 404 });
-  if (!forceRegenerate && pub.gitDiagram) {
+  const data = pub?.diagramData ?? readGuestDiagram(id, diagramToken);
+  if (!data) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis expired. Re-run analysis." }, { status: 404 });
+  if (!forceRegenerate && pub?.gitDiagram) {
     return NextResponse.json({ ...pub.gitDiagram, cached: true });
   }
-  const result = await generateGitDiagramSystemArchitecture(pub.diagramData);
-  pub.gitDiagram = {
+  const result = await generateGitDiagramSystemArchitecture(data);
+  if (pub) pub.gitDiagram = {
     mermaidCode: result.mermaidCode,
     explanation: result.explanation,
     nodePaths: result.nodePaths,
@@ -57,6 +59,7 @@ export async function GET(request: NextRequest, context: { readonly params: Prom
 
 export async function POST(request: NextRequest, context: { readonly params: Promise<{ readonly id: string }> }) {
   const { id } = await context.params;
-  const body = (await request.json().catch(() => ({}))) as { regenerate?: boolean; compareId?: string | null };
+  const body = (await request.json().catch(() => ({}))) as { regenerate?: boolean; compareId?: string | null; diagramToken?: string };
+  if (isPublicSnapshotId(id)) return handlePublicGitDiagram(id, Boolean(body.regenerate), body.diagramToken);
   return handleGitDiagramRequest(id, Boolean(body.regenerate), body.compareId);
 }
