@@ -16,6 +16,7 @@ import type { ParsedFileBundle } from "../parse/extract-file.ts";
 import type { ExtractedSchemaResult } from "../schema/extract-schema.ts";
 import { loadGraphConfigs } from "./config.ts";
 import { extractAllRelationships } from "./extract-relationships.ts";
+import { createHash } from "node:crypto";
 import { computeExecutionZones, mergeAndEnrichEdges, normalizeUnresolved } from "./merge-and-zones.ts";
 import { assignFileLayer } from "./layers.ts";
 import { evaluateLayerViolations } from "./violations.ts";
@@ -221,6 +222,11 @@ function assembleNodesAndFeatures(params: {
   return { fileNodes, normalizationStats, hubs, gods, mod, weakComponents, maxDepth };
 }
 
+function summarizeArchitecture(findings: readonly FindingRecord[], policyInvalid: boolean) {
+  const review = findings.filter(f => f.estimated).length;
+  return { confirmed: findings.length - review, review, policyInvalid };
+}
+
 export function buildDependencyGraph(params: {
   readonly bundles: readonly ParsedFileBundle[];
   readonly discovery: DiscoveryResult;
@@ -234,6 +240,8 @@ export function buildDependencyGraph(params: {
 }): BuiltDependencyGraph {
   const t0 = Date.now();
   const cfg = loadGraphConfigs();
+  const policy = params.discovery.architecture.rules;
+  const policyHash = createHash("sha256").update(cfg.combinedHash).update(JSON.stringify(policy)).digest("hex");
   const rel = extractAllRelationships(params.bundles, params.discovery, params.schema);
   const zones = computeExecutionZones(params.bundles, rel.fileMetaByPath, rel.rawEdges);
   const mergedEdges = mergeAndEnrichEdges(rel.rawEdges, zones);
@@ -241,7 +249,7 @@ export function buildDependencyGraph(params: {
 
   const layersByPath = new Map<string, GraphLayer>();
   const layerAssignByPath = new Map(params.fileMetrics.map((f) => { const a = assignFileLayer(f, rel.fileMetaByPath.get(f.path), cfg.layers); layersByPath.set(f.path, a.layer); return [f.path, a] as const; }));
-  const viol = evaluateLayerViolations({ files: params.fileMetrics, edges: mergedEdges, layersByPath, fileMetaByPath: rel.fileMetaByPath, cfg: cfg.violations });
+  const viol = evaluateLayerViolations({ files: params.fileMetrics, edges: mergedEdges, layersByPath, fileMetaByPath: rel.fileMetaByPath, cfg: cfg.violations, zones, policy });
 
   const sortedFiles = [...params.fileMetrics].sort((a, b) => a.path.localeCompare(b.path));
   const barrelPaths = new Set(sortedFiles.filter((f) => f.is_barrel).map((f) => f.path));
@@ -259,15 +267,17 @@ export function buildDependencyGraph(params: {
 
   validateGraphIntegrity({ nodes: allNodes, edges: viol.edges, repoVector });
   const graphHash = computeCanonicalGraphHash({ nodes: allNodes, edges: viol.edges, unresolved, cycles, repoVector });
-  const gnn = buildGnnExportBundle({ nodes: allNodes, edges: viol.edges, repoVector, graphHash, meta: { extractorVersion: params.extractorVersion, configHash: `${params.m3ConfigHash.slice(0, 16)}:${cfg.combinedHash.slice(0, 16)}`, tooSmall: params.discovery.tooSmall } });
+  const gnn = buildGnnExportBundle({ nodes: allNodes, edges: viol.edges, repoVector, graphHash, meta: { extractorVersion: params.extractorVersion, configHash: `${params.m3ConfigHash.slice(0, 16)}:${policyHash.slice(0, 16)}`, tooSmall: params.discovery.tooSmall } });
   const layerSummary: Record<string, number> = {};
   for (const n of fileNodes) layerSummary[n.layer] = (layerSummary[n.layer] ?? 0) + 1;
 
   return {
-    schemaVersion: "1.0.0", configHashPart: cfg.combinedHash, graphHash, nodes: allNodes, edges: viol.edges,
+    schemaVersion: "1.0.0", configHashPart: policyHash, graphHash, nodes: allNodes, edges: viol.edges,
     folders: rel.folders, unresolved, cycles, cyclesWithDynamic, repoVector, normalizationStats,
     depcruiseReport: rel.depcruiseReport, layerSummary,
-    analysisSummary: { topHubs: [...hubs].slice(0, 10), godModules: [...gods], deadFiles: fileNodes.filter((n) => n.is_dead).map((n) => n.path), cyclesWithDynamicCount: cyclesWithDynamic.length, modularity: { qCommunity: mod.qCommunity, qFolder: mod.qFolder, gap: mod.modularityGap } },
+    analysisSummary: {
+      architecture: summarizeArchitecture(viol.findings, params.discovery.architecture.invalid),
+      topHubs: [...hubs].slice(0, 10), godModules: [...gods], deadFiles: fileNodes.filter((n) => n.is_dead).map((n) => n.path), cyclesWithDynamicCount: cyclesWithDynamic.length, modularity: { qCommunity: mod.qCommunity, qFolder: mod.qFolder, gap: mod.modularityGap } },
     findings: [...viol.findings, ...buildArchitecturalFindings(fileNodes, cycles, repoVector)],
     gnnExportGzip: gnn.gzip, gnnExportSha256: gnn.sha256, graphMs: Date.now() - t0,
   };

@@ -1,3 +1,4 @@
+import { matchesPath, readArchitecturePolicy } from "../graph/architecture-policy.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { findOwningTsConfig, loadTsConfig, type ParsedTsConfig } from "./tsconfig.ts";
@@ -25,6 +26,7 @@ export interface DiscoveredFile {
 }
 
 export interface DiscoveryResult {
+  readonly architecture: ReturnType<typeof readArchitecturePolicy>;
   readonly files: readonly DiscoveredFile[];
   readonly fixtureFiles: readonly DiscoveredFile[];
   readonly skippedFiles: ReadonlyArray<{ readonly path: string; readonly reason: string }>;
@@ -67,16 +69,22 @@ function walkRepo(root: string, relDir: string, acc: string[]): void {
   }
 }
 
+function declaredBins(bin?: string | Record<string, string>) {
+  return typeof bin === "string" ? [bin] : Object.values(bin ?? {});
+}
+
 function discoverWorkspaces(repoRoot: string, allFiles: readonly string[]) {
   const pkgDirs: Array<{ readonly dir: string; readonly name: string }> = [];
   const entries = new Map<string, string>();
+  let architecture = readArchitecturePolicy(undefined);
   const executables = new Set<string>();
   for (const rel of allFiles) {
     if (path.posix.basename(rel) !== "package.json") continue;
     try {
-      const json = JSON.parse(fs.readFileSync(path.join(repoRoot, rel), "utf8")) as { name?: string; main?: string; bin?: string | Record<string, string>; scripts?: Record<string, string> };
+      const json = JSON.parse(fs.readFileSync(path.join(repoRoot, rel), "utf8")) as { gituni?: { architecture?: unknown }; name?: string; main?: string; bin?: string | Record<string, string>; scripts?: Record<string, string> };
       const dir = path.posix.dirname(rel) === "." ? "" : path.posix.dirname(rel);
-      const bins = typeof json.bin === "string" ? [json.bin] : Object.values(json.bin ?? {});
+      if (!dir) architecture = readArchitecturePolicy(json.gituni?.architecture);
+      const bins = declaredBins(json.bin);
       for (const p of [...bins, json.main]) if (typeof p === "string") executables.add(path.posix.join(dir, p));
       for (const command of Object.values(json.scripts ?? {})) {
         if (typeof command !== "string") continue;
@@ -91,7 +99,7 @@ function discoverWorkspaces(repoRoot: string, allFiles: readonly string[]) {
       // Ignore unreadable package.json
     }
   }
-  return { pkgDirs, entries, executables };
+  return { pkgDirs, entries, executables, architecture };
 }
 
 function findWorkspacePackage(relPath: string, pkgDirs: ReadonlyArray<{ readonly dir: string; readonly name: string }>): string {
@@ -155,11 +163,11 @@ export function discoverRepositoryFiles(repoRoot: string): DiscoveryResult {
   const isFixture = (p: string) => /(^|\/)(__fixtures__|fixtures)\//i.test(p);
   const projectFiles = allFiles.filter((p) => !isFixture(p));
 
-  const { pkgDirs, entries: workspaceEntries, executables } = discoverWorkspaces(repoRoot, projectFiles);
+  const { pkgDirs, entries: workspaceEntries, executables, architecture } = discoverWorkspaces(repoRoot, projectFiles);
   const tsConfigPaths = projectFiles.filter((f) => /(^|\/)(tsconfig|jsconfig)(\.[^/]+)?\.json$/i.test(f));
   const tsConfigs = tsConfigPaths.slice().sort((a, b) => Number(!a.endsWith("tsconfig.json")) - Number(!b.endsWith("tsconfig.json"))).map((p) => loadTsConfig(repoRoot, p));
   const { files: sources, skippedFiles } = classifySourceFiles(repoRoot, projectFiles, pkgDirs);
-  const files = sources.map((f) => ({ ...f, isExecutable: executables.has(f.path) }));
+  const files = sources.map((f) => ({ ...f, isExecutable: executables.has(f.path) || matchesPath(f.path, architecture.rules.entryPoints) }));
   const fixtureFiles = classifySourceFiles(repoRoot, allFiles.filter(isFixture), pkgDirs).files;
   for (const file of fixtureFiles) skippedFiles.push({ path: file.path, reason: "test_fixture" });
   const analyzable = files.filter((f) => !f.isTest && !f.isConfig);
@@ -167,6 +175,7 @@ export function discoverRepositoryFiles(repoRoot: string): DiscoveryResult {
   const typedFiles = analyzable.filter((f) => /\.tsx?$/.test(f.path));
   return {
     files,
+    architecture,
     skippedFiles,
     fixtureFiles,
     schemaCandidatePaths: projectFiles.filter(isSchemaCandidate),

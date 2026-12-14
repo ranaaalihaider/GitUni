@@ -30,6 +30,7 @@ interface GraphCommandStripProps {
   readonly onViolationsOnly: (v: boolean) => void;
   readonly showExternal: boolean;
   readonly onShowExternal: (v: boolean) => void;
+  readonly reviews: number;
   readonly shownNodes: number;
   readonly shownEdges: number;
 }
@@ -42,7 +43,8 @@ function GraphCommandStrip(props: GraphCommandStripProps) {
         <div className="flex flex-wrap items-center gap-4">
           <span><span className="text-on-surface-variant">NODES </span><strong className="text-on-surface tabular-nums">{props.snapshot.node_count}</strong></span>
           <span><span className="text-on-surface-variant">EDGES </span><strong className="text-on-surface tabular-nums">{props.snapshot.edge_count}</strong></span>
-          <span className="px-2 py-0.5 rounded bg-error-container text-on-error-container font-semibold tabular-nums">Violations {violTotal}</span>
+          <span className="px-2 py-0.5 rounded bg-error-container text-on-error-container font-semibold tabular-nums">Violations {Math.max(0, violTotal - props.reviews)}</span>
+          <span className="px-2 py-0.5 rounded bg-warning-container text-on-warning-container font-semibold tabular-nums">Review {props.reviews}</span>
           <span className="px-2 py-0.5 rounded bg-warning-container text-on-warning-container font-semibold tabular-nums">Cycles {props.cyclesCount}</span>
           <span className="text-on-surface-variant">Unresolved <strong className="text-on-surface tabular-nums">{props.snapshot.unresolved_count}</strong></span>
         </div>
@@ -62,7 +64,7 @@ function GraphCommandStrip(props: GraphCommandStripProps) {
           ))}
         </div>
         <label className="inline-flex items-center gap-1.5 font-mono text-xs text-on-surface-variant cursor-pointer">
-          <input type="checkbox" checked={props.violationsOnly} onChange={(e) => props.onViolationsOnly(e.target.checked)} />Violations
+          <input type="checkbox" checked={props.violationsOnly} onChange={(e) => props.onViolationsOnly(e.target.checked)} />Flagged dependencies
         </label>
         <label className="inline-flex items-center gap-1.5 font-mono text-xs text-on-surface-variant cursor-pointer">
           <input type="checkbox" checked={props.showExternal} onChange={(e) => props.onShowExternal(e.target.checked)} />External/DB
@@ -111,15 +113,17 @@ export function GraphExplorerWorkspace(props: GraphExplorerWorkspaceProps) {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [evidence, setEvidence] = useState<EvidenceRequest | null>(null);
 
+  const reviews = useMemo(() => props.edges.filter(e => e.is_violation && e.is_estimated).length, [props.edges]);
   const visibleNodes = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const endpoints = new Set(violationsOnly ? props.edges.filter(e => e.is_violation).flatMap(e => [e.source_id, e.target_id]) : []);
     return props.nodes.filter((n) => {
-      if (!showExternal && n.kind !== "file") return false;
+      if (!showExternal && n.kind !== "file" && !endpoints.has(n.id)) return false;
       if (layer !== "all" && n.layer !== layer) return false;
-      if (violationsOnly && n.violation_count === 0) return false;
+      if (violationsOnly && n.violation_count === 0 && !endpoints.has(n.id)) return false;
       return !q || n.path.toLowerCase().includes(q) || n.label.toLowerCase().includes(q);
     });
-  }, [props.nodes, query, layer, violationsOnly, showExternal]);
+  }, [props.nodes, props.edges, query, layer, violationsOnly, showExternal]);
 
   const visibleEdges = useMemo(() => {
     const ids = new Set(visibleNodes.map((n) => n.id));
@@ -133,7 +137,7 @@ export function GraphExplorerWorkspace(props: GraphExplorerWorkspaceProps) {
 
   return (
     <div className="space-y-4">
-      <GraphCommandStrip snapshot={props.graphSnapshot} cyclesCount={props.cycles.length} query={query} onQuery={setQuery} layer={layer} onLayer={setLayer} violationsOnly={violationsOnly} onViolationsOnly={setViolationsOnly} showExternal={showExternal} onShowExternal={setShowExternal} shownNodes={visibleNodes.length} shownEdges={visibleEdges.length} />
+      <GraphCommandStrip reviews={reviews} snapshot={props.graphSnapshot} cyclesCount={props.cycles.length} query={query} onQuery={setQuery} layer={layer} onLayer={setLayer} violationsOnly={violationsOnly} onViolationsOnly={setViolationsOnly} showExternal={showExternal} onShowExternal={setShowExternal} shownNodes={visibleNodes.length} shownEdges={visibleEdges.length} />
       <GraphCanvas nodes={visibleNodes} edges={visibleEdges} onSelectNode={handleSelectNode} onSelectEdge={handleSelectEdge} />
       <UnresolvedTable items={props.unresolved} />
       <NodeInspectorDrawer node={selectedNode} edges={props.edges} onClose={() => setSelectedNodeId(null)} onSelectEdge={(e) => handleSelectEdge(e.id)} onOpenEvidence={setEvidence} />

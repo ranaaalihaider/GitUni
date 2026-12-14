@@ -128,29 +128,37 @@ function toFileDiagramNode(n: GraphNodeRecord, mode: DiagramColorMode): DiagramN
   };
 }
 
-function aggregateEdgesByGroup(edges: readonly GraphEdgeRecord[], mappedNodeId: ReadonlyMap<string, string>): DiagramEdge[] {
-  const aggMap = new Map<string, { src: string; tgt: string; kind: string; weight: number; count: number; isViol: boolean; sev: FindingSeverity | null; reason: string | null; ids: string[]; ev: GraphEdgeRecord["evidence"][number][] }>();
-  for (const e of edges) {
+function linkPriority(e: GraphEdgeRecord) {
+  if (e.is_violation) return e.is_estimated ? 1 : 0;
+  if (["api_call", "db_access", "server_action_call"].includes(e.type)) return 2;
+  return e.type.startsWith("imports_") ? 4 : 3;
+}
+
+function aggregateEdgesByGroup(edges: readonly GraphEdgeRecord[], mappedNodeId: ReadonlyMap<string, string>, overview: boolean): DiagramEdge[] {
+  const aggMap = new Map<string, { src: string; tgt: string; kind: string; weight: number; count: number; isViol: boolean; estimated: boolean; sev: FindingSeverity | null; reason: string | null; ids: string[]; ev: GraphEdgeRecord["evidence"][number][] }>();
+  // One representative link per ordered subsystem pair. Keep all source IDs for inspection.
+  const ordered = [...edges].sort((a, b) => linkPriority(a) - linkPriority(b) || a.id.localeCompare(b.id));
+  for (const e of ordered) {
     const src = mappedNodeId.get(e.source_id);
     const tgt = mappedNodeId.get(e.target_id);
     if (!src || !tgt || src === tgt) continue;
-    const ak = `${src}|${tgt}|${e.type}`;
+    const ak = JSON.stringify([src, tgt, overview ? null : e.type]);
     const cur = aggMap.get(ak);
     if (cur) {
       cur.weight += e.weight; cur.count += 1; cur.isViol = cur.isViol || e.is_violation;
-      cur.sev = severityMax(cur.sev, e.severity);
+      if (cur.estimated === e.is_estimated) cur.sev = severityMax(cur.sev, e.severity);
       if (!cur.reason && e.violation_reason) cur.reason = e.violation_reason;
       cur.ids.push(e.id);
       if (cur.ev.length < 10) cur.ev.push(...e.evidence.slice(0, 2));
     } else {
-      aggMap.set(ak, { src, tgt, kind: e.type, weight: e.weight, count: 1, isViol: e.is_violation, sev: e.severity, reason: e.violation_reason, ids: [e.id], ev: [...e.evidence.slice(0, 3)] });
+      aggMap.set(ak, { src, tgt, kind: e.type, weight: e.weight, count: 1, isViol: e.is_violation, estimated: e.is_estimated, sev: e.severity, reason: e.violation_reason, ids: [e.id], ev: [...e.evidence.slice(0, 3)] });
     }
   }
   return [...aggMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([ak, a]) => ({
     id: `agg_${ak.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48)}_${a.ids[0]?.slice(0, 6) ?? "0"}`,
     source: a.src, target: a.tgt, kind: a.kind, weight: a.weight, count: a.count,
-    style: { color: a.isViol && a.sev ? VIOLATION_PALETTE[a.sev] : "#6E7781", width: edgeStrokeWidth(a.weight), dash: false, arrow: "triangle" },
-    attrs: { is_violation: a.isViol, severity: a.sev, reason: a.reason, evidence: a.ev.slice(0, 10) },
+    style: { color: a.isViol && a.sev ? (a.estimated ? "#B45309" : VIOLATION_PALETTE[a.sev]) : "#6E7781", width: edgeStrokeWidth(a.weight), dash: a.estimated && a.isViol, arrow: "triangle" },
+    attrs: { is_violation: a.isViol, is_estimated: a.estimated, severity: a.sev, reason: a.reason, evidence: a.ev.slice(0, 10) },
     underlying_edge_ids: a.ids.sort(), diff_status: null,
   }));
 }
@@ -200,8 +208,8 @@ export function scaleAndAggregateGraph(
     const dNodes = sortedNodes.map((n) => toFileDiagramNode(n, opts.colorMode));
     const dEdges = edges.map((e) => ({
       id: e.id, source: e.source_id, target: e.target_id, kind: e.type, weight: e.weight, count: 1,
-      style: { color: e.is_violation && e.severity ? VIOLATION_PALETTE[e.severity] : e.is_dynamic ? "#0969DA" : "#6E7781", width: edgeStrokeWidth(e.weight), dash: e.is_type_only || e.is_dynamic, arrow: "triangle" as const },
-      attrs: { is_violation: e.is_violation, severity: e.severity, reason: e.violation_reason, evidence: e.evidence },
+      style: { color: e.is_violation && e.severity ? (e.is_estimated ? "#B45309" : VIOLATION_PALETTE[e.severity]) : e.is_dynamic ? "#0969DA" : "#6E7781", width: edgeStrokeWidth(e.weight), dash: e.is_type_only || e.is_dynamic, arrow: "triangle" as const },
+      attrs: { is_violation: e.is_violation, is_estimated: e.is_estimated, severity: e.severity, reason: e.violation_reason, evidence: e.evidence },
       underlying_edge_ids: [e.id], diff_status: null,
     }));
     return { dNodes, dEdges, groups: [] as DiagramGroup[], notes: [] as Array<{ readonly kind: string; readonly text: string }> };
@@ -210,13 +218,13 @@ export function scaleAndAggregateGraph(
   const membersByGroup = new Map<string, GraphNodeRecord[]>();
   for (const n of sortedNodes) { const k = keyOf(n); const l = membersByGroup.get(k) ?? []; l.push(n); membersByGroup.set(k, l); }
   const { dNodes, groups, mappedNodeId } = buildGroupedNodes(membersByGroup, groupKind, new Set(opts.expandedGroups), opts.colorMode);
-  const dEdges = aggregateEdgesByGroup(edges, mappedNodeId);
+  const dEdges = aggregateEdgesByGroup(edges, mappedNodeId, Boolean(groupCfg?.separateLayers));
   return { dNodes, dEdges, groups, notes: [{ kind: "grouping", text: `showing ${dNodes.length} items representing ${sortedNodes.length} files, grouped by ${label}` }] };
 }
 
 function computeSemanticRank(n: DiagramNode, strategy: string): number {
   if (strategy === "layered_bands") {
-    const order: Record<string, number> = { presentation: 0, state: 1, api: 2, logic: 2, data: 3, shared: 4, unknown: 5 };
+    const order: Record<string, number> = { presentation: 0, state: 1, api: 2, logic: 3, data: 4, shared: 5, unknown: 6 };
     return order[String(n.attrs.layer ?? "unknown")] ?? 5;
   }
   if (strategy === "two_zones") {
@@ -267,8 +275,10 @@ export function applyDeterministicLayout(
   }
   const horizontal = strategy === "tree_lr" || strategy === "two_zones" || strategy === "flow_lr";
   const positioned: DiagramNode[] = [];
+  let y = 0;
   for (const [rank, group] of [...buckets.entries()].sort((a, b) => a[0] - b[0])) {
-    group.forEach((n, idx) => positioned.push({ ...n, position: { x: horizontal ? rank * 250 : (idx % 8) * 200, y: horizontal ? idx * 88 : rank * 160 + Math.floor(idx / 8) * 76 } }));
+    group.forEach((n, idx) => positioned.push({ ...n, position: { x: horizontal ? rank * 250 : (idx % 8) * 200, y: horizontal ? idx * 88 : y + Math.floor(idx / 8) * 96 } }));
+    y += 160 + Math.floor((group.length - 1) / 8) * 96;
   }
   return positioned.sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -282,7 +292,7 @@ export function buildStandardLegend(mode: DiagramColorMode, hasViolations: boole
           { kind: "color", label: "Critical / God", value: VIOLATION_PALETTE.critical },
         ]
       : Object.entries(LAYER_PALETTE).map(([l, hex]) => ({ kind: "color" as const, label: l, value: hex }));
-  if (hasViolations) items.push({ kind: "line", label: "Layer violation", value: VIOLATION_PALETTE.high });
+  if (hasViolations) items.push({ kind: "line", label: "Layer violation", value: VIOLATION_PALETTE.high }, { kind: "line", label: "Needs review", value: "#B45309" });
   if (hasCycles) items.push({ kind: "badge", label: "In cycle", value: "#D4A72C" });
   items.push({ kind: "badge", label: "Hub (★) · God (G)", value: "#1F2328" });
   return items;

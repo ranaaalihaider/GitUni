@@ -4,6 +4,29 @@ import { assertExportSafe, ExportSecurityError, renderDiagramDot, renderDiagramM
 import { compileGitDiagramMermaid } from "../mermaid-dsl";
 import { DiagramVerificationError, verifyDiagramDefinition } from "../verify";
 import { makeNode, makeEdge, makeRichSnapshot } from "./snapshot";
+import { applyDeterministicLayout } from "../scale-and-layout";
+
+test("overview merges parallel links with source proof and displays reviews distinctly", () => {
+  const pages = Array.from({ length: 65 }, (_, i) => makeNode(`app/p${i}/page.tsx`, { role: "page", layer: "presentation" }));
+  const db = makeNode("db/store.ts", { layer: "data" });
+  const headData = makeRichSnapshot({
+    nodes: [...pages, db],
+    edges: [
+      makeEdge("imp", pages[0]!.id, db.id),
+      makeEdge("use", pages[0]!.id, db.id, { type: "calls", is_violation: true, is_estimated: true, severity: "medium", violation_reason: "Check boundary" }),
+    ],
+  });
+  const { definition } = generateDiagramDefinition({ diagramType: "layered_architecture", headData });
+  expect(definition.edges).toHaveLength(1);
+  expect(definition.edges[0]?.underlying_edge_ids).toEqual(["imp", "use"]);
+  const code = compileGitDiagramMermaid(definition).code;
+  expect(code).toContain("REVIEW");
+  expect(code).not.toContain("VIOLATION");
+  const fileView = generateDiagramDefinition({ diagramType: "layered_architecture", headData, options: { detailLevel: "file" } });
+  const laidOut = applyDeterministicLayout(fileView.definition.nodes, fileView.definition.edges, "layered_bands");
+  const lastPage = Math.max(...laidOut.filter(n => n.attrs.layer === "presentation").map(n => n.position.y));
+  expect(laidOut.find(n => n.id === db.id)?.position.y).toBeGreaterThan(lastPage);
+});
 
 test("API flow retains UI and route stages above the file display limit", () => {
   const clients = Array.from({ length: 160 }, (_, i) =>

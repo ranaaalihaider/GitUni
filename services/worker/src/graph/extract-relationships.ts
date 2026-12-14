@@ -55,7 +55,7 @@ function recordBarrelImport(
     }
   }
   for (const real of resolved) {
-    acc.edges.push({ sourceId: filePath, targetId: real, type: target.baseType, isTypeOnly: target.isTypeOnly, isDynamic: imp.kind === "dynamic", viaBarrel: real !== target.path, evidence: { file: filePath, line: imp.line } });
+    acc.edges.push({ sourceId: filePath, targetId: real, type: target.baseType, isTypeOnly: target.isTypeOnly, isDynamic: imp.kind === "dynamic", viaBarrel: real !== target.path, meta: { imported_from: target.path }, evidence: { file: filePath, line: imp.line } });
   }
 }
 

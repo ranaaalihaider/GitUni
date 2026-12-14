@@ -137,7 +137,7 @@ describe("Weighted Static-Analysis Quality Scorecard (1-100)", () => {
     const viol = card.parameters.find((p) => p.key === "layer_violations");
     expect(viol?.rawValue).toBe(20);
     expect(viol?.rawValue).toBeLessThanOrEqual(100);
-    expect(viol?.measuredDisplay).toBe("20% (12 violations)");
+    expect(viol?.measuredDisplay).toBe("20% (12 flagged edges)");
   });
 
   it("redacts and blocks Groq gsk_ API keys from logs and exports", () => {

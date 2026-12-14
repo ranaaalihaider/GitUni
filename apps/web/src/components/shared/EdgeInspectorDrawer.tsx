@@ -32,7 +32,7 @@ export function EdgeInspectorDrawer({ edge, onClose, onOpenEvidence }: { readonl
         <div className="px-5 py-4 border-b border-outline-variant bg-surface flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone={edge.is_violation ? "error" : "secondary"}>{edge.type}</Badge>
+              <Badge tone={edge.is_violation ? (edge.is_estimated ? "warning" : "error") : "secondary"}>{edge.type}</Badge>
               <Badge tone="neutral">weight {edge.weight}</Badge>
               {edge.is_type_only ? <Badge tone="neutral">type-only</Badge> : null}
               {edge.is_dynamic ? <Badge tone="neutral">dynamic</Badge> : null}
@@ -44,7 +44,7 @@ export function EdgeInspectorDrawer({ edge, onClose, onOpenEvidence }: { readonl
           <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close edge inspector"><X className="w-4 h-4" /></Button>
         </div>
         <div className="p-5 overflow-y-auto flex-1 space-y-5">
-          {edge.is_violation ? <Alert tone="error"><strong>{edge.violation_type} ({edge.severity}):</strong> {edge.violation_reason}</Alert> : null}
+          {edge.is_violation ? <Alert tone={edge.is_estimated ? "warning" : "error"}><strong>{edge.is_estimated ? "Review" : "Violation"} · {edge.violation_type} ({edge.severity}):</strong> {edge.violation_reason}</Alert> : null}
           <div className="text-body-sm space-y-1.5">
             <div className="flex justify-between py-1 border-b border-outline-variant/60"><span className="text-on-surface-variant">Crosses folder / feature</span><span className="font-mono">{edge.crosses_folder ? "Yes" : "No"} / {edge.crosses_feature ? "Yes" : "No"}</span></div>
             <div className="flex justify-between py-1 border-b border-outline-variant/60"><span className="text-on-surface-variant">Edge ID</span><span className="font-mono">{edge.id}</span></div>

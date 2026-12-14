@@ -78,6 +78,7 @@ export interface DiagramEdge {
   };
   readonly attrs: {
     readonly is_violation: boolean;
+    readonly is_estimated?: boolean;
     readonly severity: FindingSeverity | null;
     readonly reason: string | null;
     readonly evidence: readonly EdgeEvidenceItem[];

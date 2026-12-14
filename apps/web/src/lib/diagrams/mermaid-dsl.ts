@@ -68,7 +68,7 @@ function formatFlowEdgeCaption(def: DiagramDefinitionV1, e: DiagramEdge): string
     else if (e.kind === "db_access") base = "DB Query";
   }
   const diffPrefix = e.diff_status === "added" ? "+ " : e.diff_status === "removed" ? "− " : e.diff_status === "modified" ? "~ " : "";
-  const violTag = e.attrs.is_violation && e.attrs.severity ? " · VIOLATION" : "";
+  const violTag = e.attrs.is_violation ? (e.attrs.is_estimated ? " · REVIEW" : " · VIOLATION") : "";
   const countSuffix = e.count > 1 ? ` x${e.count}` : "";
   return cleanText(`${diffPrefix}${base}${countSuffix}${violTag}`, 32);
 }
@@ -78,6 +78,7 @@ function resolveFlowLinkStyle(def: DiagramDefinitionV1, e: DiagramEdge): string 
   if (e.diff_status === "removed") return "stroke:#DC2626,stroke-width:3px,stroke-dasharray:6 4";
   if (e.diff_status === "modified") return "stroke:#D97706,stroke-width:2.5px";
   if (e.diff_status === "unchanged") return "stroke:#94A3B8,stroke-width:1.2px";
+  if (e.attrs.is_violation && e.attrs.is_estimated) return "stroke:#B45309,stroke-width:2px,stroke-dasharray:5 3";
   if (e.attrs.is_violation || def.diagram_type === "circular_dependency") return "stroke:#DC2626,stroke-width:2.5px";
   return null;
 }

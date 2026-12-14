@@ -142,6 +142,11 @@ function handlePropertyCall(node: ts.CallExpression, propExpr: ts.PropertyAccess
   const rootName = getRootIdentifier(propExpr);
   const binding = rootName ? ctx.bindings.get(rootName) : undefined;
   if (!binding) return;
+  if (method === "bind" && binding.targetFile && ctx.serverActionFiles.has(binding.targetFile) && !binding.isTypeOnly) {
+    ctx.edges.push({ sourceId: ctx.filePath, targetId: binding.targetFile, type: "server_action_call", isTypeOnly: false,
+      isDynamic: false, viaBarrel: false, evidence: { file: ctx.filePath, line }, meta: { bound: true } });
+    return;
+  }
   const isDb = binding.isDbPackage || binding.isBaasPackage || Boolean(binding.targetFile && ctx.dbExportingFiles.has(binding.targetFile));
   if (isDb && DB_METHODS.has(method)) {
     const orm = databaseKind(binding, ctx);
@@ -167,6 +172,16 @@ function handleCallExpression(node: ts.CallExpression, ctx: FileUsageContext): v
   if (handleApiCallExpr(node, ctx)) return;
   if (ts.isIdentifier(node.expression)) handleIdentifierCall(node, node.expression.text, line, ctx);
   else if (ts.isPropertyAccessExpression(node.expression)) handlePropertyCall(node, node.expression, line, ctx);
+}
+
+function handleActionProp(node: ts.JsxAttribute, ctx: FileUsageContext) {
+  if (!ts.isIdentifier(node.name) || !["action", "formAction"].includes(node.name.text)) return;
+  const value = node.initializer;
+  if (!value || !ts.isJsxExpression(value) || !value.expression || !ts.isIdentifier(value.expression)) return;
+  const binding = ctx.bindings.get(value.expression.text);
+  if (!binding?.targetFile || binding.isTypeOnly || !ctx.serverActionFiles.has(binding.targetFile)) return;
+  ctx.edges.push({ sourceId: ctx.filePath, targetId: binding.targetFile, type: "server_action_call", isTypeOnly: false,
+    isDynamic: false, viaBarrel: false, evidence: { file: ctx.filePath, line: lineOf(ctx.sf, node) }, meta: { form: true } });
 }
 
 function handleJsxAndHeritage(node: ts.Node, ctx: FileUsageContext): void {
@@ -201,6 +216,7 @@ function handleJsxAndHeritage(node: ts.Node, ctx: FileUsageContext): void {
 export function extractAstUsageEdges(ctx: FileUsageContext): void {
   function visit(node: ts.Node): void {
     if (ts.isCallExpression(node)) handleCallExpression(node, ctx);
+    else if (ts.isJsxAttribute(node)) handleActionProp(node, ctx);
     else handleJsxAndHeritage(node, ctx);
     ts.forEachChild(node, visit);
   }
@@ -212,22 +228,45 @@ const DB_CLIENT_FACTORY_CALLS = new Set([
   "drizzle", "createClient", "createServerClient", "createBrowserClient", "createConnection",
 ]);
 
-function isDbClientInitializer(sf: ts.SourceFile): boolean {
-  let found = false;
-  function check(n: ts.Node): void {
-    if (found) return;
-    if (ts.isNewExpression(n)) {
-      const name = ts.isIdentifier(n.expression) ? n.expression.text : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : "";
-      if (DB_CLIENT_FACTORY_CALLS.has(name)) { found = true; return; }
-    }
-    if (ts.isCallExpression(n)) {
-      const name = ts.isIdentifier(n.expression) ? n.expression.text : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : "";
-      if (DB_CLIENT_FACTORY_CALLS.has(name)) { found = true; return; }
-    }
-    ts.forEachChild(n, check);
+function isFactoryResult(node: ts.Expression | undefined, clients: Set<string>): boolean {
+  if (!node) return false;
+  if (ts.isIdentifier(node)) return clients.has(node.text);
+  if (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node)) return isFactoryResult(node.expression, clients);
+  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return returnsClient(node.body, clients);
+  if (!ts.isNewExpression(node) && !ts.isCallExpression(node)) return false;
+  const target = node.expression;
+  return DB_CLIENT_FACTORY_CALLS.has(ts.isIdentifier(target) ? target.text : ts.isPropertyAccessExpression(target) ? target.name.text : "");
+}
+
+function returnsClient(body: ts.ConciseBody, globals: Set<string>) {
+  if (!ts.isBlock(body)) return isFactoryResult(body, globals);
+  const locals = new Set(globals);
+  for (const statement of body.statements) {
+    if (ts.isVariableStatement(statement)) collectClients(statement, locals);
+    if (ts.isReturnStatement(statement) && isFactoryResult(statement.expression, locals)) return true;
   }
-  ts.forEachChild(sf, check);
-  return found;
+  return false;
+}
+
+function collectClients(stmt: ts.VariableStatement, clients: Set<string>) {
+  for (const decl of stmt.declarationList.declarations) {
+    if (ts.isIdentifier(decl.name) && isFactoryResult(decl.initializer, clients)) clients.add(decl.name.text);
+  }
+}
+
+function exportsClient(sf: ts.SourceFile) {
+  const clients = new Set<string>();
+  for (const stmt of sf.statements) if (ts.isVariableStatement(stmt)) collectClients(stmt, clients);
+  for (const stmt of sf.statements) {
+    if (ts.isExportAssignment(stmt) && isFactoryResult(stmt.expression, clients)) return true;
+    if (ts.isExportDeclaration(stmt) && !stmt.moduleSpecifier && stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+      if (stmt.exportClause.elements.some(e => clients.has((e.propertyName ?? e.name).text))) return true;
+    }
+    if (!ts.canHaveModifiers(stmt) || !ts.getModifiers(stmt)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    if (ts.isFunctionDeclaration(stmt) && stmt.body && returnsClient(stmt.body, clients)) return true;
+    if (ts.isVariableStatement(stmt) && stmt.declarationList.declarations.some(d => ts.isIdentifier(d.name) && clients.has(d.name.text))) return true;
+  }
+  return false;
 }
 
 export function detectFileSignals(sf: ts.SourceFile, importedPackages: ReadonlySet<string>, runtimePackages?: ReadonlySet<string>): {
@@ -248,21 +287,16 @@ export function detectFileSignals(sf: ts.SourceFile, importedPackages: ReadonlyS
   let browserFactory = false;
   let definesContext = false;
   let hasJsx = false;
-  let hasExportStmt = false;
 
   function scan(node: ts.Node): void {
     if (usesBaasClient && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "createBrowserClient") browserFactory = true;
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) hasJsx = true;
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "createContext") definesContext = true;
     if (ts.isPropertyAccessExpression(node) && node.name.text === "createContext") definesContext = true;
-    if (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
-      if (ts.isVariableStatement(node) || ts.isFunctionDeclaration(node)) hasExportStmt = true;
-    }
-    if (ts.isExportAssignment(node) || ts.isExportDeclaration(node)) hasExportStmt = true;
     ts.forEachChild(node, scan);
   }
   ts.forEachChild(sf, scan);
-  const exportsDbClient = (usesDirectDbClient || usesBaasClient) && hasExportStmt && isDbClientInitializer(sf);
+  const exportsDbClient = (usesDirectDbClient || usesBaasClient) && exportsClient(sf);
   return { browserFactory, exportsDbClient, usesDirectDbClient, usesBaasClient, hasValidationLib, definesContext, hasJsx, serverOnlyMarkers };
 }
 

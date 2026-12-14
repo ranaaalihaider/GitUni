@@ -14,7 +14,7 @@ import { buildSemanticExportIndex, isInferredTypeOnlyImport } from "./semantic.t
 import { buildDependencyGraph, type BuiltDependencyGraph } from "../graph/build-graph.ts";
 import { scanRepositorySecrets } from "../security/scan-secrets.ts";
 
-export const EXTRACTOR_VERSION = "1.2.0";
+export const EXTRACTOR_VERSION = "1.3.0";
 
 export class StaticAnalysisError extends Error {
   readonly code: string;
@@ -212,6 +212,11 @@ export function analyzeLocalDirectory(repoRoot: string): StaticAnalysisOutput {
   });
   const secretFindings = scanRepositorySecrets(repoRoot, [...bundles, ...discovery.fixtureFiles.map(parseSourceBundle)]);
   const allFindings = [...secretFindings, ...smells.findings, ...dependencyGraph.findings];
+  if (discovery.architecture.invalid) allFindings.push({
+    source_module: 4, category: "architecture", severity: "info", rule_id: "AR-CONFIG",
+    title: "Invalid architecture configuration", path: "package.json", line_start: 1, line_end: 1,
+    message: "Check gituni.architecture in package.json. Default rules were used.", estimated: false, evidence: {},
+  });
   const combinedConfigHash = `${config.configHash.slice(0, 32)}${dependencyGraph.configHashPart.slice(0, 32)}`;
 
   return {

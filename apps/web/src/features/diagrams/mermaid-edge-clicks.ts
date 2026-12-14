@@ -9,6 +9,7 @@ export interface HoveredEdgeInfo {
   readonly kind: string;
   readonly label?: string;
   readonly isViolation?: boolean;
+  readonly estimated?: boolean;
 }
 
 interface BoundEdgeItem<T> {
@@ -214,7 +215,7 @@ function bindUnifiedEdges<T>(opts: {
   paths.forEach((pathEl, idx) => {
     const item = items[idx];
     if (!item) return;
-    const tag = item.info.isViolation ? "VIOLATION · " : "";
+    const tag = item.info.isViolation ? (item.info.estimated ? "REVIEW · " : "VIOLATION · ") : "";
     const tip = `${tag}FROM: ${item.info.source}  ──[${item.info.label ?? item.info.kind}]──▶  TO: ${item.info.target} · Click for source proof`;
     pathEl.style.cursor = "pointer";
     addSvgTitle(pathEl, tip);
@@ -264,7 +265,7 @@ export function bindMermaidEdgeClicks(opts: {
     info: {
       source: edge.source, target: edge.target, kind: edge.kind,
       label: typeof edge.attrs.label === "string" ? edge.attrs.label : edge.kind,
-      isViolation: Boolean(edge.attrs.is_violation),
+      isViolation: Boolean(edge.attrs.is_violation), estimated: edge.attrs.is_estimated,
     },
   }));
   bindUnifiedEdges({ host: opts.host, items, toolModeRef: opts.toolModeRef, onSelect: opts.onSelectEdge, onHover: opts.onHoverEdge });
@@ -283,7 +284,7 @@ export function bindGitDiagramEdgeClicks(opts: {
     targetMermaidId: edge.targetMermaidId,
     info: {
       source: edge.sourceLabel, target: edge.targetLabel, kind: edge.kind,
-      label: edge.label, isViolation: edge.isViolation,
+      label: edge.label, isViolation: edge.isViolation, estimated: edge.estimated,
     },
   }));
   bindUnifiedEdges({ host: opts.host, items, toolModeRef: opts.toolModeRef, onSelect: opts.onSelectEdge, onHover: opts.onHoverEdge });

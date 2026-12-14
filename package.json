@@ -1,6 +1,11 @@
 {
   "name": "gituni-monorepo",
   "private": true,
+  "gituni": {
+    "architecture": {
+      "compositionRoots": ["apps/web/src/features/explore/"]
+    }
+  },
   "workspaces": [
     "apps/*",
     "packages/*",

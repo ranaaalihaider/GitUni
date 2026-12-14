@@ -54,7 +54,9 @@ function FindingDetailRow({ finding, onOpenEvidence }: { readonly finding: Findi
           <span className="font-mono text-xs font-semibold text-on-surface-variant">{finding.rule_id}</span>
           {finding.line_start ? <span className="px-1.5 py-0.5 rounded bg-surface border border-outline-variant font-mono text-[11px] text-on-surface">L{finding.line_start}</span> : null}
           {redacted ? <Badge tone="neutral" mono>{redacted}</Badge> : null}
-          {finding.estimated ? <Badge tone="warning">≈ Estimated</Badge> : null}
+          {finding.category === "layering" ? (
+            <Badge tone={finding.estimated ? "warning" : "error"}>{finding.estimated ? "Needs review" : "Rule violation"}</Badge>
+          ) : finding.estimated ? <Badge tone="warning">≈ Estimated</Badge> : null}
         </div>
         <h4 className="font-title text-title-sm text-on-surface">{finding.title}</h4>
         <p className="text-body-sm text-on-surface-variant">{finding.message}</p>

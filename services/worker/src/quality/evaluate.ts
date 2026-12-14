@@ -7,7 +7,7 @@ import type {
   RepoMetricsSummary,
 } from "@gituni/contracts";
 
-export const QUALITY_EVALUATOR_VERSION = "1.1.0";
+export const QUALITY_EVALUATOR_VERSION = "1.2.0";
 
 export interface EvaluateQualityInput {
   readonly repoMetrics: RepoMetricsSummary;
@@ -70,12 +70,12 @@ function buildArchitectureAndComplexitySpecs(m: RepoMetricsSummary, rv: Readonly
   const hasCycleRatio = Number.isFinite(rv.files_in_cycles_ratio) && (m.cycleCount === 0 || Number(rv.files_in_cycles_ratio) > 0);
   const rawCyclePct = hasCycleRatio ? Number(rv.files_in_cycles_ratio) * 100 : 0;
   const cyclePct = Number(Math.min(100, Math.max(0, rawCyclePct)).toFixed(2));
-  const violLabel = violTotal === 1 ? "1 violation" : `${violTotal} violations`;
+  const violLabel = violTotal === 1 ? "1 flagged edge" : `${violTotal} flagged edges`;
   const cycleLabel = m.cycleCount === 1 ? "1 cycle" : `${m.cycleCount} cycles`;
   return [
     {
-      key: "layer_violations", name: "Architectural Layer Violations", category: "Architecture",
-      source: "Robert C. Martin — Clean Architecture (2017)", normalRange: "0% violating edges", poorThreshold: "≥ 15% violating edges",
+      key: "layer_violations", name: "Flagged layer dependencies (including reviews)", category: "Architecture",
+      source: "Robert C. Martin — Clean Architecture (2017)", normalRange: "0% flagged edges", poorThreshold: "≥ 15% flagged edges",
       exempt: !hasEdges, measuredDisplay: hasEdges ? `${violPct}% (${violLabel})` : "No measured edge ratio", rawValue: violPct, subScore: scoreLowerIsBetter(violPct, 0, 15), baseWeightPercent: 16,
     },
     {

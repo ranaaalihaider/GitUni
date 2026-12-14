@@ -76,7 +76,6 @@ function detectEntryPointAndRole(ctx: {
   const base = path.posix.basename(ctx.file.path, ctx.file.ext);
   const routerHit = detectRouterRole(ctx.file.path, base);
   if (routerHit) return routerHit;
-  if (ctx.file.isExecutable) return { isEntryPoint: true, role: "other" };
   if (ctx.directive === "use server") return { isEntryPoint: true, role: "server_action" };
   if (ctx.hasHook && !ctx.hasComponent) return { isEntryPoint: false, role: "hook" };
   if (ctx.hasComponent) return { isEntryPoint: false, role: "component" };
@@ -186,7 +185,7 @@ export function parseSourceBundle(file: DiscoveredFile): ParsedFileBundle {
   const hasComponent = /<[A-Z][A-Za-z0-9]*|<[a-z]+\b[^>]*>|<>/.test(sourceText) && (file.ext === ".tsx" || file.ext === ".jsx");
   const hasHook = /export\s+(?:async\s+)?(?:function|const)\s+use[A-Z]/.test(sourceText);
   const onlyTypes = sourceFile.statements.length > 0 && sourceFile.statements.every((s) => ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s) || ts.isEnumDeclaration(s) || ts.isImportDeclaration(s));
-  const { isEntryPoint, role } = detectEntryPointAndRole({ file, directive, hasComponent, hasHook, onlyTypes });
+  const { isEntryPoint: frameworkEntry, role } = detectEntryPointAndRole({ file, directive, hasComponent, hasHook, onlyTypes });
 
-  return { file, sourceText, contentHash, sourceFile, parseStatus, directive, isBarrel, isEntryPoint, role, imports, exportCount, unusedImportLines };
+  return { file, sourceText, contentHash, sourceFile, parseStatus, directive, isBarrel, isEntryPoint: frameworkEntry || Boolean(file.isExecutable), role, imports, exportCount, unusedImportLines };
 }

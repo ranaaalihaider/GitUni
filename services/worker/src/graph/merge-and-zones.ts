@@ -10,7 +10,7 @@ import type { ParsedFileBundle } from "../parse/extract-file.ts";
 import type { FileGraphMeta, RawRelationshipEdge, RawUnresolvedItem } from "./types.ts";
 
 function featureBucketOf(filePath: string): string | null {
-  const m = /(?:^|\/)(?:src\/)?features\/([^/]+)\//.exec(filePath);
+  const m = /^(.*?\bfeatures\/[^/]+)\//.exec(filePath);
   return m?.[1] ?? null;
 }
 

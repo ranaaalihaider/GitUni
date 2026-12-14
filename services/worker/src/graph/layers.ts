@@ -49,7 +49,17 @@ function detectContentSignal(file: Omit<FileMetricRecord, "snapshot_id">, meta: 
   if (meta?.definesContext) return { layer: "state", reason: "content: defines React Context" };
   if (file.role === "hook") return { layer: "state", reason: "content: exports custom React hook" };
   if (file.role === "type_definition") return { layer: "shared", reason: "content: pure TypeScript type definitions" };
+  return detectBackendSignal(file, meta);
+}
+
+function detectBackendSignal(file: Omit<FileMetricRecord, "snapshot_id">, meta: FileGraphMeta | undefined): LayerSignal | null {
   if (meta?.exportsDbClient) return { layer: "data", reason: "content: exports database client instance" };
+  if (/(?:^|\/)(?:contracts|types|dto|dtos)\//i.test(file.path) && !meta?.usesDirectDbClient && !meta?.usesBaasClient) {
+    return { layer: "shared", reason: "pattern: shared contracts or type definitions" };
+  }
+  if (file.is_entry_point && (file.role === "other" || file.role === "service")) {
+    return { layer: "logic", reason: "application entry point" };
+  }
   const patternHit = detectArchitecturalPatternSignal(file, meta);
   if (patternHit) return patternHit;
   if (meta?.usesDirectDbClient && file.role !== "util") {

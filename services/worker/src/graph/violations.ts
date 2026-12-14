@@ -1,3 +1,4 @@
+import { compositionPairs, matchesPath, type ArchitecturePolicy } from "./architecture-policy.ts";
 import path from "node:path";
 import type { FileMetricRecord, FindingRecord, FindingSeverity, GraphEdgeRecord, GraphLayer } from "@gituni/contracts";
 import type { ViolationsYamlConfig } from "./config.ts";
@@ -11,13 +12,6 @@ export interface ViolationEvalResult {
   readonly unratedEdgeCount: number;
   readonly weightedViolationRatio: number;
   readonly totalsBySeverity: Readonly<Record<FindingSeverity, number>>;
-}
-
-const SEV_ORDER: readonly FindingSeverity[] = ["info", "low", "medium", "high", "critical"];
-
-function downgradeSeverity(sev: FindingSeverity): FindingSeverity {
-  const idx = SEV_ORDER.indexOf(sev);
-  return SEV_ORDER[Math.max(1, idx - 1)] ?? "low";
 }
 
 function isFeaturePublicIndex(targetPath: string, isBarrel: boolean): boolean {
@@ -34,7 +28,7 @@ function checkContentViolations(
 ): { readonly type: string; readonly severity: FindingSeverity; readonly reason: string } | null {
   if (edge.type === "api_call" || edge.type === "server_action_call") return null;
   const isDbTarget = edge.type === "db_access" || Boolean(meta.tgt?.exportsDbClient);
-  if (srcFile.directive === "use client" && isDbTarget && !edge.is_type_only) {
+  if ((srcFile.directive === "use client" || meta.src?.executionZone === "client") && isDbTarget && !edge.is_type_only) {
     if (edge.meta.orm === "supabase" || meta.src?.usesBaasClient) {
       return { type: "CLIENT_BAAS_ACCESS", severity: meta.cfg.content_rules.client_baas_sdk_severity, reason: `Client file ${srcFile.path} calls BaaS SDK directly.` };
     }
@@ -50,30 +44,68 @@ function isBrowserFactory(meta: FileGraphMeta | undefined) {
   return meta?.browserFactory && !meta.usesDirectDbClient && !meta.serverOnlyMarkers.length && meta.exportsDbClient;
 }
 
-function evaluateEdgeViolation(params: {
+type FileRow = Omit<FileMetricRecord, "snapshot_id">;
+interface RuleContext {
   readonly edge: GraphEdgeRecord;
-  readonly srcFile: Omit<FileMetricRecord, "snapshot_id">;
-  readonly srcMeta: FileGraphMeta | undefined;
-  readonly tgtMeta: FileGraphMeta | undefined;
-  readonly tgtIsBarrel: boolean;
+  readonly srcFile: FileRow;
+  readonly target?: FileRow;
+  readonly srcMeta?: FileGraphMeta;
+  readonly tgtMeta?: FileGraphMeta;
   readonly srcLayer: GraphLayer;
   readonly tgtLayer: GraphLayer;
   readonly cfg: ViolationsYamlConfig;
-}): { readonly type: string; readonly severity: FindingSeverity; readonly reason: string } | null {
-  // Importing a browser SDK factory does not establish a direct database query.
-  if (isBrowserFactory(params.tgtMeta) &&
-      params.srcFile.directive === "use client" && params.edge.type !== "db_access") return null;
-  const contentHit = checkContentViolations(params.edge, params.srcFile, params.srcLayer, { src: params.srcMeta, tgt: params.tgtMeta, cfg: params.cfg });
-  if (contentHit) return contentHit;
-  if (params.edge.crosses_feature && !isFeaturePublicIndex(params.edge.target_id, params.tgtIsBarrel)) {
-    const sev = params.edge.is_type_only ? downgradeSeverity(params.cfg.content_rules.feature_internals_severity) : params.cfg.content_rules.feature_internals_severity;
-    return { type: "FEATURE_INTERNALS", severity: sev, reason: `${params.srcFile.path} imports internal file ${params.edge.target_id} across feature boundary.` };
+  readonly policy: ArchitecturePolicy;
+  readonly composed: boolean;
+}
+interface Hit {
+  readonly type: string;
+  readonly severity: FindingSeverity;
+  readonly reason: string;
+  readonly estimated?: boolean;
+}
+
+function checkFeature(p: RuleContext): Hit | null {
+  const { edge, policy } = p;
+  if (!edge.crosses_feature || isFeaturePublicIndex(edge.target_id, Boolean(p.target?.is_barrel))) return null;
+  const via = edge.meta.imported_from;
+  if (edge.via_barrel && typeof via === "string" && (isFeaturePublicIndex(via, true) || matchesPath(via, policy.featurePublicPaths))) return null;
+  if (matchesPath(edge.source_id, policy.compositionRoots) || matchesPath(edge.target_id, policy.featurePublicPaths)) return null;
+  if (p.composed && (edge.type === "renders" || edge.type === "imports_runtime")) return null;
+  return { type: "FEATURE_INTERNALS", severity: p.cfg.content_rules.feature_internals_severity,
+    estimated: policy.featureBoundaries !== "strict",
+    reason: `${edge.source_id} depends on ${edge.target_id} across a feature boundary.` };
+}
+
+function serverComponentReadsData(p: RuleContext) {
+  if (p.srcMeta?.executionZone !== "server" || p.srcLayer !== "presentation") return false;
+  if (p.tgtLayer !== "data" && p.edge.type !== "db_access") return false;
+  return p.srcFile.role === "component" || /(?:^|\/)app\//.test(p.srcFile.path);
+}
+
+function frameworkBoundary(p: RuleContext) {
+  if (p.edge.is_type_only || p.edge.type === "api_call" || p.edge.type === "server_action_call") return true;
+  return p.target?.role === "server_action" && p.target.directive === "use server";
+}
+
+function evaluateEdgeViolation(p: RuleContext): Hit | null {
+  const { edge, srcFile, srcLayer, tgtLayer, policy } = p;
+  if (frameworkBoundary(p)) return null;
+  if (p.srcMeta?.executionZone === "client" && p.tgtMeta?.serverOnlyMarkers.includes("server-only")) {
+    return { type: "CLIENT_SERVER_ONLY", severity: "high", reason: `${edge.source_id} imports server-only module ${edge.target_id}.` };
   }
-  if (params.srcLayer === "unknown" || params.tgtLayer === "unknown") return null;
-  if ((params.edge.type === "api_call" || params.edge.type === "server_action_call") && (params.srcLayer === "presentation" || params.srcLayer === "state") && params.tgtLayer === "api") return null;
-  const cell = params.cfg.matrix[params.srcLayer]?.[params.tgtLayer];
+  if (isBrowserFactory(p.tgtMeta) && p.srcMeta?.executionZone === "client") return null;
+  const serverRead = serverComponentReadsData(p);
+  if (!serverRead || policy.serverComponentData !== "allow") {
+    const hit = checkContentViolations(edge, srcFile, srcLayer, { src: p.srcMeta, tgt: p.tgtMeta, cfg: p.cfg });
+    if (hit) return { ...hit, estimated: serverRead ? policy.serverComponentData === "review" : hit.type !== "CLIENT_DB_ACCESS" };
+  }
+  const feature = checkFeature(p);
+  if (feature) return feature;
+  if (serverRead && policy.serverComponentData === "allow") return null;
+  const cell = p.cfg.matrix[srcLayer]?.[tgtLayer];
   if (!cell) return null;
-  return { type: cell.type, severity: params.edge.is_type_only ? downgradeSeverity(cell.severity) : cell.severity, reason: `${params.srcLayer} file ${params.srcFile.path} depends on ${params.tgtLayer} file ${params.edge.target_id} (${cell.type}).` };
+  return { ...cell, estimated: !serverRead || policy.serverComponentData === "review",
+    reason: `${srcLayer} file ${edge.source_id} depends on ${tgtLayer} file ${edge.target_id} (${cell.type}).` };
 }
 
 function recordFileViolation(
@@ -126,40 +158,73 @@ function detectMixedHandlers(params: {
   }
 }
 
-export function evaluateLayerViolations(params: {
-  readonly files: readonly Omit<FileMetricRecord, "snapshot_id">[];
+interface Evaluation {
+  readonly files: readonly FileRow[];
   readonly edges: readonly GraphEdgeRecord[];
   readonly layersByPath: ReadonlyMap<string, GraphLayer>;
   readonly fileMetaByPath: ReadonlyMap<string, FileGraphMeta>;
+  readonly zones: ReadonlyMap<string, FileGraphMeta["executionZone"]>;
   readonly cfg: ViolationsYamlConfig;
-}): ViolationEvalResult {
-  const fileByPath = new Map(params.files.map((f) => [f.path, f]));
+  readonly policy: ArchitecturePolicy;
+}
+
+function collectHits(p: Evaluation) {
+  const files = new Map(p.files.map(f => [f.path, f]));
+  const composed = compositionPairs(p.edges, p.policy);
+  const groups = new Map<string, { hit: Hit; edges: GraphEdgeRecord[] }>();
+  let ratedEdgeCount = 0;
+  for (const edge of p.edges) {
+    const srcFile = files.get(edge.source_id);
+    if (!srcFile || srcFile.is_test || srcFile.is_config || edge.meta.factual_barrel_hop || edge.type === "route_wraps" || edge.type === "external_use") continue;
+    const srcLayer = p.layersByPath.get(edge.source_id) ?? "unknown";
+    const src = p.fileMetaByPath.get(edge.source_id);
+    ratedEdgeCount++;
+    const hit = evaluateEdgeViolation({
+      edge, srcFile, srcLayer, target: files.get(edge.target_id),
+      srcMeta: src && { ...src, executionZone: p.zones.get(edge.source_id) ?? "unknown" },
+      tgtMeta: p.fileMetaByPath.get(edge.target_id), tgtLayer: p.layersByPath.get(edge.target_id) ?? "unknown",
+      policy: p.policy, cfg: p.cfg, composed: composed.has(JSON.stringify([edge.source_id, edge.target_id])),
+    });
+    if (!hit) continue;
+    const key = JSON.stringify([edge.source_id, edge.target_id, hit.type]);
+    const group = groups.get(key) ?? { hit, edges: [] };
+    group.edges.push(edge);
+    groups.set(key, group);
+  }
+  return { groups, ratedEdgeCount, unratedEdgeCount: p.edges.length - ratedEdgeCount };
+}
+
+function makeFinding(hit: Hit, edges: GraphEdgeRecord[], weight: number): FindingRecord {
+  const first = edges[0]!;
+  const lines = edges.flatMap(e => e.evidence).sort((a,b) => a.line - b.line).slice(0, 10);
+  return {
+    source_module: 4, rule_id: `AR-VIOL-${hit.type}`, category: "layering", severity: hit.severity,
+    title: `${hit.estimated ? "Review" : "Violation"}: ${hit.type}`, message: hit.reason,
+    path: first.source_id, line_start: lines[0]?.line ?? 1, line_end: lines[0]?.line ?? 1,
+    estimated: Boolean(hit.estimated),
+    evidence: { files: [first.source_id, first.target_id], edges: edges.map(e => e.id), lines,
+      metric: { name: hit.type, value: weight, threshold: 0, source: "GitUni architecture policy" } },
+  };
+}
+
+export function evaluateLayerViolations(params: Evaluation): ViolationEvalResult {
   const perFile = new Map<string, { count: number; score: number; critical: number; high: number; medLow: number }>();
   const totals: Record<FindingSeverity, number> = { info: 0, low: 0, medium: 0, high: 0, critical: 0 };
   const findings: FindingRecord[] = [];
-  let ratedEdgeCount = 0;
-  let unratedEdgeCount = 0;
-
-  const updatedEdges = params.edges.map((edge) => {
-    const srcFile = fileByPath.get(edge.source_id);
-    if (!srcFile || srcFile.is_test || srcFile.is_config || edge.meta.factual_barrel_hop || edge.type === "route_wraps" || edge.type === "external_use") {
-      unratedEdgeCount += 1;
-      return edge;
-    }
-    const srcLayer = params.layersByPath.get(edge.source_id) ?? "unknown";
-    const tgtLayer = params.layersByPath.get(edge.target_id) ?? "unknown";
-    if (srcLayer === "unknown" && edge.type !== "db_access") { unratedEdgeCount += 1; return edge; }
-    ratedEdgeCount += 1;
-    const hit = evaluateEdgeViolation({ edge, srcFile, srcMeta: params.fileMetaByPath.get(edge.source_id), tgtMeta: params.fileMetaByPath.get(edge.target_id), tgtIsBarrel: Boolean(fileByPath.get(edge.target_id)?.is_barrel), srcLayer, tgtLayer, cfg: params.cfg });
-    if (!hit) return edge;
+  const { groups, ratedEdgeCount, unratedEdgeCount } = collectHits(params);
+  const marked = new Map<string, GraphEdgeRecord>();
+  for (const { hit, edges } of groups.values()) {
+    // Keep the whole dependency graph, but flag the strongest evidence once.
+    const edge = edges.find(e => !e.type.startsWith("imports_")) ?? edges[0]!;
     const w = params.cfg.severity_weights[hit.severity] ?? 1;
-    totals[hit.severity] += 1;
+    totals[hit.severity]++;
     recordFileViolation(perFile, edge.source_id, hit.severity, w);
-    findings.push({ source_module: 4, rule_id: `AR-VIOL-${hit.type}`, category: "layering", severity: hit.severity, title: `Layer violation: ${hit.type}`, message: hit.reason, path: edge.source_id, line_start: edge.evidence[0]?.line ?? 1, line_end: edge.evidence[0]?.line ?? 1, estimated: false, evidence: { files: [edge.source_id, edge.target_id], edges: [edge.id], lines: edge.evidence.slice(0, 5), metric: { name: hit.type, value: w, threshold: 0, source: "GitUni violations.yaml" } } });
-    return { ...edge, is_violation: true, violation_type: hit.type, severity: hit.severity, violation_reason: hit.reason };
-  });
-
-  detectMixedHandlers({ files: params.files, layersByPath: params.layersByPath, fileMetaByPath: params.fileMetaByPath, edges: updatedEdges, cfg: params.cfg, perFile, totals, findings });
+    findings.push(makeFinding(hit, edges, w));
+    marked.set(edge.id, { ...edge, is_violation: true, violation_type: hit.type,
+      is_estimated: Boolean(hit.estimated || edge.is_estimated), severity: hit.severity, violation_reason: hit.reason });
+  }
+  const updatedEdges = params.edges.map(edge => marked.get(edge.id) ?? edge);
   const totalScore = [...perFile.values()].reduce((s, v) => s + v.score, 0);
+  detectMixedHandlers({ files: params.files, layersByPath: params.layersByPath, fileMetaByPath: params.fileMetaByPath, edges: updatedEdges, cfg: params.cfg, perFile, totals, findings });
   return { edges: updatedEdges, findings, perFileStats: perFile, ratedEdgeCount, unratedEdgeCount, weightedViolationRatio: Number((totalScore / Math.max(1, ratedEdgeCount)).toFixed(6)), totalsBySeverity: totals };
 }

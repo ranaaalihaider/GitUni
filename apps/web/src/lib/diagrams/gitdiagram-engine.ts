@@ -2,7 +2,7 @@ import type { FindingSeverity, GraphEdgeRecord, GraphNodeRecord } from "@gituni/
 import type { DiagramSnapshotData } from "./types";
 import { collectArchitecturalSignals, smartSubsystemBucket } from "./arch-patterns";
 
-export const GITDIAGRAM_ENGINE_VERSION = "3.2.0";
+export const GITDIAGRAM_ENGINE_VERSION = "3.3.0";
 
 export interface GitDiagramEdgeMeta {
   readonly id: string;
@@ -13,6 +13,7 @@ export interface GitDiagramEdgeMeta {
   readonly kind: string;
   readonly label: string;
   readonly isViolation: boolean;
+  readonly estimated?: boolean;
   readonly violationType: string | null;
   readonly severity: FindingSeverity | null;
   readonly reason: string | null;
@@ -96,29 +97,30 @@ function appendCollapsedDbEdges(opts: {
   readonly edgeEvidence: GitDiagramEdgeMeta[];
 }): void {
   const { edges, fileToId, dbLabel, lines, edgeEvidence } = opts;
-  const bySource = new Map<string, { models: Set<string>; violation: boolean; sev: FindingSeverity | null; reason: string | null; ev: Array<{ file: string; line: number }> }>();
+  const bySource = new Map<string, { models: Set<string>; violation: boolean; estimated: boolean; sev: FindingSeverity | null; reason: string | null; ev: Array<{ file: string; line: number }> }>();
   for (const e of edges) {
     if (e.type !== "db_access") continue;
     const model = e.target_id.split(":").pop() ?? e.target_id;
-    const cur = bySource.get(e.source_id) ?? { models: new Set<string>(), violation: false, sev: null, reason: null, ev: [] };
+    const source = fileToId.get(e.source_id);
+    if (!source) continue;
+    const cur = bySource.get(source) ?? { models: new Set<string>(), violation: false, estimated: false, sev: null, reason: null, ev: [] };
     cur.models.add(model);
-    if (e.is_violation) { cur.violation = true; cur.sev = cur.sev ?? e.severity; cur.reason = cur.reason ?? e.violation_reason; }
+    if (e.is_violation && (!cur.violation || cur.estimated)) { cur.violation = true; cur.estimated = e.is_estimated; cur.sev = e.severity; cur.reason = e.violation_reason; }
     for (const item of e.evidence) if (cur.ev.length < 15) cur.ev.push({ file: item.file, line: item.line });
-    bySource.set(e.source_id, cur);
+    bySource.set(source, cur);
   }
-  for (const [srcPath, info] of [...bySource.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    const srcId = fileToId.get(srcPath);
-    if (!srcId) continue;
+  for (const [srcId, info] of [...bySource.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const srcPath = info.ev[0]?.file ?? srcId;
     const models = [...info.models].sort();
     const label = models.length <= 3 ? `queries ${models.join(", ")}` : `queries ${models.length} models`;
     const arrow = info.violation ? "-.->" : "-->";
     const idx = edgeEvidence.length;
     lines.push(`  ${srcId} ${arrow}|"${cleanLabel(label, 34)}"| DB_MAIN`);
-    if (info.violation) lines.push(`  linkStyle ${idx} stroke:#DC2626,stroke-width:2.5px`);
+    if (info.violation) lines.push(`  linkStyle ${idx} stroke:${info.estimated ? "#B45309" : "#DC2626"},stroke-width:2.5px`);
     edgeEvidence.push({
       id: `gd_db_${idx}`, sourceMermaidId: srcId, targetMermaidId: "DB_MAIN",
       sourceLabel: srcPath, targetLabel: `${dbLabel} (${models.join(", ")})`,
-      kind: "db_access", label, isViolation: info.violation,
+      kind: "db_access", label, isViolation: info.violation, estimated: info.estimated,
       violationType: info.violation ? "DIRECT_DB_ACCESS" : null, severity: info.sev, reason: info.reason,
       evidence: info.ev.length > 0 ? info.ev : [{ file: srcPath, line: 1 }],
     });
@@ -141,7 +143,7 @@ function appendCodeEdges(opts: {
   const sorted = edges
     .filter((e) => !e.meta.factual_barrel_hop && !e.is_type_only && e.type !== "external_use" && e.type !== "route_wraps" && e.type !== "db_access")
     .filter((e) => !(e.type === "imports_runtime" && !e.is_violation && callPairs.has(`${e.source_id}|${e.target_id}`)))
-    .sort((a, b) => Number(b.is_violation) - Number(a.is_violation) || edgePriority(a, roleById) - edgePriority(b, roleById) || a.source_id.localeCompare(b.source_id));
+    .sort((a, b) => Number(b.is_violation) - Number(a.is_violation) || Number(a.is_estimated) - Number(b.is_estimated) || edgePriority(a, roleById) - edgePriority(b, roleById) || a.source_id.localeCompare(b.source_id));
 
   const seen = new Set<string>();
   for (const e of sorted) {
@@ -154,13 +156,13 @@ function appendCodeEdges(opts: {
     const idx = edgeEvidence.length;
     const verb = edgeVerb(e);
     const arrow = e.is_violation ? "-.->" : "-->";
-    lines.push(`  ${s} ${arrow}|"${verb}"| ${t}`);
-    if (e.is_violation) lines.push(`  linkStyle ${idx} stroke:#DC2626,stroke-width:2.5px`);
+    lines.push(`  ${s} ${arrow}|"${verb}${e.is_violation && e.is_estimated ? " (review)" : ""}"| ${t}`);
+    if (e.is_violation) lines.push(`  linkStyle ${idx} stroke:${e.is_estimated ? "#B45309" : "#DC2626"},stroke-width:2.5px`);
     const ev = e.evidence.slice(0, 12).map((item) => ({ file: item.file, line: item.line }));
     edgeEvidence.push({
       id: e.id, sourceMermaidId: s, targetMermaidId: t,
       sourceLabel: e.source_id, targetLabel: e.target_id,
-      kind: e.type, label: verb, isViolation: e.is_violation,
+      kind: e.type, label: verb, isViolation: e.is_violation, estimated: e.is_estimated,
       violationType: e.violation_type, severity: e.severity, reason: e.violation_reason,
       evidence: ev.length > 0 ? ev : [{ file: e.source_id, line: 1 }],
     });
@@ -186,7 +188,18 @@ function partitionTiers(files: readonly GraphNodeRecord[]) {
   return { ui, api, domain, data };
 }
 
+function overviewKey(file: GraphNodeRecord, compact: boolean) {
+  const bucket = smartSubsystemBucket(file);
+  if (!compact) return bucket;
+  // At system scale group related features and routes, but retain workspace boundaries.
+  const match = /^((?:(?:apps|packages|services)\/[^/]+\/)?(?:api|features|modules|domains))\//.exec(bucket);
+  if (match) return match[1]!;
+  if (file.layer === "shared" || file.layer === "data") return bucket + " / " + file.layer;
+  return bucket;
+}
+
 function emitTierSubgraph(ctx: {
+  readonly compact: boolean;
   readonly lines: string[];
   readonly fileToId: Map<string, string>;
   readonly nodePaths: Record<string, string>;
@@ -196,10 +209,10 @@ function emitTierSubgraph(ctx: {
   if (spec.items.length === 0 && !spec.dbLabel) return;
   ctx.lines.push(`  subgraph ${spec.id}["${spec.title}"]`);
   // Summarize large tiers without dropping unselected files and their edges.
-  const grouped = spec.items.length > 22;
+  const grouped = ctx.compact || spec.items.length > 22;
   const groups = new Map<string, GraphNodeRecord[]>();
   for (const file of spec.items) {
-    const key = grouped ? smartSubsystemBucket(file) : file.id;
+    const key = grouped ? overviewKey(file, ctx.compact) : file.id;
     const members = groups.get(key) ?? [];
     members.push(file);
     groups.set(key, members);
@@ -230,7 +243,7 @@ export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshot
   const nodePaths: Record<string, string> = {};
   const edgeEvidence: GitDiagramEdgeMeta[] = [];
   const lines: string[] = ["flowchart TD"];
-  const ctx = { lines, fileToId, nodePaths, routeVerbs: sig.routeVerbsByPath, counter: { n: 0 } };
+  const ctx = { compact: files.length > 100, lines, fileToId, nodePaths, routeVerbs: sig.routeVerbsByPath, counter: { n: 0 } };
 
   const hasDb = data.nodes.some((n) => n.kind === "db_model") || data.schemaEntities.length > 0;
   const entryPages = tiers.ui.filter((f) => f.role === "page");

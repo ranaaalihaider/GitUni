@@ -15,7 +15,86 @@ const FIXTURES = path.resolve(process.cwd(), "fixtures").includes("services")
   ? path.resolve(process.cwd(), "../../fixtures")
   : path.resolve(process.cwd(), "fixtures");
 
+function sampleProject(files: Record<string, string>, check: (root: string) => void) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gituni-architecture-"));
+  try {
+    for (const [name, text] of Object.entries(files)) {
+      const dest = path.join(root, name);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, text);
+    }
+    check(root);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function analyzeWithPolicy(root: string, architecture: object) {
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ gituni: { architecture } }));
+  return analyzeLocalDirectory(root);
+}
+
 describe("Module 4 Dependency Graph Construction", () => {
+  it("recognizes server reads, action bindings and forbidden client imports without double counting", () => {
+    sampleProject({
+      "app/page.tsx": "import {db} from '../db'; export default function Page(){return <p>{db()}</p>}",
+      "db.ts": "import 'server-only'; import {Pool} from 'pg'; export function db(){return new Pool()}",
+      "actions.ts": "'use server'; import {db} from './db'; export async function save(){return db()}",
+      "form.tsx": "'use client'; import {save} from './actions'; export function Form(){return <form action={save.bind(null, 1)}/>}",
+      "button.tsx": "'use client'; import {save} from './actions'; export function Button(){return <button formAction={save}/>}",
+      "bad.tsx": "'use client'; import {db} from './db'; export function Bad(){return <p>{db()}</p>}",
+    }, root => {
+      const a = analyzeLocalDirectory(root);
+      const hits = a.findings.filter(f => f.rule_id.startsWith("AR-VIOL-"));
+      assert.equal(hits.length, 1);
+      assert.equal(hits[0]?.rule_id, "AR-VIOL-CLIENT_SERVER_ONLY");
+      assert.equal(hits[0]?.estimated, false);
+      const evidence = hits[0]?.evidence.edges;
+      assert.ok(Array.isArray(evidence) && evidence.length === 2);
+      assert.equal(a.dependencyGraph.repoVector.violation_total, 1);
+      assert.ok(a.dependencyGraph.edges.some(e => e.type === "server_action_call" && e.meta.bound));
+      assert.ok(a.dependencyGraph.edges.some(e => e.type === "server_action_call" && e.meta.form));
+      const strict = analyzeWithPolicy(root, { serverComponentData: "forbid" });
+      assert.notEqual(strict.configHash, a.configHash);
+      assert.ok(strict.findings.some(f => f.rule_id === "AR-VIOL-PRES_TO_DATA" && !f.estimated));
+      const review = analyzeWithPolicy(root, { serverComponentData: "review" });
+      assert.ok(review.findings.some(f => f.rule_id === "AR-VIOL-PRES_TO_DATA" && f.estimated));
+    });
+  });
+
+  it("keeps inferred composition narrow and honors strict, public path and invalid policy settings", () => {
+    sampleProject({
+      "features/hub/Home.tsx": "import {A} from '../a/A'; import {B} from '../b/B'; export function Home(){return <><A/><B/></>}",
+      "features/hub/util.ts": "import {read} from '../a/private'; export function lookup(){return read()}",
+      "features/a/A.tsx": "export function A(){return <i/>}",
+      "features/b/B.tsx": "export function B(){return <i/>}",
+      "features/a/private.ts": "export function read(){return 1}",
+    }, root => {
+      const hits = (policy: object) => analyzeWithPolicy(root, policy).findings.filter(f => f.rule_id === "AR-VIOL-FEATURE_INTERNALS");
+      assert.deepEqual(hits({}).map(f => [f.path, f.estimated]), [["features/hub/util.ts", true]]);
+      assert.equal(hits({ featureBoundaries: "strict" }).length, 3);
+      assert.equal(hits({ featurePublicPaths: ["features/a/private.ts"] }).length, 0);
+      assert.equal(hits({ compositionRoots: ["features/hub/"] }).length, 0);
+      assert.ok(analyzeWithPolicy(root, { compositionRoots: ["../"] }).findings.some(f => f.rule_id === "AR-CONFIG"));
+      assert.equal(hits({}).length, 1);
+    });
+  });
+
+  it("distinguishes a process-local pool from a database client exported by a library", () => {
+    sampleProject({
+      "bootstrap.ts": "import {Pool} from 'pg'; import {run} from './services/run'; const pool=new Pool(); export function start(){run(pool)}",
+      "services/run.ts": "export function run(pool: unknown){return pool}",
+      "lib.ts": "import {Pool} from 'pg'; const pool = new Pool(); export {pool};",
+    }, root => {
+      const g = analyzeWithPolicy(root, { entryPoints: ["bootstrap.ts"] }).dependencyGraph;
+      const entry = g.nodes.find(n => n.id === "bootstrap.ts");
+      assert.equal(entry?.layer, "logic");
+      assert.equal(entry?.exports_db_client, false);
+      assert.equal(entry?.is_entry_point, true);
+      assert.equal(g.nodes.find(n => n.id === "lib.ts")?.exports_db_client, true);
+      assert.equal(g.repoVector.violation_total, 0);
+    });
+  });
   it("TC-M4-U-01/02/07: resolves barrels (via_barrel + factual hop) and flags AR-BARREL-CYCLE", () => {
     const out = analyzeLocalDirectory(path.join(FIXTURES, "f13-barrels"));
     const g = out.dependencyGraph;

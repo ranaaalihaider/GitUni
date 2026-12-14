@@ -21,7 +21,7 @@ const LAYER_ROW_INDEX: Readonly<Record<GraphLayer, number>> = {
   unknown: 6,
 };
 
-function nodeToElement(n: GraphNodeRecord, row: number, idx: number, cols: number): ElementDefinition {
+function nodeToElement(n: GraphNodeRecord, offset: number, idx: number, cols: number): ElementDefinition {
   const col = idx % cols;
   const subRow = Math.floor(idx / cols);
   return {
@@ -32,7 +32,7 @@ function nodeToElement(n: GraphNodeRecord, row: number, idx: number, cols: numbe
       inCycle: n.in_cycle ? "yes" : "no",
       hasViolation: n.violation_count > 0 ? "yes" : "no",
     },
-    position: { x: col * 190 + (subRow % 2) * 45, y: row * 170 + subRow * 65 },
+    position: { x: col * 190 + (subRow % 2) * 45, y: offset + subRow * 90 },
   };
 }
 
@@ -46,13 +46,15 @@ export function buildDeterministicCytoscapeElements(nodes: readonly GraphNodeRec
   }
   const nodeElements: ElementDefinition[] = [];
   const visibleIds = new Set<string>();
-  for (const [row, rowNodes] of [...byRow.entries()].sort((a, b) => a[0] - b[0])) {
+  let offset = 0;
+  for (const [, rowNodes] of [...byRow.entries()].sort((a, b) => a[0] - b[0])) {
     const cols = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(rowNodes.length * 2))));
-    rowNodes.forEach((n, idx) => { visibleIds.add(n.id); nodeElements.push(nodeToElement(n, row, idx, cols)); });
+    rowNodes.forEach((n, idx) => { visibleIds.add(n.id); nodeElements.push(nodeToElement(n, offset, idx, cols)); });
+    offset += Math.ceil(rowNodes.length / cols) * 90 + 80;
   }
   const edgeElements: ElementDefinition[] = edges
     .filter((e) => !e.meta.factual_barrel_hop && visibleIds.has(e.source_id) && visibleIds.has(e.target_id))
-    .map((e) => ({ data: { id: e.id, source: e.source_id, target: e.target_id, type: e.type, weight: e.weight, isViolation: e.is_violation ? "yes" : "no", isDashed: e.is_type_only || e.is_dynamic ? "yes" : "no" } }));
+    .map((e) => ({ data: { id: e.id, source: e.source_id, target: e.target_id, type: e.type, weight: e.weight, isViolation: e.is_violation ? (e.is_estimated ? "review" : "yes") : "no", isDashed: e.is_type_only || e.is_dynamic ? "yes" : "no" } }));
   return [...nodeElements, ...edgeElements];
 }
 
@@ -94,5 +96,6 @@ export const CYTOSCAPE_STYLESHEET: StylesheetJson = [
     selector: 'edge[isViolation = "yes"]',
     style: { width: 3, "line-color": "#CF222E", "target-arrow-color": "#CF222E", opacity: 0.95 },
   },
+  { selector: 'edge[isViolation = "review"]', style: { width: 2.5, "line-color": "#B45309", "target-arrow-color": "#B45309", "line-style": "dashed", opacity: 0.95 } },
   { selector: "edge:selected", style: { width: 3.5, "line-color": "#0969DA", "target-arrow-color": "#0969DA", opacity: 1 } },
 ];

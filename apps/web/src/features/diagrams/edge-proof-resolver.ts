@@ -32,7 +32,7 @@ export function resolveInspectedDiagramEdge(
     return m.evidence.length > 0 ? m : { ...m, evidence: fallbackFileEvidence(m.source_id, m.target_id, nodeMap) };
   }
   if (matched.length > 1) {
-    const violEdge = matched.find((m) => m.is_violation) ?? matched[0]!;
+    const violEdge = matched.find(m => m.is_violation && !m.is_estimated) ?? matched.find(m => m.is_violation) ?? matched[0]!;
     const mergedEv = matched.flatMap((m) => m.evidence).slice(0, 30);
     return {
       ...violEdge,
@@ -48,7 +48,7 @@ export function resolveInspectedDiagramEdge(
     id: clicked.id, source_id: clicked.source, target_id: clicked.target, type: (clicked.kind as GraphEdgeType) || "imports_runtime",
     weight: clicked.weight, is_type_only: false, is_dynamic: false, via_barrel: false, crosses_folder: true, crosses_feature: false,
     crosses_server_client: false, is_violation: clicked.attrs.is_violation, violation_type: clicked.attrs.is_violation ? clicked.kind : null,
-    severity: clicked.attrs.severity, violation_reason: clicked.attrs.reason, is_estimated: false, evidence: ev, meta: {},
+    severity: clicked.attrs.severity, violation_reason: clicked.attrs.reason, is_estimated: Boolean(clicked.attrs.is_estimated), evidence: ev, meta: {},
   };
 }
 
@@ -69,7 +69,7 @@ export function gitDiagramEdgeToRecord(edge: GitDiagramEdgeMeta): GraphEdgeRecor
     violation_type: edge.violationType,
     severity: edge.severity,
     violation_reason: edge.reason,
-    is_estimated: false,
+    is_estimated: Boolean(edge.estimated),
     evidence: [...edge.evidence],
     meta: {},
   };
