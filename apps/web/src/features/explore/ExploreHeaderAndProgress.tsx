@@ -111,6 +111,7 @@ export function ResultHeaderCard(props: {
   readonly branch: string;
   readonly commitSha: string;
   readonly commitMessage: string | null;
+  readonly scoreToken?: string;
   readonly qualityBadge: QualityBadgeSummary;
   readonly activeTab: ExploreTab;
   readonly findingsCount: number;
@@ -128,7 +129,7 @@ export function ResultHeaderCard(props: {
               <span>{props.fullName}</span>
               <ExternalLink className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
             </a>
-            <QualityGradeBadge badge={props.qualityBadge} size="md" />
+            <QualityGradeBadge badge={props.qualityBadge} scoreToken={props.scoreToken} size="md" />
             <Badge tone="neutral">{props.branch} @ {props.commitSha.slice(0, 7)}</Badge>
           </div>
           {props.commitMessage ? <p className="text-xs text-on-surface-variant truncate max-w-3xl" title={props.commitMessage}>“{props.commitMessage}”</p> : null}

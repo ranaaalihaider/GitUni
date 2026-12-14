@@ -1,5 +1,5 @@
 import "server-only";
-import { signGuestDiagram } from "./diagram-token";
+import { signGuestDiagram, signGuestScore } from "./guest-token";
 import type {
   CodeSymbolRecord,
   DiagramDefinitionV1,
@@ -202,8 +202,19 @@ export function checkPublicAnalyzeRateLimit(ipKey: string, maxPerWindow = RATE_L
   return true;
 }
 
+export function guestScoreData(entry: PublicAnalysisEntry) {
+  return {
+    analysisSnapshotId: entry.id,
+    repositoryName: entry.meta.fullName,
+    commitSha: entry.meta.commitSha,
+    branch: entry.meta.defaultBranch,
+    scorecard: entry.scorecard,
+  };
+}
+
 export function toClientPublicAnalysisPayload(entry: PublicAnalysisEntry) {
   return {
+    scoreToken: signGuestScore(guestScoreData(entry), entry.createdAtMs + TTL_MS),
     diagramToken: signGuestDiagram(entry.diagramData, entry.createdAtMs + TTL_MS),
     id: entry.id,
     analyzedAt: entry.analyzedAt,

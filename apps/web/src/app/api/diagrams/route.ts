@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { readGuestDiagram } from "@/lib/public-analysis/diagram-token";
+import { readGuestDiagram } from "@/lib/public-analysis/guest-token";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { DiagramOptions, DiagramType } from "@gituni/contracts";

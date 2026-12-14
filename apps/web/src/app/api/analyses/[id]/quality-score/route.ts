@@ -2,27 +2,26 @@ import { NextResponse } from "next/server";
 import { getCurrentAuthUserId } from "@/lib/auth/session";
 import { getOrCreateQualityScoreDetail } from "@/lib/quality/service";
 import { generateGroqQualitySummary } from "@/lib/quality/groq-summary";
-import { getPublicAnalysis, isPublicSnapshotId } from "@/lib/public-analysis/store";
+import { readGuestScore } from "@/lib/public-analysis/guest-token";
+import { guestScoreData, getPublicAnalysis, isPublicSnapshotId } from "@/lib/public-analysis/store";
 
-async function handlePublicQualityScore(id: string, forceRegenerate: boolean) {
+async function handlePublicQualityScore(id: string, forceRegenerate: boolean, token?: unknown) {
   const pub = getPublicAnalysis(id);
-  if (!pub) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis expired. Re-run analysis." }, { status: 404 });
-  if (!forceRegenerate && pub.aiSummary) {
-    return NextResponse.json({
-      snapshotId: pub.id, repositoryName: pub.meta.fullName, commitSha: pub.meta.commitSha, branch: pub.meta.defaultBranch,
-      overallScore: pub.scorecard.overallScore, grade: pub.scorecard.grade, gradeLabel: pub.scorecard.gradeLabel,
-      scorecard: pub.scorecard, aiSummary: pub.aiSummary.aiSummary, aiModel: pub.aiSummary.aiModel,
-      fromCache: true, summaryGeneratedAt: pub.aiSummary.generatedAt,
-    });
+  const data = pub ? guestScoreData(pub) : readGuestScore(id, token);
+  if (!data) return NextResponse.json({ code: "NOT_FOUND", message: "Temporary public analysis expired. Re-run analysis." }, { status: 404 });
+
+  const { repositoryName, commitSha, branch, scorecard } = data;
+  let summary = forceRegenerate ? undefined : pub?.aiSummary;
+  const fromCache = Boolean(summary);
+  if (!summary) {
+    const ai = await generateGroqQualitySummary({ repoFullName: repositoryName, commitSha, scorecard, regenerate: forceRegenerate });
+    summary = { aiSummary: ai.summary, aiModel: ai.model, generatedAt: new Date().toISOString() };
+    if (pub) pub.aiSummary = summary;
   }
-  const ai = await generateGroqQualitySummary({ repoFullName: pub.meta.fullName, commitSha: pub.meta.commitSha, scorecard: pub.scorecard, regenerate: forceRegenerate });
-  const generatedAt = new Date().toISOString();
-  pub.aiSummary = { aiSummary: ai.summary, aiModel: ai.model, generatedAt };
   return NextResponse.json({
-    snapshotId: pub.id, repositoryName: pub.meta.fullName, commitSha: pub.meta.commitSha, branch: pub.meta.defaultBranch,
-    overallScore: pub.scorecard.overallScore, grade: pub.scorecard.grade, gradeLabel: pub.scorecard.gradeLabel,
-    scorecard: pub.scorecard, aiSummary: ai.summary, aiModel: ai.model,
-    fromCache: false, summaryGeneratedAt: generatedAt,
+    snapshotId: id, repositoryName, commitSha, branch, scorecard,
+    overallScore: scorecard.overallScore, grade: scorecard.grade, gradeLabel: scorecard.gradeLabel,
+    aiSummary: summary.aiSummary, aiModel: summary.aiModel, summaryGeneratedAt: summary.generatedAt, fromCache,
   });
 }
 
@@ -56,5 +55,9 @@ export async function POST(
   context: { readonly params: Promise<{ readonly id: string }> },
 ) {
   const { id } = await context.params;
+  if (isPublicSnapshotId(id)) {
+    const body = await _request.json().catch(() => null);
+    return handlePublicQualityScore(id, body?.regenerate !== false, body?.scoreToken);
+  }
   return handleQualityScore(id, true);
 }

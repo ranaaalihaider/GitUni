@@ -200,7 +200,17 @@ function WeightedMetricsTable({ scorecard }: { readonly scorecard: QualityScorec
   );
 }
 
-function useQualityScoreData(snapshotId: string) {
+function fetchScore(snapshotId: string, scoreToken: string | undefined, regenerate: boolean) {
+  const url = `/api/analyses/${snapshotId}/quality-score`;
+  if (!scoreToken) return regenerate ? fetch(url, { method: "POST" }) : fetch(url);
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scoreToken, regenerate }),
+  });
+}
+
+function useQualityScoreData(snapshotId: string, scoreToken?: string) {
   const [data, setData] = useState<QualityScoreApiResponse | null>(() => CLIENT_SCORE_CACHE.get(snapshotId) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
@@ -209,7 +219,7 @@ function useQualityScoreData(snapshotId: string) {
     const cached = CLIENT_SCORE_CACHE.get(snapshotId);
     if (cached) { setData(cached); return; }
     let cancelled = false;
-    fetch(`/api/analyses/${snapshotId}/quality-score`)
+    fetchScore(snapshotId, scoreToken, false)
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as QualityScoreApiResponse & { readonly message?: string };
         if (cancelled) return;
@@ -218,12 +228,12 @@ function useQualityScoreData(snapshotId: string) {
       })
       .catch(() => { if (!cancelled) setError("Network error while loading quality scorecard."); });
     return () => { cancelled = true; };
-  }, [snapshotId]);
+  }, [snapshotId, scoreToken]);
 
   async function regenerate() {
     setRegenerating(true);
     try {
-      const res = await fetch(`/api/analyses/${snapshotId}/quality-score`, { method: "POST" });
+      const res = await fetchScore(snapshotId, scoreToken, true);
       const body = (await res.json().catch(() => ({}))) as QualityScoreApiResponse & { readonly message?: string };
       if (res.ok && body.scorecard) { CLIENT_SCORE_CACHE.set(snapshotId, body); setData(body); }
     } finally {
@@ -234,8 +244,8 @@ function useQualityScoreData(snapshotId: string) {
   return { data, error, regenerating, regenerate };
 }
 
-export function QualityScorecardModal({ snapshotId, onClose }: { readonly snapshotId: string; readonly onClose: () => void }) {
-  const { data, error, regenerating, regenerate } = useQualityScoreData(snapshotId);
+export function QualityScorecardModal({ snapshotId, scoreToken, onClose }: { readonly scoreToken?: string; readonly snapshotId: string; readonly onClose: () => void }) {
+  const { data, error, regenerating, regenerate } = useQualityScoreData(snapshotId, scoreToken);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;

@@ -33,6 +33,7 @@ import {
 } from "./ExploreHeaderAndProgress";
 
 interface PublicAnalysisPayload {
+  readonly scoreToken?: string;
   readonly diagramToken?: string;
   readonly id: string;
   readonly analyzedAt: string;
@@ -80,7 +81,7 @@ function MetricsTabBody({ data }: { readonly data: PublicAnalysisPayload }) {
             Click the quality verdict badge to inspect the 10-parameter weighted benchmark table and AI executive summary.
           </p>
         </div>
-        <QualityGradeBadge badge={data.qualityBadge} size="md" />
+        <QualityGradeBadge badge={data.qualityBadge} scoreToken={data.scoreToken} size="md" />
       </Card>
       <MetricsSummaryCards metrics={data.repoMetrics} analyzedFiles={data.analyzedFileCount} skippedFiles={data.skippedFileCount} parseFailures={data.parseFailureCount} />
       <MetricsWorkspace snapshotId={data.id} files={data.files} symbols={data.symbols} />
@@ -177,6 +178,7 @@ export function PublicExploreWorkspace({ initialRepoUrl }: { readonly initialRep
             commitSha={c.data.meta.commitSha}
             commitMessage={c.data.meta.commitMessage}
             qualityBadge={c.data.qualityBadge}
+            scoreToken={c.data.scoreToken}
             activeTab={c.activeTab}
             findingsCount={c.data.findings.length}
             secretCount={secretCount}

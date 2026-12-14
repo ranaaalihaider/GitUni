@@ -1,4 +1,4 @@
-import { readGuestDiagram } from "@/lib/public-analysis/diagram-token";
+import { readGuestDiagram } from "@/lib/public-analysis/guest-token";
 import { NextRequest, NextResponse } from "next/server";
 import { loadDiagramSnapshotData } from "@/lib/diagrams/queries";
 import { generateGitDiagramSystemArchitecture } from "@/lib/diagrams/gitdiagram-engine";

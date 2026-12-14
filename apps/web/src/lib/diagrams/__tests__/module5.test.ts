@@ -8,7 +8,7 @@ import type { DiagramSnapshotData } from "../types";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/diagrams/route";
 import { POST as architecture } from "@/app/api/analyses/[id]/gitdiagram/route";
-import { signGuestDiagram } from "@/lib/public-analysis/diagram-token";
+import { signGuestDiagram } from "@/lib/public-analysis/guest-token";
 
 jest.mock("server-only", () => ({}));
 jest.mock("@/lib/auth/session", () => ({}));

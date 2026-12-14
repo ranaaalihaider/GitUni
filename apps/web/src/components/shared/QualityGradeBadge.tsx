@@ -6,6 +6,7 @@ import type { QualityBadgeSummary } from "@gituni/contracts";
 import { QualityScorecardModal } from "./QualityScorecardModal";
 
 export interface QualityGradeBadgeProps {
+  readonly scoreToken?: string;
   readonly badge: QualityBadgeSummary;
   readonly size?: "sm" | "md";
   readonly variant?: "pill" | "meter";
@@ -36,7 +37,7 @@ function getBadgeStyle(grade: QualityBadgeSummary["grade"]) {
   };
 }
 
-export function QualityGradeBadge({ badge, size = "sm", variant = "pill" }: QualityGradeBadgeProps) {
+export function QualityGradeBadge({ badge, scoreToken, size = "sm", variant = "pill" }: QualityGradeBadgeProps) {
   const [open, setOpen] = useState(false);
   const { cls, barCls, numCls, Icon } = getBadgeStyle(badge.grade);
   const pad = size === "md" ? "h-8 px-3 text-label-md" : "h-6 px-2.5 text-label-sm";
@@ -62,7 +63,7 @@ export function QualityGradeBadge({ badge, size = "sm", variant = "pill" }: Qual
             </div>
           </div>
         </button>
-        {open ? <QualityScorecardModal snapshotId={badge.snapshotId} onClose={() => setOpen(false)} /> : null}
+        {open ? <QualityScorecardModal snapshotId={badge.snapshotId} scoreToken={scoreToken} onClose={() => setOpen(false)} /> : null}
       </>
     );
   }
@@ -80,7 +81,7 @@ export function QualityGradeBadge({ badge, size = "sm", variant = "pill" }: Qual
         <span>{badge.gradeLabel}</span>
         <span className="font-mono opacity-90">· {badge.overallScore}/100</span>
       </button>
-      {open ? <QualityScorecardModal snapshotId={badge.snapshotId} onClose={() => setOpen(false)} /> : null}
+      {open ? <QualityScorecardModal snapshotId={badge.snapshotId} scoreToken={scoreToken} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
