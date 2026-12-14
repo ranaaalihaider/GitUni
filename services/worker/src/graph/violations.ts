@@ -46,6 +46,10 @@ function checkContentViolations(
   return null;
 }
 
+function isBrowserFactory(meta: FileGraphMeta | undefined) {
+  return meta?.browserFactory && !meta.usesDirectDbClient && !meta.serverOnlyMarkers.length && meta.exportsDbClient;
+}
+
 function evaluateEdgeViolation(params: {
   readonly edge: GraphEdgeRecord;
   readonly srcFile: Omit<FileMetricRecord, "snapshot_id">;
@@ -56,6 +60,9 @@ function evaluateEdgeViolation(params: {
   readonly tgtLayer: GraphLayer;
   readonly cfg: ViolationsYamlConfig;
 }): { readonly type: string; readonly severity: FindingSeverity; readonly reason: string } | null {
+  // Importing a browser SDK factory does not establish a direct database query.
+  if (isBrowserFactory(params.tgtMeta) &&
+      params.srcFile.directive === "use client" && params.edge.type !== "db_access") return null;
   const contentHit = checkContentViolations(params.edge, params.srcFile, params.srcLayer, { src: params.srcMeta, tgt: params.tgtMeta, cfg: params.cfg });
   if (contentHit) return contentHit;
   if (params.edge.crosses_feature && !isFeaturePublicIndex(params.edge.target_id, params.tgtIsBarrel)) {

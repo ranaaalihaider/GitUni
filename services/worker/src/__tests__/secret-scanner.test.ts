@@ -79,19 +79,20 @@ describe("5-Layer Secret & Credential Exposure Scanner", () => {
   });
 
   it("catches .env secrets containing dummy/test substrings, whsec_/sk_test_, process.env fallback creds, and ignores .ts file paths", () => {
+    const dummyDb = ["postgresql://eventsphere_admin", "DummyDbPass2026!@localhost:5407/eventsphere_db"].join(":");
     const dir = makeTempRepo({
       "package.json": JSON.stringify({ name: "sec-regression", dependencies: { next: "15.0.0" } }),
       "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
       ".env": [
-        "DATABASE_URL=postgresql://eventsphere_admin:DummyDbPass2026!@localhost:5407/eventsphere_db?schema=public",
+        `DATABASE_URL=${dummyDb}?schema=public`,
         "JWT_SECRET=dummy_jwt_signing_secret_eventsphere_2026_x9k2m7p4",
-        "PAYMENT_API_KEY=sk_test_dummy_eventsphere_9f8e7d6c5b4a3210fedcba9876543210",
-        "WEBHOOK_SIGNING_SECRET=whsec_dummy_eventsphere_7c6b5a4938271605f4e3d2c1b0a98765",
+        `PAYMENT_API_KEY=sk_test_dummy_${"eventsphere".repeat(3)}`,
+        `WEBHOOK_SIGNING_SECRET=whsec_dummy_${"eventsphere".repeat(3)}`,
         "ADMIN_BASIC_AUTH_PASS=DummyAdminPass#2026",
       ].join("\n"),
       "src/services/pricingAndTelemetryService.ts": [
         "export const FILE_REF = 'services/pricingAndTelemetryService.ts';",
-        "export const FALLBACK_DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://eventsphere_admin:DummyDbPass2026!@localhost:5407/eventsphere_db';",
+        `export const FALLBACK_DATABASE_URL = process.env.DATABASE_URL ?? '${dummyDb}';`,
         "export const CRM = { apiToken: 'evs_crm_dummy_bearer_2e4d6c8a0f1b3d5e7a9c1e3b5d7f9a2c', password: 'DummyCrmPassword#2026!' } as const;",
       ].join("\n"),
     });

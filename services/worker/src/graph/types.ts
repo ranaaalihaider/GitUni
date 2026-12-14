@@ -38,6 +38,7 @@ export interface FileGraphMeta {
   readonly exportsDbClient: boolean;
   readonly usesDirectDbClient: boolean;
   readonly usesBaasClient: boolean;
+  readonly browserFactory: boolean;
   readonly hasValidationLib: boolean;
   readonly definesContext: boolean;
   readonly hasJsx: boolean;
@@ -47,11 +48,11 @@ export interface FileGraphMeta {
 
 export const DIRECT_DB_PACKAGES = new Set([
   "@prisma/client", "prisma", "drizzle-orm", "mongoose", "knex",
-  "pg", "mysql2", "better-sqlite3", "typeorm", "sequelize", "mongodb", "@vercel/postgres",
+  "firebase-admin", "pg", "mysql2", "better-sqlite3", "typeorm", "sequelize", "mongodb", "@vercel/postgres",
 ]);
 
 export const BAAS_PACKAGES = new Set([
-  "@supabase/supabase-js", "@supabase/ssr", "firebase", "firebase/firestore", "firebase-admin",
+  "@supabase/supabase-js", "@supabase/ssr", "firebase", "firebase/firestore",
 ]);
 
 export const SERVER_ONLY_PACKAGES = new Set([

@@ -114,7 +114,7 @@ async function main() {
       safeMessage: "GitHub API temporarily unavailable.",
       isRetriable: true,
       errorClass: "RetrievalError",
-      rawError: new Error("Upstream 502 with ghp_CANARY987654321000111222333444555666"),
+      rawError: new Error(`Upstream 502 with ghp_CANARY${"9876543210".repeat(3)}`),
     });
 
     // TC-M13-I-15: Private repo masking & canary zero-leak via admin_get_job

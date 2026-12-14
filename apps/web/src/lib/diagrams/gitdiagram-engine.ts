@@ -1,8 +1,8 @@
 import type { FindingSeverity, GraphEdgeRecord, GraphNodeRecord } from "@gituni/contracts";
 import type { DiagramSnapshotData } from "./types";
-import { collectArchitecturalSignals } from "./arch-patterns";
+import { collectArchitecturalSignals, smartSubsystemBucket } from "./arch-patterns";
 
-export const GITDIAGRAM_ENGINE_VERSION = "3.1.0";
+export const GITDIAGRAM_ENGINE_VERSION = "3.2.0";
 
 export interface GitDiagramEdgeMeta {
   readonly id: string;
@@ -141,7 +141,7 @@ function appendCodeEdges(opts: {
   const sorted = edges
     .filter((e) => !e.meta.factual_barrel_hop && !e.is_type_only && e.type !== "external_use" && e.type !== "route_wraps" && e.type !== "db_access")
     .filter((e) => !(e.type === "imports_runtime" && !e.is_violation && callPairs.has(`${e.source_id}|${e.target_id}`)))
-    .sort((a, b) => edgePriority(a, roleById) - edgePriority(b, roleById) || a.source_id.localeCompare(b.source_id));
+    .sort((a, b) => Number(b.is_violation) - Number(a.is_violation) || edgePriority(a, roleById) - edgePriority(b, roleById) || a.source_id.localeCompare(b.source_id));
 
   const seen = new Set<string>();
   for (const e of sorted) {
@@ -195,9 +195,23 @@ function emitTierSubgraph(ctx: {
 }, spec: { readonly id: string; readonly title: string; readonly items: readonly GraphNodeRecord[]; readonly cls: string; readonly dbLabel?: string }): void {
   if (spec.items.length === 0 && !spec.dbLabel) return;
   ctx.lines.push(`  subgraph ${spec.id}["${spec.title}"]`);
-  for (const f of spec.items.slice(0, 22)) {
+  // Summarize large tiers without dropping unselected files and their edges.
+  const grouped = spec.items.length > 22;
+  const groups = new Map<string, GraphNodeRecord[]>();
+  for (const file of spec.items) {
+    const key = grouped ? smartSubsystemBucket(file) : file.id;
+    const members = groups.get(key) ?? [];
+    members.push(file);
+    groups.set(key, members);
+  }
+  for (const [key, members] of groups) {
+    const f = members[0]!;
     const nid = `N${ctx.counter.n++}`;
-    ctx.fileToId.set(f.id, nid);
+    for (const file of members) ctx.fileToId.set(file.id, nid);
+    if (members.length > 1) {
+      ctx.lines.push(`    ${nid}["${cleanLabel(key, 48)}<br/>${members.length} files"]:::${spec.cls}`);
+      continue;
+    }
     ctx.nodePaths[nid] = f.path;
     const label = cleanLabel(humanizeNodeTitle(f, ctx.routeVerbs.get(f.id)), 36);
     const shortPath = f.path.split("/").slice(-2).join("/");
@@ -219,7 +233,7 @@ export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshot
   const ctx = { lines, fileToId, nodePaths, routeVerbs: sig.routeVerbsByPath, counter: { n: 0 } };
 
   const hasDb = data.nodes.some((n) => n.kind === "db_model") || data.schemaEntities.length > 0;
-  const entryPages = tiers.ui.filter((f) => f.role === "page").slice(0, 4);
+  const entryPages = tiers.ui.filter((f) => f.role === "page");
   if (entryPages.length > 0) lines.push(`  ACTOR(("User / Client")):::actor`);
 
   emitTierSubgraph(ctx, { id: "SG_UI", title: "User Interface", items: tiers.ui, cls: "frontend" });
@@ -227,9 +241,11 @@ export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshot
   emitTierSubgraph(ctx, { id: "SG_DOM", title: "Domain Modules", items: tiers.domain, cls: "service" });
   emitTierSubgraph(ctx, { id: "SG_DATA", title: "Data and Shared", items: tiers.data, cls: "data", dbLabel: hasDb ? sig.dbStackLabel : undefined });
 
+  const linked = new Set<string>();
   for (const p of entryPages) {
     const pid = fileToId.get(p.id);
-    if (!pid) continue;
+    if (!pid || linked.has(pid)) continue;
+    linked.add(pid);
     lines.push(`  ACTOR -->|"uses"| ${pid}`);
     edgeEvidence.push({
       id: `gd_entry_${edgeEvidence.length}`, sourceMermaidId: "ACTOR", targetMermaidId: pid,
@@ -243,7 +259,7 @@ export async function generateGitDiagramSystemArchitecture(data: DiagramSnapshot
 
   return {
     mermaidCode: lines.join("\n"),
-    explanation: `100% local static AST architecture map of ${data.repository.full_name} (${tiers.ui.length} UI, ${tiers.api.length} API routes, ${tiers.domain.length} domain modules, ${tiers.data.length} data/shared files${hasDb ? `, ${sig.dbStackLabel} persistence` : ""}).`,
+    explanation: `Static overview of ${data.repository.full_name} (${tiers.ui.length} UI, ${tiers.api.length} API routes, ${tiers.domain.length} domain modules, ${tiers.data.length} data/shared files${hasDb ? `, ${sig.dbStackLabel} persistence` : ""}). Large tiers group files by subsystem. Shows representative connections between groups, with up to 180 entry and code links.`,
     nodePaths,
     edgeEvidence,
     model: "static-ast-engine",

@@ -20,6 +20,7 @@ export interface FileAstMetrics {
   readonly ccAvg: number;
   readonly ccMax: number;
   readonly ccSum: number;
+  readonly cognitiveSum: number;
   readonly cognitiveAvg: number;
   readonly cognitiveMax: number;
   readonly maxNesting: number;
@@ -48,11 +49,10 @@ interface BodyScoreState {
   cognitive: number;
   maxNesting: number;
   statements: number;
-  maxNestedCallbacks: number;
 }
 
 function isFunctionLike(node: ts.Node): node is ts.FunctionLikeDeclaration {
-  return ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node);
+  return ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node);
 }
 
 function isLoopNode(node: ts.Node): boolean {
@@ -71,7 +71,7 @@ function isNestedControl(node: ts.Node): boolean {
 }
 
 function isSimpleBranch(node: ts.Node): boolean {
-  const isOptChain = (ts.isPropertyAccessExpression(node) || ts.isCallExpression(node)) && Boolean(node.questionDotToken);
+  const isOptChain = (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isCallExpression(node)) && Boolean(node.questionDotToken);
   return ts.isCaseClause(node) || isOptChain || (ts.isParameter(node) && Boolean(node.initializer));
 }
 
@@ -79,7 +79,7 @@ function walkIfNode(
   node: ts.IfStatement,
   fn: ts.FunctionLikeDeclaration,
   state: BodyScoreState,
-  ctx: { readonly nesting: number; readonly cbDepth: number; readonly prevOp: ts.SyntaxKind | null }
+  ctx: { readonly nesting: number; readonly prevOp: ts.SyntaxKind | null }
 ): void {
   state.cc += 1;
   const isElseIf = ts.isIfStatement(node.parent) && node.parent.elseStatement === node;
@@ -87,23 +87,21 @@ function walkIfNode(
   const nextNest = ctx.nesting + 1;
   state.maxNesting = Math.max(state.maxNesting, nextNest);
   walkBodyNode(node.expression, fn, state, { ...ctx, prevOp: null });
-  walkBodyNode(node.thenStatement, fn, state, { nesting: nextNest, cbDepth: ctx.cbDepth, prevOp: null });
+  walkBodyNode(node.thenStatement, fn, state, { nesting: nextNest, prevOp: null });
   if (!node.elseStatement) return;
   if (!ts.isIfStatement(node.elseStatement)) state.cognitive += 1;
   const elseNest = ts.isIfStatement(node.elseStatement) ? ctx.nesting : nextNest;
-  walkBodyNode(node.elseStatement, fn, state, { nesting: elseNest, cbDepth: ctx.cbDepth, prevOp: null });
+  walkBodyNode(node.elseStatement, fn, state, { nesting: elseNest, prevOp: null });
 }
 
 function walkBodyNode(
   node: ts.Node,
   fn: ts.FunctionLikeDeclaration,
   state: BodyScoreState,
-  ctx: { readonly nesting: number; readonly cbDepth: number; readonly prevOp: ts.SyntaxKind | null }
+  ctx: { readonly nesting: number; readonly prevOp: ts.SyntaxKind | null }
 ): void {
   if (node !== fn && isFunctionLike(node)) {
-    const nextCb = ts.isCallExpression(node.parent) ? ctx.cbDepth + 1 : ctx.cbDepth;
-    state.maxNestedCallbacks = Math.max(state.maxNestedCallbacks, nextCb);
-    if (node.body) walkBodyNode(node.body, fn, state, { nesting: ctx.nesting + 1, cbDepth: nextCb, prevOp: null });
+    // The outer AST visitor scores each nested function independently.
     return;
   }
   if (ts.isStatement(node) && !ts.isBlock(node)) state.statements += 1;
@@ -113,7 +111,7 @@ function walkBodyNode(
     state.cognitive += 1 + ctx.nesting;
     const nextNest = ctx.nesting + 1;
     state.maxNesting = Math.max(state.maxNesting, nextNest);
-    ts.forEachChild(node, (c) => walkBodyNode(c, fn, state, { nesting: nextNest, cbDepth: ctx.cbDepth, prevOp: null }));
+    ts.forEachChild(node, (c) => walkBodyNode(c, fn, state, { nesting: nextNest, prevOp: null }));
     return;
   }
   if (ts.isBinaryExpression(node) && LOGICAL_OPS.has(node.operatorToken.kind)) {
@@ -130,9 +128,9 @@ function walkBodyNode(
 }
 
 function scoreFunctionBody(fn: ts.FunctionLikeDeclaration, sf: ts.SourceFile) {
-  const state: BodyScoreState = { cc: 1, cognitive: 0, maxNesting: 0, statements: 0, maxNestedCallbacks: 0 };
-  for (const p of fn.parameters) if (p.initializer) state.cc += 1;
-  if (fn.body) walkBodyNode(fn.body, fn, state, { nesting: 0, cbDepth: 0, prevOp: null });
+  const state: BodyScoreState = { cc: 1, cognitive: 0, maxNesting: 0, statements: 0 };
+  for (const p of fn.parameters) walkBodyNode(p, fn, state, { nesting: 0, prevOp: null });
+  if (fn.body) walkBodyNode(fn.body, fn, state, { nesting: 0, prevOp: null });
   const start = sf.getLineAndCharacterOfPosition(fn.getStart(sf));
   const end = sf.getLineAndCharacterOfPosition(fn.getEnd());
   return { ...state, startLine: start.line + 1, endLine: end.line + 1, startCol: start.character, loc: end.line - start.line + 1, params: fn.parameters.length };
@@ -142,7 +140,7 @@ function buildClassSymbol(filePath: string, node: ts.ClassDeclaration, sf: ts.So
   const clsName = node.name?.text ?? "<anonymous>";
   const { lcom4, members } = computeClassLcom4(node, sf);
   let wmc = 0;
-  for (const m of node.members) if (ts.isMethodDeclaration(m)) wmc += scoreFunctionBody(m, sf).cc;
+  for (const m of node.members) if (ts.isMethodDeclaration(m) && m.body) wmc += scoreFunctionBody(m, sf).cc;
   const heritage = node.heritageClauses ?? [];
   const ext = heritage.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword);
   const impl = heritage.find((h) => h.token === ts.SyntaxKind.ImplementsKeyword);
@@ -187,6 +185,7 @@ function summarizeAstMetrics(
 ): FileAstMetrics {
   const fnCount = funcs.length;
   const ccSum = funcs.reduce((a, b) => a + b.cc, 0);
+  const cognitiveSum = funcs.reduce((a, b) => a + b.cognitive, 0);
   const totalFnSloc = funcs.reduce((a, b) => a + b.sloc, 0);
   const fileLoc = computeLocMetrics(sourceText);
   const weightedMi = fnCount > 0 && totalFnSloc > 0
@@ -196,7 +195,7 @@ function summarizeAstMetrics(
   return {
     symbols, functionCount: fnCount, classCount: acc.classCount, componentCount: acc.componentCount,
     ccAvg: fnCount > 0 ? Number((ccSum / fnCount).toFixed(2)) : 0, ccMax: fnCount > 0 ? Math.max(...funcs.map((f) => f.cc)) : 0, ccSum,
-    cognitiveAvg: fnCount > 0 ? Number((funcs.reduce((a, b) => a + b.cognitive, 0) / fnCount).toFixed(2)) : 0,
+    cognitiveSum, cognitiveAvg: fnCount > 0 ? Number((cognitiveSum / fnCount).toFixed(2)) : 0,
     cognitiveMax: fnCount > 0 ? Math.max(...funcs.map((f) => f.cognitive)) : 0,
     maxNesting: acc.maxNesting, longestFunctionLoc: fnCount > 0 ? Math.max(...funcs.map((f) => f.loc)) : 0,
     maxParams: acc.maxParams, maxStatements: acc.maxStatements, maxNestedCallbacks: acc.maxNestedCallbacks,
@@ -208,13 +207,21 @@ function summarizeAstMetrics(
   };
 }
 
+function hasImplementation(node: ts.Node): node is ts.FunctionLikeDeclaration {
+  return isFunctionLike(node) && Boolean(node.body);
+}
+
+function isCallback(node: ts.FunctionLikeDeclaration) {
+  return ts.isCallExpression(node.parent) && node.parent.expression !== node;
+}
+
 export function analyzeFileAst(filePath: string, sourceFile: ts.SourceFile, sourceText: string): FileAstMetrics {
   const symbols: CodeSymbolRecord[] = [];
   const hooks = new Set<string>();
   const funcs: Array<{ readonly cc: number; readonly cognitive: number; readonly loc: number; readonly mi: number; readonly sloc: number }> = [];
   const acc = { classCount: 0, componentCount: 0, anyCount: 0, nonNullCount: 0, maxNesting: 0, maxParams: 0, maxStatements: 0, maxNestedCallbacks: 0, propsCountMax: 0, lcom4Max: null as number | null, wmcMax: null as number | null };
 
-  function visit(node: ts.Node, currentClass: string | null): void {
+  function visit(node: ts.Node, currentClass: string | null, callbackDepth = 0): void {
     if (node.kind === ts.SyntaxKind.AnyKeyword) acc.anyCount += 1;
     if (ts.isNonNullExpression(node)) acc.nonNullCount += 1;
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && /^use[A-Z]/.test(node.expression.text)) hooks.add(node.expression.text);
@@ -236,17 +243,18 @@ export function analyzeFileAst(filePath: string, sourceFile: ts.SourceFile, sour
       const defSym = buildDefaultObjectModuleSymbol(filePath, node, sourceFile);
       if (defSym) symbols.push(defSym);
     }
-    if (isFunctionLike(node)) {
+    if (hasImplementation(node)) {
+      if (isCallback(node)) callbackDepth++;
       const f = buildFunctionSymbol(filePath, node, sourceFile, currentClass);
       if (f.isComponent) { acc.componentCount += 1; acc.propsCountMax = Math.max(acc.propsCountMax, f.propsCount); }
       acc.maxNesting = Math.max(acc.maxNesting, f.s.maxNesting);
       acc.maxParams = Math.max(acc.maxParams, f.s.params);
       acc.maxStatements = Math.max(acc.maxStatements, f.s.statements);
-      acc.maxNestedCallbacks = Math.max(acc.maxNestedCallbacks, f.s.maxNestedCallbacks);
+      acc.maxNestedCallbacks = Math.max(acc.maxNestedCallbacks, callbackDepth);
       funcs.push({ cc: f.s.cc, cognitive: f.s.cognitive, loc: f.s.loc, mi: f.fnMi, sloc: f.sloc });
       symbols.push(f.symbol);
     }
-    ts.forEachChild(node, (ch) => visit(ch, currentClass));
+    ts.forEachChild(node, (ch) => visit(ch, currentClass, callbackDepth));
   }
 
   ts.forEachChild(sourceFile, (c) => visit(c, null));

@@ -41,7 +41,8 @@ export function indexApiRoutes(bundles: readonly ParsedFileBundle[]): readonly A
 function segmentsMatch(reqSegs: readonly string[], routeSegs: readonly string[]): boolean {
   for (let i = 0; i < routeSegs.length; i += 1) {
     const r = routeSegs[i]!;
-    if (r.startsWith("[...") || r.startsWith("[[...")) return true;
+    if (r.startsWith("[[...")) return true;
+    if (r.startsWith("[...")) return i < reqSegs.length;
     const q = reqSegs[i];
     if (q === undefined) return false;
     if (r.startsWith("[") && r.endsWith("]")) continue;
@@ -57,7 +58,22 @@ export function matchApiUrlToRoutes(
   const clean = rawUrl.split("?")[0]?.split("#")[0]?.replace(/^https?:\/\/[^/]+/, "") ?? "";
   if (!clean.startsWith("/api/") && clean !== "/api") return [];
   const reqSegs = clean.split("/").filter(Boolean);
-  return routes.filter((r) => segmentsMatch(reqSegs, r.segments));
+  // Prefer a literal segment over a parameter, then a parameter over a catch-all.
+  // Runtime placeholders cannot establish a match to a specific literal.
+  let matches = routes.filter((r) => segmentsMatch(reqSegs, r.segments));
+  for (let i = 0; i <= reqSegs.length && matches.length > 1; i++) {
+    const rank = (r: ApiRouteEntry) => {
+      const seg = r.segments[i];
+      if (!seg) return 0;
+      if (seg.startsWith("[[...")) return 4;
+      if (seg.startsWith("[...")) return 3;
+      if (seg.startsWith("[")) return 2;
+      return reqSegs[i] === "*" ? 5 : 1;
+    };
+    const best = Math.min(...matches.map(rank));
+    matches = matches.filter((r) => rank(r) === best);
+  }
+  return matches;
 }
 
 export function extractRouteWrapsEdges(bundles: readonly ParsedFileBundle[]): readonly RawRelationshipEdge[] {

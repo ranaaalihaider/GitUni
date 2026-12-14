@@ -48,7 +48,7 @@ function buildQualityAndContextVec(params: {
   const v = params.violTotals;
   const denom = params.eCount + params.unresolvedCount;
   return {
-    violation_total: v.critical + v.high + v.medium + v.low, violation_critical: v.critical, violation_high: v.high, violation_medium: v.medium, violation_low: v.low,
+    violation_total: v.critical + v.high + v.medium + v.low + v.info, violation_critical: v.critical, violation_high: v.high, violation_medium: v.medium, violation_low: v.low,
     modularity_q_community: r(params.qCommunity), modularity_q_folder: r(params.qFolder), modularity_gap: r(params.modularityGap),
     avg_cc: r(params.repoMetrics.avgCc), avg_mi: r(params.repoMetrics.avgMi), duplication_ratio_repo: r(params.repoMetrics.duplicationRatio),
     any_per_kloc: r(params.totalLoc > 0 ? (params.repoMetrics.anyCount / params.totalLoc) * 1000 : 0),
@@ -68,7 +68,6 @@ export function buildRepoVector55(params: {
   readonly longestChain: number;
   readonly maxDepth: number;
   readonly weightedViolationRatio: number;
-  readonly violTotals: Readonly<Record<FindingSeverity, number>>;
   readonly qCommunity: number;
   readonly qFolder: number;
   readonly modularityGap: number;
@@ -80,14 +79,20 @@ export function buildRepoVector55(params: {
   const n = analyzable.length;
   const locs = analyzable.map((f) => f.loc).sort((a, b) => a - b);
   const totalLoc = locs.reduce((a, b) => a + b, 0);
-  const depEdges = params.edges.filter((e) => !e.meta.factual_barrel_hop && e.type !== "route_wraps" && e.type !== "external_use");
+  const ids = new Set(analyzable.map((f) => f.id));
+  const depEdges = params.edges.filter((e) => ids.has(e.source_id) && !e.meta.factual_barrel_hop && e.type !== "route_wraps" && e.type !== "external_use");
   const eCount = depEdges.length;
+  // Density and degree describe a simple directed graph of production files.
+  const pairs = new Set(depEdges.filter((e) => !e.is_type_only && ids.has(e.target_id) && e.source_id !== e.target_id)
+    .map((e) => JSON.stringify([e.source_id, e.target_id])));
+  const edgeTotals = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  for (const e of depEdges) if (e.is_violation && e.severity) edgeTotals[e.severity]++;
   const ratio = (num: number, den: number) => Number((den > 0 ? num / den : 0).toFixed(6));
   return {
     file_count: params.fileNodes.length, total_loc: totalLoc, avg_loc: ratio(totalLoc, n), median_loc: nearestPercentile(locs, 50), p90_loc: nearestPercentile(locs, 90),
     test_file_ratio: ratio(params.fileNodes.filter((f) => f.is_test).length, params.fileNodes.length),
-    node_count: n, dependency_edge_count: eCount, density: ratio(depEdges.filter((e) => !e.is_type_only).length, n > 1 ? n * (n - 1) : 0),
-    weak_component_count: params.weakComponents, mean_degree: ratio(2 * eCount, n), longest_dependency_chain: params.longestChain, max_depth_from_entry: params.maxDepth,
+    node_count: n, dependency_edge_count: eCount, density: ratio(pairs.size, n > 1 ? n * (n - 1) : 0),
+    weak_component_count: params.weakComponents, mean_degree: ratio(2 * pairs.size, n), longest_dependency_chain: params.longestChain, max_depth_from_entry: params.maxDepth,
     cycle_count: params.cycles.length, largest_cycle_size: params.cycles.length > 0 ? Math.max(...params.cycles.map((c) => c.size)) : 0,
     files_in_cycles_ratio: ratio(analyzable.filter((f) => f.in_cycle).length, n), barrel_cycle_count: params.cycles.filter((c) => c.through_barrel).length,
     max_fan_in: maxOf(analyzable, "fan_in"), max_fan_out: maxOf(analyzable, "fan_out"),
@@ -99,7 +104,7 @@ export function buildRepoVector55(params: {
     weighted_violation_ratio: Number(params.weightedViolationRatio.toFixed(6)), unknown_layer_ratio: ratio(analyzable.filter((f) => f.layer === "unknown").length, n),
     client_file_ratio: ratio(analyzable.filter((f) => f.directive === "use client").length, n), files_over_300_loc_ratio: ratio(analyzable.filter((f) => f.loc > 300).length, n),
     type_only_edge_ratio: ratio(depEdges.filter((e) => e.is_type_only).length, eCount), barrel_file_ratio: ratio(analyzable.filter((f) => f.is_barrel).length, n),
-    ...buildQualityAndContextVec({ totalLoc, eCount, unresolvedCount: params.unresolvedCount, violTotals: params.violTotals, qCommunity: params.qCommunity, qFolder: params.qFolder, modularityGap: params.modularityGap, repoMetrics: params.repoMetrics, tooSmall: params.tooSmall, workspaceInfo: params.workspaceInfo }),
+    ...buildQualityAndContextVec({ totalLoc, eCount, unresolvedCount: params.unresolvedCount, violTotals: edgeTotals, qCommunity: params.qCommunity, qFolder: params.qFolder, modularityGap: params.modularityGap, repoMetrics: params.repoMetrics, tooSmall: params.tooSmall, workspaceInfo: params.workspaceInfo }),
   };
 }
 
@@ -112,7 +117,7 @@ function addNodeFindings(fileNodes: readonly GraphNodeRecord[], out: FindingReco
       out.push({ source_module: 4, rule_id: "AR-HUB", category: "architecture", severity: "info", title: `High-centrality hub (${n.label})`, message: `${n.path} is among the most coupled modules in the graph.`, path: n.path, line_start: 1, line_end: 1, estimated: false, evidence: { files: [n.path] } });
     }
     if (n.is_dead) {
-      out.push({ source_module: 4, rule_id: "AR-DEAD-FILE", category: "dead_code", severity: "low", title: `Potential dead file (${n.label})`, message: "No static inbound dependency (may be used via non-literal imports, framework conventions, or external tooling).", path: n.path, line_start: 1, line_end: 1, estimated: false, evidence: { files: [n.path] } });
+      out.push({ source_module: 4, rule_id: "AR-DEAD-FILE", category: "dead_code", severity: "low", title: `Potential dead file (${n.label})`, message: "No static inbound dependency (may be used via non-literal imports, framework conventions, or external tooling).", path: n.path, line_start: 1, line_end: 1, estimated: true, evidence: { files: [n.path] } });
     }
     if (n.layer === "presentation" && Number(n.features_raw.cc_max ?? 0) > 15) {
       out.push({ source_module: 4, rule_id: "AR-LOGIC-IN-UI", category: "architecture", severity: "low", title: `Complex logic inside UI file (${n.label})`, message: `Presentation file ${n.path} has max cyclomatic complexity ${n.features_raw.cc_max}.`, path: n.path, line_start: 1, line_end: n.loc, estimated: true, evidence: { files: [n.path] } });

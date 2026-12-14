@@ -15,14 +15,15 @@ interface LayerSignal {
 }
 
 function detectArchitecturalPatternSignal(file: Omit<FileMetricRecord, "snapshot_id">, meta: FileGraphMeta | undefined): LayerSignal | null {
-  const stem = file.path.replace(/\.[^.]+$/, "");
+  // A workspace container such as services/<app> is not a business layer.
+  const stem = file.path.replace(/^(?:apps|services|packages)\/[^/]+\//, "").replace(/\.[^.]+$/, "");
   if (/(?:ViewPresenter|Presenter)$/i.test(stem) || /(?:^|\/)presenters\//i.test(stem)) {
     return { layer: "logic", reason: "pattern: view presenter" };
   }
   if (/Controller$/i.test(stem) || /(?:^|\/)controllers\//i.test(stem)) {
     return { layer: "logic", reason: "pattern: controller" };
   }
-  if (/(?:Repository|Dao|Dal)$/i.test(stem) || /(?:^|\/)(?:repositories|dal|dao|adapters\/db)\//i.test(stem)) {
+  if (/(?:Repository|Dao|Dal)$/i.test(stem) || /(?:^|\/)(?:dal|dao|adapters\/db|persist)\//i.test(stem)) {
     return { layer: "data", reason: "pattern: data repository" };
   }
   if (/Model$/i.test(stem) && /(?:^|\/)(?:mvc|models|entities|db|data)\//i.test(stem)) {
@@ -58,7 +59,7 @@ function detectContentSignal(file: Omit<FileMetricRecord, "snapshot_id">, meta: 
 }
 
 function detectFolderSignal(folder: string, cfg: LayersYamlConfig): LayerSignal | null {
-  const segs = folder.split("/").filter(Boolean).map((s) => s.toLowerCase());
+  const segs = folder.replace(/^(?:apps|services|packages)\/[^/]+\//, "").split("/").filter(Boolean).map((s) => s.toLowerCase());
   for (let i = segs.length - 1; i >= 0; i -= 1) {
     const seg = segs[i]!;
     const hit = cfg.folder_to_layer[seg];

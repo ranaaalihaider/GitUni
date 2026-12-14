@@ -183,22 +183,23 @@ function assembleNodesAndFeatures(params: {
   readonly violPerFile: ReadonlyMap<string, { readonly count: number; readonly score: number; readonly critical: number; readonly high: number; readonly medLow: number }>;
   readonly zones: ReadonlyMap<string, "client" | "server" | "shared" | "unknown">;
 }) {
-  const filePaths = params.sortedFiles.map((f) => f.path);
+  const filePaths = params.sortedFiles.filter((f) => !f.is_test && !f.is_config && f.parse_status !== "skipped").map((f) => f.path);
   const { cycleIdsByFile, cycleSizeByFile } = indexCycles(params.cycles);
   const deg = computeFileDegrees(filePaths, params.edges);
   const { hubs, gods } = identifyHubsAndGods(params.sortedFiles, deg.inAll, deg.outAll);
-  const pr = computePageRank(filePaths, params.edges);
-  const bt = computeBrandesBetweenness(filePaths, params.edges);
-  const mod = computeLouvainAndFolderModularity(filePaths, params.edges, new Map(params.sortedFiles.map((f) => [f.path, f.folder])));
-  const weakComponents = countWeakComponents(filePaths, params.edges);
+  const internal = params.edges.filter((e) => deg.inAll.has(e.source_id) && deg.inAll.has(e.target_id));
+  const pr = computePageRank(filePaths, internal);
+  const bt = computeBrandesBetweenness(filePaths, internal);
+  const mod = computeLouvainAndFolderModularity(filePaths, internal, new Map(params.sortedFiles.map((f) => [f.path, f.folder])));
+  const weakComponents = countWeakComponents(filePaths, internal);
 
   const symbolsByFile = new Map<string, CodeSymbolRecord[]>();
   for (const s of params.symbols) { const l = symbolsByFile.get(s.path) ?? []; l.push(s); symbolsByFile.set(s.path, l); }
   const smellCountByFile = new Map<string, number>();
   for (const f of params.m3Findings) if (f.path) smellCountByFile.set(f.path, (smellCountByFile.get(f.path) ?? 0) + 1);
 
-  const factualIn = new Set(params.edges.filter((e) => e.meta.factual_barrel_hop).map((e) => e.target_id));
-  const deadSet = new Set(params.sortedFiles.filter((f) => !f.is_entry_point && !f.is_test && !f.is_config && (deg.inAll.get(f.path)?.size ?? 0) === 0 && !factualIn.has(f.path)).map((f) => f.path));
+  const factualIn = new Set(params.edges.filter((e) => e.meta.factual_barrel_hop || !deg.inAll.has(e.source_id)).map((e) => e.target_id));
+  const deadSet = new Set(params.sortedFiles.filter((f) => f.parse_status !== "skipped" && !f.is_entry_point && !f.is_test && !f.is_config && (deg.inAll.get(f.path)?.size ?? 0) === 0 && !factualIn.has(f.path)).map((f) => f.path));
   const maxDepth = Math.max(0, ...params.sortedFiles.map((f) => f.depth_from_entry ?? 0));
 
   const rawFeatures = params.sortedFiles.map((f) => {
@@ -244,15 +245,17 @@ export function buildDependencyGraph(params: {
 
   const sortedFiles = [...params.fileMetrics].sort((a, b) => a.path.localeCompare(b.path));
   const barrelPaths = new Set(sortedFiles.filter((f) => f.is_barrel).map((f) => f.path));
-  const cycles = analyzeFactualCycles(sortedFiles.map((f) => f.path), viol.edges, barrelPaths, false);
-  const cyclesWithDynamic = analyzeFactualCycles(sortedFiles.map((f) => f.path), viol.edges, barrelPaths, true);
+  const production = new Set(sortedFiles.filter((f) => !f.is_test && !f.is_config && f.parse_status !== "skipped").map((f) => f.path));
+  const productEdges = viol.edges.filter((e) => production.has(e.source_id) && production.has(e.target_id));
+  const cycles = analyzeFactualCycles([...production], productEdges, barrelPaths, false);
+  const cyclesWithDynamic = analyzeFactualCycles([...production], productEdges, barrelPaths, true);
 
   const { fileNodes, normalizationStats, hubs, gods, mod, weakComponents, maxDepth } = assembleNodesAndFeatures({
     sortedFiles, symbols: params.symbols, m3Findings: params.m3Findings, edges: viol.edges, cycles,
     layerAssignByPath, fileMetaByPath: rel.fileMetaByPath, violPerFile: viol.perFileStats, zones,
   });
   const allNodes = [...fileNodes, ...buildAuxNodes(rel.auxNodes)].sort((a, b) => a.id.localeCompare(b.id));
-  const repoVector = buildRepoVector55({ fileNodes, edges: viol.edges, cycles, unresolvedCount: unresolved.length, weakComponents, longestChain: params.repoMetrics.longestDependencyChain, maxDepth, weightedViolationRatio: viol.weightedViolationRatio, violTotals: viol.totalsBySeverity, qCommunity: mod.qCommunity, qFolder: mod.qFolder, modularityGap: mod.modularityGap, repoMetrics: params.repoMetrics, tooSmall: params.discovery.tooSmall, workspaceInfo: params.discovery.workspaceInfo });
+  const repoVector = buildRepoVector55({ fileNodes, edges: viol.edges, cycles, unresolvedCount: unresolved.length, weakComponents, longestChain: params.repoMetrics.longestDependencyChain, maxDepth, weightedViolationRatio: viol.weightedViolationRatio, qCommunity: mod.qCommunity, qFolder: mod.qFolder, modularityGap: mod.modularityGap, repoMetrics: params.repoMetrics, tooSmall: params.discovery.tooSmall, workspaceInfo: params.discovery.workspaceInfo });
 
   validateGraphIntegrity({ nodes: allNodes, edges: viol.edges, repoVector });
   const graphHash = computeCanonicalGraphHash({ nodes: allNodes, edges: viol.edges, unresolved, cycles, repoVector });

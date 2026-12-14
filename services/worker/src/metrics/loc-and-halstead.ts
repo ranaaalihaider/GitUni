@@ -23,27 +23,24 @@ export function computeLocMetrics(sourceText: string): LocMetrics {
     return { loc: 0, sloc: 0, commentLines: 0, blankLines: 0, commentRatio: 0 };
   }
   const lines = sourceText.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
   let blankLines = 0;
   let commentLines = 0;
   let inBlock = false;
 
   for (const raw of lines) {
-    const trimmed = raw.trim();
+    let trimmed = raw.trim();
     if (trimmed === "") {
       blankLines += 1;
       continue;
     }
-    if (inBlock) {
-      commentLines += 1;
-      if (trimmed.includes("*/")) inBlock = false;
-      continue;
+    while (inBlock || trimmed.startsWith("/*")) {
+      const end = trimmed.indexOf("*/", inBlock ? 0 : 2);
+      inBlock = end < 0;
+      if (inBlock) break;
+      trimmed = trimmed.slice(end + 2).trimStart();
     }
-    if (trimmed.startsWith("//")) {
-      commentLines += 1;
-    } else if (trimmed.startsWith("/*")) {
-      commentLines += 1;
-      if (!trimmed.includes("*/")) inBlock = true;
-    }
+    if (inBlock || !trimmed || trimmed.startsWith("//")) commentLines += 1;
   }
   const loc = lines.length;
   const sloc = Math.max(0, loc - blankLines - commentLines);

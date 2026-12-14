@@ -214,19 +214,20 @@ export function buildApiDataFlow(data: DiagramSnapshotData, opts: NormalizedDiag
   const relevantNodes = data.nodes.filter((n) => touchedIds.has(n.id));
   const rawMap = new Map(relevantNodes.map((n) => [n.id, n]));
   const { nodes, edges, notes } = filterNodesAndEdges(relevantNodes, keptEdges, { ...opts, detailLevel: "file" });
-  const scaled = scaleAndAggregateGraph(nodes, edges, { ...opts, detailLevel: "file" });
+  const scaled = scaleAndAggregateGraph(nodes, edges, { ...opts, detailLevel: "file" }, { useSubsystems: true, separateLayers: true });
   const enriched = scaled.dNodes.map((dn) => {
     const raw = rawMap.get(dn.id);
+    const stageNode = raw ?? rawMap.get(dn.source_ids[0] ?? "");
     const verbs = sig.routeVerbsByPath.get(dn.id);
     const tags = raw ? detectNodePatternTags(raw, sig) : [];
     const parts = [...(verbs && verbs.length > 0 ? [verbs.join(",")] : []), ...tags];
     const tagStr = parts.length > 0 ? ` [${parts.join(" · ")}]` : "";
-    return { ...dn, label: `${dn.label}${tagStr}`, group: resolveFlowStageGroup(raw, sig.dbStackLabel) };
+    return { ...dn, label: `${dn.label}${tagStr}`, group: resolveFlowStageGroup(stageNode, sig.dbStackLabel) };
   });
   const apiUnresolved = data.unresolved.filter((u) => u.kind === "api_call_unmatched" || u.kind === "api_call_ambiguous");
   return {
-    nodes: applyDeterministicLayout(enriched, scaled.dEdges, "flow_lr"), edges: scaled.dEdges, groups: [], panels: [], unresolved: apiUnresolved,
-    notes: apiUnresolved.length > 0 ? [...notes, { kind: "unresolved", text: `${apiUnresolved.length} unresolved API call(s) shown in separate list below` }] : notes,
+    nodes: applyDeterministicLayout(enriched, scaled.dEdges, "flow_lr"), edges: scaled.dEdges, groups: scaled.groups, panels: [], unresolved: apiUnresolved,
+    notes: apiUnresolved.length > 0 ? [...notes, ...scaled.notes, { kind: "unresolved", text: `${apiUnresolved.length} unresolved API call(s) shown in separate list below` }] : [...notes, ...scaled.notes],
     layoutEngine: "dot", layoutDirection: "LR", totalNodes: nodes.length, totalEdges: edges.length,
     estimatedReasons: apiUnresolved.length > 0 ? ["Unmatched API URLs listed separately; never promoted to edges."] : [],
   };

@@ -7,7 +7,7 @@ import type {
   RepoMetricsSummary,
 } from "@gituni/contracts";
 
-export const QUALITY_EVALUATOR_VERSION = "1.0.1";
+export const QUALITY_EVALUATOR_VERSION = "1.1.0";
 
 export interface EvaluateQualityInput {
   readonly repoMetrics: RepoMetricsSummary;
@@ -35,13 +35,14 @@ function clamp100(val: number): number {
   return Math.max(0, Math.min(100, Math.round(val)));
 }
 
-function scoreLowerIsBetter(value: number, healthyMax: number, poorMin: number): number {
-  if (!Number.isFinite(value) || value <= healthyMax) return 100;
+export function scoreLowerIsBetter(value: number, healthyMax: number, poorMin: number): number {
+  if (!Number.isFinite(value)) return 0;
+  if (value <= healthyMax) return 100;
   if (value >= poorMin) return 0;
   return clamp100(((poorMin - value) / (poorMin - healthyMax)) * 100);
 }
 
-function scoreHigherIsBetter(value: number, healthyMin: number, poorMax: number): number {
+export function scoreHigherIsBetter(value: number, healthyMin: number, poorMax: number): number {
   if (!Number.isFinite(value)) return 0;
   if (value >= healthyMin) return 100;
   if (value <= poorMax) return 0;
@@ -63,22 +64,24 @@ function classifyGrade(score: number): { readonly grade: QualityGrade; readonly 
 function buildArchitectureAndComplexitySpecs(m: RepoMetricsSummary, rv: Readonly<Record<string, number>>): readonly RawSpec[] {
   const violTotal = Math.round(rv.violation_total ?? 0);
   const depEdges = Math.round(rv.dependency_edge_count ?? 0);
-  const rawViolPct = depEdges > 0 ? (violTotal / depEdges) * 100 : (rv.weighted_violation_ratio ?? 0) * 100;
+  const hasEdges = depEdges > 0 && Number.isFinite(rv.violation_total);
+  const rawViolPct = hasEdges ? (violTotal / depEdges) * 100 : 0;
   const violPct = Number(Math.min(100, Math.max(0, rawViolPct)).toFixed(2));
-  const rawCyclePct = (rv.files_in_cycles_ratio ?? 0) * 100;
-  const cyclePct = Number(Math.min(100, Math.max(0, m.cycleCount > 0 && rawCyclePct === 0 ? 0.5 : rawCyclePct)).toFixed(2));
+  const hasCycleRatio = Number.isFinite(rv.files_in_cycles_ratio) && (m.cycleCount === 0 || Number(rv.files_in_cycles_ratio) > 0);
+  const rawCyclePct = hasCycleRatio ? Number(rv.files_in_cycles_ratio) * 100 : 0;
+  const cyclePct = Number(Math.min(100, Math.max(0, rawCyclePct)).toFixed(2));
   const violLabel = violTotal === 1 ? "1 violation" : `${violTotal} violations`;
   const cycleLabel = m.cycleCount === 1 ? "1 cycle" : `${m.cycleCount} cycles`;
   return [
     {
       key: "layer_violations", name: "Architectural Layer Violations", category: "Architecture",
       source: "Robert C. Martin — Clean Architecture (2017)", normalRange: "0% violating edges", poorThreshold: "≥ 15% violating edges",
-      measuredDisplay: depEdges > 0 ? `${violPct}% (${violLabel})` : `${violPct}%`, rawValue: violPct, subScore: scoreLowerIsBetter(violPct, 0, 15), baseWeightPercent: 16,
+      exempt: !hasEdges, measuredDisplay: hasEdges ? `${violPct}% (${violLabel})` : "No measured edge ratio", rawValue: violPct, subScore: scoreLowerIsBetter(violPct, 0, 15), baseWeightPercent: 16,
     },
     {
       key: "circular_dependencies", name: "Circular Dependency Ratio", category: "Coupling",
       source: "Robert C. Martin — Acyclic Dependencies Principle / Tarjan SCC", normalRange: "0% files in cycles (0 cycles)", poorThreshold: "≥ 15% files in cycles",
-      measuredDisplay: `${cyclePct}% (${cycleLabel})`, rawValue: cyclePct, subScore: scoreLowerIsBetter(cyclePct, 0, 15), baseWeightPercent: 14,
+      exempt: !hasCycleRatio, measuredDisplay: hasCycleRatio ? `${cyclePct}% (${cycleLabel})` : `${cycleLabel} (ratio unavailable)`, rawValue: cyclePct, subScore: scoreLowerIsBetter(cyclePct, 0, 15), baseWeightPercent: 14,
     },
     {
       key: "cyclomatic_complexity", name: "Cyclomatic Complexity (Avg CC)", category: "Complexity",
@@ -91,7 +94,7 @@ function buildArchitectureAndComplexitySpecs(m: RepoMetricsSummary, rv: Readonly
       measuredDisplay: `${Number(m.avgCognitive.toFixed(2))}`, rawValue: m.avgCognitive, subScore: scoreLowerIsBetter(m.avgCognitive, 6.0, 18.0), baseWeightPercent: 12,
     },
     {
-      key: "maintainability_index", name: "Maintainability Index (Avg MI)", category: "Maintainability",
+      key: "maintainability_index", name: "Maintainability Index (mean of file estimates)", category: "Maintainability",
       source: "Oman & Hagemeister (1992) / Microsoft VS Code Metrics", normalRange: "≥ 65 / 100 (VS Green ≥ 20)", poorThreshold: "≤ 20 / 100",
       measuredDisplay: `${Number(m.avgMi.toFixed(1))} / 100`, rawValue: m.avgMi, subScore: scoreHigherIsBetter(m.avgMi, 65.0, 20.0), baseWeightPercent: 11,
     },
@@ -104,7 +107,8 @@ function buildModularityAndHygieneSpecs(
   fileCount: number,
   tooSmall: boolean,
 ): readonly RawSpec[] {
-  const modQ = Number(Math.max(rv.modularity_q_folder ?? 0, rv.modularity_q_community ?? 0).toFixed(3));
+  const modularities = [rv.modularity_q_folder, rv.modularity_q_community].filter((v): v is number => Number.isFinite(v));
+  const modQ = modularities.length ? Number(Math.max(...modularities).toFixed(3)) : 0;
   const debtPct = Number(m.techDebtRatioEst.toFixed(2));
   const dupPct = Number((m.duplicationRatio * 100).toFixed(2));
   const over300Ratio = rv.files_over_300_loc_ratio ?? (fileCount > 0 ? m.filesOver300Loc / fileCount : 0);
@@ -117,18 +121,18 @@ function buildModularityAndHygieneSpecs(
   return [
     {
       key: "structural_modularity", name: "Structural Modularity (Q)", category: "Modularity",
-      source: "Newman & Girvan (2004) — Network Modularity Q", normalRange: "Q ≥ 0.35 (0.30–0.70 standard)", poorThreshold: "Q ≤ 0.05",
-      measuredDisplay: tooSmall ? `Q = ${modQ} (<15 files exempt)` : `Q = ${modQ}`, rawValue: modQ,
-      subScore: tooSmall ? 100 : scoreHigherIsBetter(modQ, 0.35, 0.05), baseWeightPercent: 10, exempt: tooSmall,
+      source: "Newman & Girvan (2004) — Network Modularity Q", normalRange: "Q ≥ 0.35 (GitUni target)", poorThreshold: "Q ≤ 0.05",
+      measuredDisplay: !modularities.length ? "Q unavailable" : tooSmall ? `Q = ${modQ} (<15 files exempt)` : `Q = ${modQ}`, rawValue: modQ,
+      subScore: tooSmall ? 100 : scoreHigherIsBetter(modQ, 0.35, 0.05), baseWeightPercent: 10, exempt: tooSmall || !modularities.length,
     },
     {
-      key: "technical_debt", name: "Technical Debt Ratio", category: "Maintainability",
+      key: "technical_debt", name: "Estimated Technical Debt Ratio", category: "Maintainability",
       source: "SQALE Method (Letouzey, 2012) / SonarQube Rating A", normalRange: "≤ 5.0% (SQALE Grade A)", poorThreshold: "≥ 25.0% (Grade D/E)",
       measuredDisplay: `${debtPct}% (Grade ${m.techDebtRating})`, rawValue: debtPct, subScore: scoreLowerIsBetter(debtPct, 5.0, 25.0), baseWeightPercent: 8,
     },
     {
       key: "code_duplication", name: "Code Duplication Ratio", category: "Duplication",
-      source: "SonarQube 'Sonar way' Quality Gate", normalRange: "≤ 3.0% duplicated lines", poorThreshold: "≥ 15.0% duplicated lines",
+      source: "GitUni normalized 10-line clone windows", normalRange: "≤ 3.0% duplicated lines", poorThreshold: "≥ 15.0% duplicated lines",
       measuredDisplay: `${dupPct}%`, rawValue: dupPct, subScore: scoreLowerIsBetter(dupPct, 3.0, 15.0), baseWeightPercent: 7,
     },
     {
@@ -165,7 +169,7 @@ export function evaluateQualityScorecard(input: EvaluateQualityInput): QualitySc
     };
   });
 
-  const rawTotal = parameters.reduce((s, p) => s + (p.weightPercent / 100) * p.subScore, 0);
+  const rawTotal = specs.reduce((sum, p) => sum + (p.exempt ? 0 : p.baseWeightPercent * p.subScore), 0) / activeWeightSum;
   const overallScore = Math.max(1, Math.min(100, Math.round(rawTotal)));
   const { grade, gradeLabel } = classifyGrade(overallScore);
 

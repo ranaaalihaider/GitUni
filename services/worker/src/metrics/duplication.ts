@@ -9,7 +9,7 @@ export interface DuplicationResult {
 
 function normalizeCodeLine(line: string): string {
   return line
-    .replace(/\/\/.*$/, "")
+    .replace(/^\s*\/\/.*$/, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -22,6 +22,7 @@ export function computeDuplicationRatios(
 
   for (const file of files) {
     const rawLines = file.sourceText.split(/\r?\n/);
+    if (rawLines.at(-1) === "") rawLines.pop();
     lineCounts.set(file.path, rawLines.length);
     const norm = rawLines.map(normalizeCodeLine);
     if (norm.length < MIN_CLONE_LINES) continue;

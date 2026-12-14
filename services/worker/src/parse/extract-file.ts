@@ -76,6 +76,7 @@ function detectEntryPointAndRole(ctx: {
   const base = path.posix.basename(ctx.file.path, ctx.file.ext);
   const routerHit = detectRouterRole(ctx.file.path, base);
   if (routerHit) return routerHit;
+  if (ctx.file.isExecutable) return { isEntryPoint: true, role: "other" };
   if (ctx.directive === "use server") return { isEntryPoint: true, role: "server_action" };
   if (ctx.hasHook && !ctx.hasComponent) return { isEntryPoint: false, role: "hook" };
   if (ctx.hasComponent) return { isEntryPoint: false, role: "component" };

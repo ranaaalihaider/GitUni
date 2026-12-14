@@ -28,6 +28,7 @@ export interface FileUsageContext {
   readonly serverActionFiles: ReadonlySet<string>;
   readonly contextDefiningFiles: ReadonlySet<string>;
   readonly dbExportingFiles: ReadonlySet<string>;
+  readonly browserFactories: ReadonlySet<string>;
   readonly apiRoutes: readonly ApiRouteEntry[];
   readonly schemaEntityMap: ReadonlyMap<string, { readonly orm: string; readonly name: string }>;
   readonly auxNodes: Map<string, AuxiliaryNodeSpec>;
@@ -78,7 +79,7 @@ function handleApiCallExpr(node: ts.CallExpression, ctx: FileUsageContext): bool
     });
     return true;
   }
-  if (!literal.includes("/api")) return true;
+  if (!/^\/api(?:\/|[?#]|$)/.test(literal)) return true;
   const matches = matchApiUrlToRoutes(literal, ctx.apiRoutes);
   if (matches.length === 1) {
     ctx.edges.push({
@@ -130,6 +131,12 @@ function handleIdentifierCall(node: ts.CallExpression, fnName: string, line: num
   ctx.edges.push({ sourceId: ctx.filePath, targetId: binding.targetFile, type, isTypeOnly: false, isDynamic: false, viaBarrel: false, evidence: { file: ctx.filePath, line } });
 }
 
+function databaseKind(binding: LocalBinding, ctx: FileUsageContext) {
+  if (binding.isBaasPackage || (binding.targetFile && ctx.browserFactories.has(binding.targetFile))) return "supabase";
+  if (binding.packageName?.includes("prisma")) return "prisma";
+  return binding.packageName?.includes("drizzle") ? "drizzle" : "db";
+}
+
 function handlePropertyCall(node: ts.CallExpression, propExpr: ts.PropertyAccessExpression, line: number, ctx: FileUsageContext): void {
   const method = propExpr.name.text;
   const rootName = getRootIdentifier(propExpr);
@@ -137,7 +144,7 @@ function handlePropertyCall(node: ts.CallExpression, propExpr: ts.PropertyAccess
   if (!binding) return;
   const isDb = binding.isDbPackage || binding.isBaasPackage || Boolean(binding.targetFile && ctx.dbExportingFiles.has(binding.targetFile));
   if (isDb && DB_METHODS.has(method)) {
-    const orm = binding.isBaasPackage ? "supabase" : binding.packageName?.includes("prisma") ? "prisma" : binding.packageName?.includes("drizzle") ? "drizzle" : "db";
+    const orm = databaseKind(binding, ctx);
     const midModel = ts.isPropertyAccessExpression(propExpr.expression) ? propExpr.expression.name.text : null;
     const argTable = method === "from" && node.arguments[0] && ts.isStringLiteral(node.arguments[0]) ? node.arguments[0].text : null;
     registerDbAccess(ctx, { orm, modelHint: argTable ?? midModel, op: method, line });
@@ -227,6 +234,7 @@ export function detectFileSignals(sf: ts.SourceFile, importedPackages: ReadonlyS
   readonly exportsDbClient: boolean;
   readonly usesDirectDbClient: boolean;
   readonly usesBaasClient: boolean;
+  readonly browserFactory: boolean;
   readonly hasValidationLib: boolean;
   readonly definesContext: boolean;
   readonly hasJsx: boolean;
@@ -237,11 +245,13 @@ export function detectFileSignals(sf: ts.SourceFile, importedPackages: ReadonlyS
   const usesBaasClient = [...rtPkgs].some((p) => BAAS_PACKAGES.has(p));
   const hasValidationLib = [...importedPackages].some((p) => VALIDATION_PACKAGES.has(p));
   const serverOnlyMarkers = [...rtPkgs].filter((p) => SERVER_ONLY_PACKAGES.has(p)).sort();
+  let browserFactory = false;
   let definesContext = false;
   let hasJsx = false;
   let hasExportStmt = false;
 
   function scan(node: ts.Node): void {
+    if (usesBaasClient && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "createBrowserClient") browserFactory = true;
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) hasJsx = true;
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "createContext") definesContext = true;
     if (ts.isPropertyAccessExpression(node) && node.name.text === "createContext") definesContext = true;
@@ -253,7 +263,7 @@ export function detectFileSignals(sf: ts.SourceFile, importedPackages: ReadonlyS
   }
   ts.forEachChild(sf, scan);
   const exportsDbClient = (usesDirectDbClient || usesBaasClient) && hasExportStmt && isDbClientInitializer(sf);
-  return { exportsDbClient, usesDirectDbClient, usesBaasClient, hasValidationLib, definesContext, hasJsx, serverOnlyMarkers };
+  return { browserFactory, exportsDbClient, usesDirectDbClient, usesBaasClient, hasValidationLib, definesContext, hasJsx, serverOnlyMarkers };
 }
 
 export function buildSchemaEntityLookup(schema: ExtractedSchemaResult): Map<string, { readonly orm: string; readonly name: string }> {

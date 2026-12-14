@@ -6,6 +6,7 @@ import ts from "typescript";
 export interface ParsedTsConfig {
   readonly dir: string;
   readonly baseUrl: string;
+  readonly explicitBaseUrl?: boolean;
   readonly paths: Readonly<Record<string, readonly string[]>>;
   readonly strict: boolean;
   readonly warnings: readonly string[];
@@ -34,6 +35,12 @@ function readJsonFile(absPath: string): Record<string, unknown> | null {
   }
 }
 
+function configBase(dir: string, opts: Record<string, unknown>, base: ParsedTsConfig): string {
+  if (typeof opts.baseUrl === "string") return path.posix.join(dir, opts.baseUrl);
+  if (base.explicitBaseUrl || (!opts.paths && Object.keys(base.paths).length)) return base.baseUrl;
+  return dir;
+}
+
 export function loadTsConfig(repoRoot: string, relConfigPath: string, depth = 0): ParsedTsConfig {
   const dir = path.posix.dirname(relConfigPath) === "." ? "" : path.posix.dirname(relConfigPath);
   const abs = path.join(repoRoot, relConfigPath);
@@ -47,7 +54,7 @@ export function loadTsConfig(repoRoot: string, relConfigPath: string, depth = 0)
   if (extField) {
     if (extField.startsWith(".")) {
       const parentRel = path.posix.normalize(path.posix.join(dir, extField.endsWith(".json") ? extField : `${extField}.json`));
-      if (fs.existsSync(path.join(repoRoot, parentRel))) {
+      if (!parentRel.startsWith("../") && fs.existsSync(path.join(repoRoot, parentRel))) {
         base = loadTsConfig(repoRoot, parentRel, depth + 1);
       }
     } else {
@@ -55,13 +62,16 @@ export function loadTsConfig(repoRoot: string, relConfigPath: string, depth = 0)
     }
   }
   const opts = (json.compilerOptions as Record<string, unknown> | undefined) ?? {};
-  const rawBaseUrl = typeof opts.baseUrl === "string" ? path.posix.normalize(path.posix.join(dir, opts.baseUrl)) : base.baseUrl;
+  const explicitBaseUrl = typeof opts.baseUrl === "string" || base.explicitBaseUrl === true;
+  // Without baseUrl, paths are relative to the config that declares them.
+  const rawBaseUrl = configBase(dir, opts, base);
   const rawPaths = (opts.paths as Record<string, string[]> | undefined) ?? {};
   const strict = typeof opts.strict === "boolean" ? opts.strict : base.strict;
   return {
     dir,
     baseUrl: rawBaseUrl === "." ? "" : rawBaseUrl,
-    paths: { ...base.paths, ...rawPaths },
+    explicitBaseUrl,
+    paths: opts.paths ? rawPaths : base.paths,
     strict,
     warnings: [...base.warnings, ...warnings],
   };
@@ -69,6 +79,13 @@ export function loadTsConfig(repoRoot: string, relConfigPath: string, depth = 0)
 
 function tryResolveInSet(candidate: string, fileSet: ReadonlySet<string>): string | null {
   const norm = path.posix.normalize(candidate).replace(/^\.\//, "");
+  // TypeScript extension substitution for emitted JS specifiers.
+  if (/\.jsx?$/.test(norm)) {
+    for (const ext of [".ts", ".tsx", ".js", ".jsx"]) {
+      const source = norm.replace(/\.jsx?$/, ext);
+      if (fileSet.has(source)) return source;
+    }
+  }
   if (fileSet.has(norm)) return norm;
   for (const ext of TRY_EXTENSIONS) {
     const withExt = `${norm}${ext}`;
@@ -82,7 +99,9 @@ function matchPathAlias(
   config: ParsedTsConfig,
   fileSet: ReadonlySet<string>
 ): string | null {
-  for (const [pattern, targets] of Object.entries(config.paths)) {
+  const patterns = Object.entries(config.paths).sort(([a], [b]) =>
+    (b === specifier ? Infinity : b.indexOf("*")) - (a === specifier ? Infinity : a.indexOf("*")));
+  for (const [pattern, targets] of patterns) {
     const starIdx = pattern.indexOf("*");
     let wildcard = "";
     let matched = false;
@@ -97,7 +116,9 @@ function matchPathAlias(
       }
     }
     if (!matched) continue;
+    if (!Array.isArray(targets)) continue;
     for (const target of targets) {
+      if (typeof target !== "string") continue;
       const replaced = target.replace("*", wildcard);
       const joined = config.baseUrl ? path.posix.join(config.baseUrl, replaced) : replaced;
       const hit = tryResolveInSet(joined, fileSet);
@@ -152,6 +173,10 @@ export function resolveImportSpecifier(ctx: {
   if (owningCfg) {
     const aliasHit = matchPathAlias(spec, owningCfg, ctx.fileSet);
     if (aliasHit) return { kind: "internal", targetPath: aliasHit, packageName: null };
+    if (owningCfg.explicitBaseUrl) {
+      const hit = tryResolveInSet(path.posix.join(owningCfg.baseUrl, spec), ctx.fileSet);
+      if (hit) return { kind: "internal", targetPath: hit, packageName: null };
+    }
     if (Object.keys(owningCfg.paths).some((p) => spec.startsWith(p.split("*")[0] ?? "\0") && p.startsWith("@/"))) {
       return { kind: "unresolved", targetPath: null, packageName: null };
     }
@@ -160,7 +185,7 @@ export function resolveImportSpecifier(ctx: {
   const wsEntry = ctx.workspaceEntries.get(pkgName);
   if (wsEntry) {
     const sub = spec === pkgName ? wsEntry : path.posix.join(path.posix.dirname(wsEntry), spec.slice(pkgName.length + 1));
-    const hit = tryResolveInSet(sub, ctx.fileSet) ?? (ctx.fileSet.has(wsEntry) ? wsEntry : null);
+    const hit = tryResolveInSet(sub, ctx.fileSet);
     if (hit) return { kind: "internal", targetPath: hit, packageName: null };
   }
   return { kind: "external", targetPath: null, packageName: pkgName };

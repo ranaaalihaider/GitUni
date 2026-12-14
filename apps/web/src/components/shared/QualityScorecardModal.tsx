@@ -30,17 +30,17 @@ function gradeTheme(grade: QualityGrade) {
 }
 
 function StatusCell({ row }: { readonly row: QualityParameterRow }) {
-  if (row.exempt) return <Badge tone="neutral">Exempt (&lt;15 files)</Badge>;
+  if (row.exempt) return <Badge tone="neutral">Excluded from score</Badge>;
   const barColor = row.status === "optimal" ? "bg-success" : row.status === "acceptable" ? "bg-warning" : "bg-error";
   const tone = row.status === "optimal" ? "success" : row.status === "acceptable" ? "warning" : "error";
   return (
     <div className="space-y-1 min-w-[125px]">
       <div className="flex items-center justify-between gap-1.5">
-        <span className="font-mono text-mono-sm font-semibold text-on-surface">{row.subScore}/100</span>
+        <span className="font-mono text-mono-sm font-semibold text-on-surface">{row.exempt ? "—" : `${row.subScore}/100`}</span>
         <Badge tone={tone}>{row.status}</Badge>
       </div>
       <div className="h-1.5 w-full rounded-full bg-surface-container-high overflow-hidden">
-        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${row.subScore}%` }} />
+        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${row.exempt ? 0 : row.subScore}%` }} />
       </div>
     </div>
   );
@@ -176,7 +176,7 @@ function WeightedMetricsTable({ scorecard }: { readonly scorecard: QualityScorec
         <thead>
           <tr className="border-b border-outline-variant bg-surface text-label-sm uppercase tracking-wider text-on-surface-variant">
             <th className="py-3 px-3.5">Metric &amp; Category</th>
-            <th className="py-3 px-3.5">Reliable Source &amp; Normal Range</th>
+            <th className="py-3 px-3.5">Reference &amp; GitUni target</th>
             <th className="py-3 px-3.5">Repo Value</th>
             <th className="py-3 px-3.5">Sub-Score</th>
             <th className="py-3 px-3.5 text-right">Weight</th>

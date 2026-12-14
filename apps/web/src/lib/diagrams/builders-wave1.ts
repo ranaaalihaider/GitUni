@@ -197,7 +197,7 @@ export function buildLayeredArchitecture(data: DiagramSnapshotData, opts: Normal
   const { nodes, edges, notes } = filterNodesAndEdges(candidateNodes, data.edges, opts);
   const sig = collectArchitecturalSignals(data.nodes, data.edges, data.symbols);
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const scaled = scaleAndAggregateGraph(nodes, edges, opts);
+  const scaled = scaleAndAggregateGraph(nodes, edges, opts, { useSubsystems: true, separateLayers: true });
   const bands = ["presentation", "state", "api", "logic", "data", "shared", "unknown"];
   const groups: DiagramGroup[] = bands
     .map((b) => ({ id: `band:${b}`, label: b, kind: "layer" as const, member_count: nodes.filter((n) => n.layer === b).length, expanded: true }))

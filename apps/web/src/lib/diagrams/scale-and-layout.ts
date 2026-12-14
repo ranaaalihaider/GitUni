@@ -43,7 +43,7 @@ export function nodeBadges(node: GraphNodeRecord): readonly string[] {
   if (node.is_god) badges.push("G");
   if (node.is_hub) badges.push("★");
   if (node.in_cycle) badges.push("cycle");
-  if (node.is_dead) badges.push("dead");
+  if (node.is_dead) badges.push("possibly unused");
   if (node.layer_confidence < 0.6 && node.kind === "file" && !node.is_test && !node.is_config) badges.push("≈");
   return badges;
 }
@@ -93,13 +93,14 @@ function folderPrefixAtDepth(folder: string, depth: number): string {
 function chooseGroupingKey(
   nodes: readonly GraphNodeRecord[],
   opts: NormalizedDiagramOptions,
-  useSubsystems = false
+  useSubsystems = false,
+  separateLayers = false
 ): { readonly keyOf: (n: GraphNodeRecord) => string; readonly groupKind: "folder" | "community"; readonly label: string } {
   if (opts.groupBy === "community") {
     return { keyOf: (n) => `comm:${n.community_id ?? 0}`, groupKind: "community", label: "community" };
   }
   if (useSubsystems) {
-    return { keyOf: (n) => (n.kind === "file" ? `grp:${smartSubsystemBucket(n)}` : n.id), groupKind: "folder", label: "architectural subsystem" };
+    return { keyOf: (n) => (n.kind === "file" ? `grp:${smartSubsystemBucket(n)}${separateLayers ? ` · ${n.layer}` : ""}` : n.id), groupKind: "folder", label: "architectural subsystem" };
   }
   for (const depth of [3, 2, 1]) {
     const distinct = new Set(nodes.map((n) => (n.kind === "file" ? folderPrefixAtDepth(n.folder, depth) : n.id)));
@@ -191,7 +192,7 @@ export function scaleAndAggregateGraph(
   nodes: readonly GraphNodeRecord[],
   edges: readonly GraphEdgeRecord[],
   opts: NormalizedDiagramOptions,
-  groupCfg?: { readonly forceGroup?: boolean; readonly useSubsystems?: boolean }
+  groupCfg?: { readonly forceGroup?: boolean; readonly useSubsystems?: boolean; readonly separateLayers?: boolean }
 ) {
   const sortedNodes = [...nodes].sort((a, b) => a.id.localeCompare(b.id));
   const shouldGroup = Boolean(groupCfg?.forceGroup) || sortedNodes.length > NODE_CAP || (opts.detailLevel === "folder" && sortedNodes.length > 56);
@@ -205,7 +206,7 @@ export function scaleAndAggregateGraph(
     }));
     return { dNodes, dEdges, groups: [] as DiagramGroup[], notes: [] as Array<{ readonly kind: string; readonly text: string }> };
   }
-  const { keyOf, groupKind, label } = chooseGroupingKey(sortedNodes, opts, Boolean(groupCfg?.useSubsystems));
+  const { keyOf, groupKind, label } = chooseGroupingKey(sortedNodes, opts, Boolean(groupCfg?.useSubsystems), groupCfg?.separateLayers);
   const membersByGroup = new Map<string, GraphNodeRecord[]>();
   for (const n of sortedNodes) { const k = keyOf(n); const l = membersByGroup.get(k) ?? []; l.push(n); membersByGroup.set(k, l); }
   const { dNodes, groups, mappedNodeId } = buildGroupedNodes(membersByGroup, groupKind, new Set(opts.expandedGroups), opts.colorMode);

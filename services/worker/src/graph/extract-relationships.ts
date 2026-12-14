@@ -69,6 +69,7 @@ function processSingleImport(
   if (res.kind === "external" && res.packageName) { recordExternalImport(bundle.file.path, imp, res.packageName, acc); return; }
   if (res.kind === "builtin" && res.packageName) { acc.importedPackages.add(res.packageName); return; }
   if (res.kind === "unresolved") {
+    if (/\.(?:css|scss|sass|less|svg|png|jpg|webp|json)$/i.test(imp.specifier)) return;
     acc.unresolved.push({ sourceId: bundle.file.path, kind: "alias_unresolved", expressionText: imp.specifier.slice(0, 120), reason: `Import specifier '${imp.specifier.slice(0, 80)}' could not be resolved.`, file: bundle.file.path, line: imp.line });
     return;
   }
@@ -119,12 +120,13 @@ export function extractAllRelationships(bundles: readonly ParsedFileBundle[], di
   const serverActionFiles = new Set(bundles.filter((b) => b.directive === "use server").map((b) => b.file.path));
   const contextDefiningFiles = new Set([...fileMetaByPath.values()].filter((m) => m.definesContext).map((m) => m.path));
   const dbExportingFiles = new Set([...fileMetaByPath.values()].filter((m) => m.exportsDbClient).map((m) => m.path));
+  const browserFactories = new Set([...fileMetaByPath.values()].filter((m) => m.browserFactory && !m.usesDirectDbClient).map((m) => m.path));
   const apiRoutes = indexApiRoutes(bundles);
   const schemaEntityMap = buildSchemaEntityLookup(schema);
 
   for (const b of bundles) {
     if (b.parseStatus !== "skipped") {
-      extractAstUsageEdges({ filePath: b.file.path, sf: b.sourceFile, bindings: bindingsByFile.get(b.file.path) ?? new Map(), serverActionFiles, contextDefiningFiles, dbExportingFiles, apiRoutes, schemaEntityMap, auxNodes, edges, unresolved });
+      extractAstUsageEdges({ filePath: b.file.path, sf: b.sourceFile, bindings: bindingsByFile.get(b.file.path) ?? new Map(), serverActionFiles, contextDefiningFiles, dbExportingFiles, browserFactories, apiRoutes, schemaEntityMap, auxNodes, edges, unresolved });
     }
   }
   edges.push(...extractRouteWrapsEdges(bundles));

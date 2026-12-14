@@ -1,3 +1,4 @@
+import ts from "typescript";
 import type { CodeSymbolRecord, FileMetricRecord, FindingRecord, FindingSeverity, RepoMetricsSummary } from "@gituni/contracts";
 import { discoverRepositoryFiles, type DiscoveryResult } from "../discovery/discover.ts";
 import { resolveImportSpecifier } from "../discovery/tsconfig.ts";
@@ -13,7 +14,7 @@ import { buildSemanticExportIndex, isInferredTypeOnlyImport } from "./semantic.t
 import { buildDependencyGraph, type BuiltDependencyGraph } from "../graph/build-graph.ts";
 import { scanRepositorySecrets } from "../security/scan-secrets.ts";
 
-export const EXTRACTOR_VERSION = "1.1.0";
+export const EXTRACTOR_VERSION = "1.2.0";
 
 export class StaticAnalysisError extends Error {
   readonly code: string;
@@ -66,25 +67,39 @@ function buildResolvedEdges(bundles: readonly ParsedFileBundle[], discovery: Dis
   return edges;
 }
 
-function computeFolderDesignMetrics(files: readonly Omit<FileMetricRecord, "snapshot_id">[]): readonly FolderDesignMetric[] {
-  const grouped = new Map<string, Array<Omit<FileMetricRecord, "snapshot_id">>>();
-  for (const f of files) {
-    if (f.is_test || f.is_config) continue;
-    const list = grouped.get(f.folder) ?? [];
-    list.push(f);
-    grouped.set(f.folder, list);
+function computeFolderDesignMetrics(files: readonly ParsedFileBundle[], edges: readonly ResolvedImportEdge[]): FolderDesignMetric[] {
+  const folderOf = new Map(files.map(b => [b.file.path, b.file.folder]));
+  const stats = new Map<string, { abstract: number; total: number; incoming: Set<string>; outgoing: Set<string> }>();
+  for (const { file, sourceFile } of files) {
+    const group = stats.get(file.folder) ?? { abstract: 0, total: 0, incoming: new Set<string>(), outgoing: new Set<string>() };
+    for (const node of sourceFile.statements) {
+      if (!ts.isClassDeclaration(node) && !ts.isInterfaceDeclaration(node)) continue;
+      group.total++;
+      if (ts.isInterfaceDeclaration(node) || node.modifiers?.some(m => m.kind === ts.SyntaxKind.AbstractKeyword)) group.abstract++;
+    }
+    stats.set(file.folder, group);
+  }
+  for (const edge of edges) {
+    const src = folderOf.get(edge.source);
+    const dst = folderOf.get(edge.target);
+    if (src === undefined || dst === undefined || src === dst) continue;
+    stats.get(src)!.outgoing.add(dst);
+    stats.get(dst)!.incoming.add(src);
   }
   const results: FolderDesignMetric[] = [];
-  for (const [folder, members] of grouped.entries()) {
-    if (members.length < 2) continue;
-    const A = members.filter((m) => m.role === "type_definition").length / members.length;
-    const I = members.reduce((sum, m) => sum + m.instability, 0) / members.length;
+  for (const [folder, group] of stats) {
+    const coupling = group.incoming.size + group.outgoing.size;
+    // A and I are undefined for folders without classes/interfaces or external coupling.
+    if (!group.total || !coupling) continue;
+    const A = group.abstract / group.total;
+    const I = group.outgoing.size / coupling;
     results.push({ folder: folder || ".", abstractness: Number(A.toFixed(4)), instability: Number(I.toFixed(4)), distanceFromMainSequence: Number(Math.abs(A + I - 1).toFixed(4)) });
   }
   return results.sort((a, b) => a.folder.localeCompare(b.folder));
 }
 
 function summarizeRepoMetrics(params: {
+  readonly cognitiveSum: number;
   readonly fileMetrics: readonly Omit<FileMetricRecord, "snapshot_id">[];
   readonly findings: readonly FindingRecord[];
   readonly duplicationRatio: number;
@@ -108,7 +123,7 @@ function summarizeRepoMetrics(params: {
     totalLoc, totalSloc,
     avgCc: fnCount > 0 ? Number((ccSum / fnCount).toFixed(2)) : 0,
     maxCc: prod.length > 0 ? Math.max(...prod.map((f) => f.cc_max)) : 0,
-    avgCognitive: prod.length > 0 ? Number((prod.reduce((s, f) => s + f.cognitive_avg, 0) / prod.length).toFixed(2)) : 0,
+    avgCognitive: fnCount > 0 ? Number((params.cognitiveSum / fnCount).toFixed(2)) : 0,
     avgMi: prod.length > 0 ? Number((prod.reduce((s, f) => s + f.maintainability_index, 0) / prod.length).toFixed(2)) : 100,
     commentRatio: totalLoc > 0 ? Number((totalComments / totalLoc).toFixed(4)) : 0,
     duplicationRatio: params.duplicationRatio, anyCount: prod.reduce((s, f) => s + f.any_count, 0),
@@ -149,16 +164,18 @@ function collectAstAndMetrics(
   const fileMetrics: Array<Omit<FileMetricRecord, "snapshot_id">> = [];
   const symbols: CodeSymbolRecord[] = [];
   const symbolsByFile = new Map<string, readonly CodeSymbolRecord[]>();
+  let cognitiveSum = 0;
   const unusedByFile = new Map<string, ReadonlyArray<{ readonly name: string; readonly line: number }>>();
   for (const b of bundles) {
     const ast = analyzeFileAst(b.file.path, b.sourceFile, b.sourceText);
+    if (!b.file.isTest && !b.file.isConfig && b.parseStatus !== "skipped") cognitiveSum += ast.cognitiveSum;
     symbolsByFile.set(b.file.path, ast.symbols);
     unusedByFile.set(b.file.path, b.unusedImportLines);
     symbols.push(...ast.symbols);
     const c = perFileCoupling.get(b.file.path) ?? { fanIn: 0, fanOut: 0, instability: 0, cbo: 0, depthFromEntry: null };
     fileMetrics.push(buildFileMetricRow(b, ast, perFileDup.get(b.file.path) ?? 0, c));
   }
-  return { fileMetrics, symbols, symbolsByFile, unusedByFile };
+  return { fileMetrics, symbols, symbolsByFile, unusedByFile, cognitiveSum };
 }
 
 export function analyzeLocalDirectory(repoRoot: string): StaticAnalysisOutput {
@@ -175,32 +192,33 @@ export function analyzeLocalDirectory(repoRoot: string): StaticAnalysisOutput {
   const tParse = Date.now();
 
   const resolvedEdges = buildResolvedEdges(bundles, discovery);
+  const production = bundles.filter((b) => !b.file.isTest && !b.file.isConfig && b.parseStatus !== "skipped");
   const graph = computeImportGraphMetrics({
-    nodes: bundles.map((b) => b.file.path),
-    entryPoints: bundles.filter((b) => b.isEntryPoint).map((b) => b.file.path),
+    nodes: production.map((b) => b.file.path),
+    entryPoints: production.filter((b) => b.isEntryPoint).map((b) => b.file.path),
     folderByFile: new Map(bundles.map((b) => [b.file.path, b.file.folder])),
     edges: resolvedEdges,
   });
   const dup = computeDuplicationRatios(bundles.filter((b) => !b.file.isTest && !b.file.isConfig && b.parseStatus !== "skipped").map((b) => ({ path: b.file.path, sourceText: b.sourceText })));
-  const { fileMetrics, symbols, symbolsByFile, unusedByFile } = collectAstAndMetrics(bundles, dup.perFileRatio, graph.perFile);
+  const { fileMetrics, symbols, symbolsByFile, unusedByFile, cognitiveSum } = collectAstAndMetrics(bundles, dup.perFileRatio, graph.perFile);
   const smells = evaluateCodeSmells({ files: fileMetrics, symbolsByFile, unusedImportsByFile: unusedByFile, cycles: graph.cycles, repoDuplicationRatio: dup.repoRatio, tsStrict: discovery.workspaceInfo.tsStrict, config });
   const tMetrics = Date.now();
   const schema = extractDatabaseSchemas(repoRoot, discovery.schemaCandidatePaths);
   const tSchema = Date.now();
-  const repoMetrics = summarizeRepoMetrics({ fileMetrics, findings: smells.findings, duplicationRatio: dup.repoRatio, tsStrict: discovery.workspaceInfo.tsStrict, cycleCount: graph.cycles.length, longestChain: graph.longestChain, folderCohesionAvg: graph.folderCohesionAvg, techDebtRatioEst: smells.techDebtRatioEst, techDebtRating: smells.techDebtRating });
+  const repoMetrics = summarizeRepoMetrics({ fileMetrics, cognitiveSum, findings: smells.findings, duplicationRatio: dup.repoRatio, tsStrict: discovery.workspaceInfo.tsStrict, cycleCount: graph.cycles.length, longestChain: graph.longestChain, folderCohesionAvg: graph.folderCohesionAvg, techDebtRatioEst: smells.techDebtRatioEst, techDebtRating: smells.techDebtRating });
   const dependencyGraph = buildDependencyGraph({
     bundles, discovery, fileMetrics, symbols, m3Findings: smells.findings,
     schema, repoMetrics, extractorVersion: EXTRACTOR_VERSION, m3ConfigHash: config.configHash,
   });
-  const secretFindings = scanRepositorySecrets(repoRoot, bundles);
+  const secretFindings = scanRepositorySecrets(repoRoot, [...bundles, ...discovery.fixtureFiles.map(parseSourceBundle)]);
   const allFindings = [...secretFindings, ...smells.findings, ...dependencyGraph.findings];
   const combinedConfigHash = `${config.configHash.slice(0, 32)}${dependencyGraph.configHashPart.slice(0, 32)}`;
 
   return {
     extractorVersion: EXTRACTOR_VERSION, configVersion: config.version, configHash: combinedConfigHash, configRawYaml: config.rawYaml,
     discovery, fileMetrics, symbols, findings: allFindings, schema, resolvedEdges,
-    folderDesignMetrics: computeFolderDesignMetrics(fileMetrics), parseFailureCount,
-    repoMetrics: summarizeRepoMetrics({ fileMetrics, findings: allFindings, duplicationRatio: dup.repoRatio, tsStrict: discovery.workspaceInfo.tsStrict, cycleCount: dependencyGraph.cycles.length, longestChain: graph.longestChain, folderCohesionAvg: graph.folderCohesionAvg, techDebtRatioEst: smells.techDebtRatioEst, techDebtRating: smells.techDebtRating }),
+    folderDesignMetrics: computeFolderDesignMetrics(production, resolvedEdges), parseFailureCount,
+    repoMetrics: summarizeRepoMetrics({ fileMetrics, cognitiveSum, findings: allFindings, duplicationRatio: dup.repoRatio, tsStrict: discovery.workspaceInfo.tsStrict, cycleCount: dependencyGraph.cycles.length, longestChain: graph.longestChain, folderCohesionAvg: graph.folderCohesionAvg, techDebtRatioEst: smells.techDebtRatioEst, techDebtRating: smells.techDebtRating }),
     stageTimingsMs: { discovering_ms: tDisc - t0, parsing_ms: tParse - tDisc, metrics_ms: tMetrics - tParse, schema_ms: tSchema - tMetrics, graph_ms: dependencyGraph.graphMs },
     dependencyGraph,
   };

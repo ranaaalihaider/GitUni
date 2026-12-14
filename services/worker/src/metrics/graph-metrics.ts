@@ -151,10 +151,23 @@ export function computeImportGraphMetrics(params: {
       depthFromEntry: depths.get(n) ?? null,
     });
   }
+  // Contract each strongly connected component before measuring DAG depth.
+  const cycles = findStronglyConnectedCycles(params.nodes, runtimeAdj);
+  const representative = new Map<string, string>();
+  for (const cycle of cycles) for (const node of cycle) representative.set(node, cycle[0]!);
+  const dag = new Map<string, Set<string>>();
+  for (const [node, neighbors] of runtimeAdj) {
+    const from = representative.get(node) ?? node;
+    const targets = dag.get(from) ?? new Set<string>();
+    for (const neighbor of neighbors) {
+      const to = representative.get(neighbor) ?? neighbor;
+      if (from !== to) targets.add(to);
+    }
+    dag.set(from, targets);
+  }
   return {
-    perFile,
-    cycles: findStronglyConnectedCycles(params.nodes, runtimeAdj),
-    longestChain: computeLongestDagChain(params.nodes, runtimeAdj),
+    perFile, cycles,
+    longestChain: computeLongestDagChain([...dag.keys()], dag),
     folderCohesionAvg: computeFolderCohesionAvg(params.nodes, params.folderByFile, outAll),
   };
 }
