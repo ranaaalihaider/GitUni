@@ -11,27 +11,28 @@ export interface AuthenticatedLayoutProps {
 export default async function AuthenticatedLayout({
   children,
 }: AuthenticatedLayoutProps) {
-  const ctx = await getAuthenticatedProfile();
+  const supabase = await createServerSupabaseClient();
+  // Fire all three lookups concurrently (previously 3 sequential round trips).
+  const [ctx, { data: isAdminFlag }, { data: latestSnap }] = await Promise.all([
+    getAuthenticatedProfile(),
+    supabase.rpc("is_admin"),
+    supabase
+      .from("analysis_snapshots")
+      .select("id")
+      .order("completed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
   if (!ctx) redirect("/login");
 
-  const supabase = await createServerSupabaseClient();
-  const { data: isAdminFlag } = await supabase.rpc("is_admin");
   const isAdmin = isAdminFlag === true;
 
   if (!isAdmin && !ctx.profile.onboarding_completed) {
     redirect("/onboarding/category");
   }
 
-  let latestSnapshotId: string | null = null;
-  if (!isAdmin) {
-    const { data: latestSnap } = await supabase
-      .from("analysis_snapshots")
-      .select("id")
-      .order("completed_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    latestSnapshotId = latestSnap?.id ? String(latestSnap.id) : null;
-  }
+  const latestSnapshotId: string | null =
+    !isAdmin && latestSnap?.id ? String(latestSnap.id) : null;
 
   return (
     <AppShell

@@ -84,10 +84,13 @@ async function resolvePostSignIn(
   email: string,
   rawNext: string,
 ): Promise<AuthActionResult> {
-  const { data: accountStatus } = await supabase.rpc("get_my_account_status");
+  // Run the status check, admin check and audit-event insert concurrently.
+  const [{ data: accountStatus }, { data: isAdminFlag }] = await Promise.all([
+    supabase.rpc("get_my_account_status"),
+    supabase.rpc("is_admin"),
+    recordAuthEvent({ event: "signin_ok", userId, email }),
+  ]);
   if (accountStatus === "disabled") return { ok: true, redirectTo: "/account-disabled" };
-  await recordAuthEvent({ event: "signin_ok", userId, email });
-  const { data: isAdminFlag } = await supabase.rpc("is_admin");
   const nextPath = sanitizeSafeRedirectPath(rawNext);
   if (isAdminFlag === true) {
     const adminDest = nextPath.startsWith("/admin") || nextPath.startsWith("/settings") ? nextPath : "/admin";

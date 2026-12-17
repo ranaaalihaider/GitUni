@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 export async function createServerSupabaseClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,11 +28,14 @@ export async function createServerSupabaseClient() {
   });
 }
 
-export async function getVerifiedUser() {
+// React cache() de-duplicates this within a single server render, so the
+// layout and the page share ONE Supabase Auth round trip instead of one each.
+// getUser() still validates the JWT with Supabase Auth (RL-AUTH-08).
+export const getVerifiedUser = cache(async () => {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) {
     return { supabase, user: null };
   }
   return { supabase, user: data.user };
-}
+});

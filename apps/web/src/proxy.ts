@@ -69,9 +69,19 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/verify-email", request.url));
   }
 
-  const [{ data: statusData }, { data: isAdminData }] = await Promise.all([
+  // Public pages and API routes do not need the account/role/onboarding gate.
+  // Skipping it avoids 3 extra Supabase round trips on every such request.
+  const needsGate =
+    isProtectedPath(pathname) ||
+    AUTH_PAGES.includes(pathname) ||
+    pathname === "/account-disabled";
+  if (!needsGate) return response;
+
+  // Run all three lookups concurrently (1 round trip instead of 2 sequential).
+  const [{ data: statusData }, { data: isAdminData }, { data: profile }] = await Promise.all([
     supabase.rpc("get_my_account_status"),
     supabase.rpc("is_admin"),
+    supabase.from("profiles").select("onboarding_completed").eq("id", user.id).maybeSingle(),
   ]);
   if (statusData === "disabled" && pathname !== "/account-disabled") {
     return NextResponse.redirect(new URL("/account-disabled", request.url));
@@ -84,12 +94,6 @@ export async function proxy(request: NextRequest) {
     }
     return response;
   }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("onboarding_completed")
-    .eq("id", user.id)
-    .maybeSingle();
 
   const onboarded = Boolean(profile?.onboarding_completed);
 

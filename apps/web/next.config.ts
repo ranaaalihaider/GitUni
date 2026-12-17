@@ -2,6 +2,8 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Hides the floating "N" Next.js dev badge (dev mode only; never shown in production).
+  devIndicators: false,
   transpilePackages: ["@gituni/contracts"],
   serverExternalPackages: ["pdfkit", "nodemailer", "typescript", "tar-stream"],
   outputFileTracingRoot: path.join(__dirname, "../.."),

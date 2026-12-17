@@ -4,13 +4,15 @@ import type {
   PublicProfileRecord,
   UniversityRecord,
 } from "@gituni/contracts";
+import { cache } from "react";
 import { createServerSupabaseClient, getVerifiedUser } from "@/lib/supabase/server";
 
-export async function getAuthenticatedProfile(): Promise<{
+// Cached per server render: layout + page reuse the same profile query.
+export const getAuthenticatedProfile = cache(async (): Promise<{
   readonly userId: string;
   readonly email: string;
   readonly profile: ProfileRecord;
-} | null> {
+} | null> => {
   const { supabase, user } = await getVerifiedUser();
   if (!user) return null;
 
@@ -26,7 +28,7 @@ export async function getAuthenticatedProfile(): Promise<{
     email: user.email ?? "",
     profile: data as ProfileRecord,
   };
-}
+});
 
 export async function listUniversities(): Promise<readonly UniversityRecord[]> {
   const supabase = await createServerSupabaseClient();
