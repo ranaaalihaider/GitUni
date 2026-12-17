@@ -7,7 +7,7 @@ import type {
   RepoMetricsSummary,
 } from "@gituni/contracts";
 
-export const QUALITY_EVALUATOR_VERSION = "1.2.0";
+export const QUALITY_EVALUATOR_VERSION = "1.2.1";
 
 export interface EvaluateQualityInput {
   readonly repoMetrics: RepoMetricsSummary;
@@ -35,18 +35,27 @@ function clamp100(val: number): number {
   return Math.max(0, Math.min(100, Math.round(val)));
 }
 
+function interpolatedScore(distance: number, span: number): number {
+  // Scale before dividing to avoid losing a half point (B06: 19.9 / 20).
+  // Normalize only floating-point noise at the integer rounding boundary.
+  const score = (distance * 100) / span;
+  const half = Math.floor(score) + 0.5;
+  const tolerance = 4 * Number.EPSILON * Math.max(1, score);
+  return clamp100(Math.abs(score - half) <= tolerance ? half : score);
+}
+
 export function scoreLowerIsBetter(value: number, healthyMax: number, poorMin: number): number {
   if (!Number.isFinite(value)) return 0;
   if (value <= healthyMax) return 100;
   if (value >= poorMin) return 0;
-  return clamp100(((poorMin - value) / (poorMin - healthyMax)) * 100);
+  return interpolatedScore(poorMin - value, poorMin - healthyMax);
 }
 
 export function scoreHigherIsBetter(value: number, healthyMin: number, poorMax: number): number {
   if (!Number.isFinite(value)) return 0;
   if (value >= healthyMin) return 100;
   if (value <= poorMax) return 0;
-  return clamp100(((value - poorMax) / (healthyMin - poorMax)) * 100);
+  return interpolatedScore(value - poorMax, healthyMin - poorMax);
 }
 
 function classifyStatus(subScore: number): QualityParameterStatus {
